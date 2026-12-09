@@ -1,0 +1,296 @@
+import Exercise from "../../models/exercise.model.ts";
+import WorkoutPlan from "../../models/workoutPlan.model.ts";
+
+import type {
+    IWorkoutSessionExercise
+} from "../../types/workoutSession.types.ts";
+
+import {
+    getEditableSession,
+    getSessionExercise
+} from "./session.helpers.ts";
+
+
+// Replace exercise
+export const replaceExercise = async (
+    sessionId: string,
+    exerciseIndex: number,
+    newExerciseSlug: string
+) => {
+    const session = await getEditableSession(sessionId);
+
+    const currentExercise = getSessionExercise(
+        session.exercises,
+        exerciseIndex
+    );
+
+    const slug = newExerciseSlug.trim().toLowerCase();
+
+    if (currentExercise.exerciseSlug === slug) {
+        return session.toObject();
+    }
+
+    const plan = await WorkoutPlan.findById(
+        session.workoutPlanId
+    ).lean();
+
+    if (!plan) {
+        throw new Error("Workout plan not found");
+    }
+
+    const slot = plan.exercises.find(
+        item => item.name === currentExercise.slotName
+    );
+
+    if (!slot) {
+        throw new Error("Exercise slot not found");
+    }
+
+    const selectedOption = slot.options.find(
+        option => option.exerciseSlug === slug
+    );
+
+    if (!selectedOption) {
+        throw new Error("Invalid exercise alternative");
+    }
+
+    const newExercise = await Exercise.findOne({
+        slug
+    }).lean();
+
+    if (!newExercise) {
+        throw new Error("Replacement exercise not found");
+    }
+
+    const completedSets = currentExercise.sets.filter(
+        set => set.completed
+    );
+
+    const remainingSets = currentExercise.sets.filter(
+        set => !set.completed
+    ).length;
+
+    if (remainingSets === 0) {
+        throw new Error("Add an unfinished set before replacing");
+    }
+
+    const replacement: IWorkoutSessionExercise = {
+        exerciseSlug: newExercise.slug,
+        slotName: slot.name,
+        trackingType: newExercise.trackingType,
+        perSide: selectedOption.perSide,
+        skipped: false,
+
+        sets: Array.from(
+            { length: remainingSets },
+            (_, index) => ({
+                setNumber: index + 1,
+                completed: false
+            })
+        )
+    };
+
+    if (completedSets.length > 0) {
+
+        currentExercise.sets = completedSets;
+
+        currentExercise.sets.forEach((set, index) => {
+            set.setNumber = index + 1;
+        });
+
+        session.exercises.splice(
+            exerciseIndex + 1,
+            0,
+            replacement
+        );
+
+    } else {
+
+        session.exercises.splice(
+            exerciseIndex,
+            1,
+            replacement
+        );
+    }
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};
+
+
+// Add extra exercise
+export const addExercise = async (
+    sessionId: string,
+    exerciseSlug: string,
+    sets: number = 3,
+    perSide: boolean = false
+) => {
+    const session = await getEditableSession(sessionId);
+
+    if (!Number.isInteger(sets) || sets < 1) {
+        throw new Error("Invalid number of sets");
+    }
+
+    const exercise = await Exercise.findOne({
+        slug: exerciseSlug.trim().toLowerCase()
+    }).lean();
+
+    if (!exercise) {
+        throw new Error("Exercise not found");
+    }
+
+    const newExercise: IWorkoutSessionExercise = {
+        exerciseSlug: exercise.slug,
+        trackingType: exercise.trackingType,
+        perSide,
+        skipped: false,
+
+        sets: Array.from(
+            { length: sets },
+            (_, index) => ({
+                setNumber: index + 1,
+                completed: false
+            })
+        )
+    };
+
+    session.exercises.push(newExercise);
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};
+
+
+// Skip exercise
+export const skipExercise = async (
+    sessionId: string,
+    exerciseIndex: number
+) => {
+    const session = await getEditableSession(sessionId);
+
+    const exercise = getSessionExercise(
+        session.exercises,
+        exerciseIndex
+    );
+
+    exercise.skipped = true;
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};
+
+
+// Restore skipped exercise
+export const unskipExercise = async (
+    sessionId: string,
+    exerciseIndex: number
+) => {
+    const session = await getEditableSession(sessionId);
+
+    if (!Number.isInteger(exerciseIndex) || exerciseIndex < 0) {
+        throw new Error("Invalid exercise index");
+    }
+
+    const exercise = session.exercises[exerciseIndex];
+
+    if (!exercise) {
+        throw new Error("Exercise not found");
+    }
+
+    exercise.skipped = false;
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};
+
+
+// Remove extra exercise
+export const removeExercise = async (
+    sessionId: string,
+    exerciseIndex: number
+) => {
+    const session = await getEditableSession(sessionId);
+
+    if (!Number.isInteger(exerciseIndex) || exerciseIndex < 0) {
+        throw new Error("Invalid exercise index");
+    }
+
+    const exercise = session.exercises[exerciseIndex];
+
+    if (!exercise) {
+        throw new Error("Exercise not found");
+    }
+
+    if (exercise.slotName) {
+        throw new Error(
+            "Preloaded exercises cannot be removed. Skip them instead."
+        );
+    }
+
+    if (exercise.sets.some(set => set.completed)) {
+        throw new Error(
+            "Cannot remove an exercise with completed sets"
+        );
+    }
+
+    session.exercises.splice(exerciseIndex, 1);
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};
+
+
+// Reorder exercises
+export const reorderExercises = async (
+    sessionId: string,
+    fromIndex: number,
+    toIndex: number
+) => {
+    const session = await getEditableSession(sessionId);
+
+    const exercises = session.exercises;
+
+    if (
+        !Number.isInteger(fromIndex) ||
+        !Number.isInteger(toIndex) ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= exercises.length ||
+        toIndex >= exercises.length
+    ) {
+        throw new Error("Invalid exercise index");
+    }
+
+    if (fromIndex === toIndex) {
+        return session.toObject();
+    }
+
+    const [exercise] = exercises.splice(fromIndex, 1);
+
+    if (!exercise) {
+        throw new Error("Exercise not found");
+    }
+
+    exercises.splice(toIndex, 0, exercise);
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};

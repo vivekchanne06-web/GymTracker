@@ -1,0 +1,188 @@
+import mongoose, { Schema } from "mongoose";
+
+import { TrackingType } from "../types/exercise.types.ts";
+
+import {
+    WorkoutSplit,
+    CardioType,
+    CardioIntensity
+} from "../types/workoutPlan.types.ts";
+
+import {
+    WorkoutStatus,
+    type IWorkoutSet,
+    type IWorkoutSessionExercise,
+    type ICardioSession,
+    type IWorkoutSession
+} from "../types/workoutSession.types.ts";
+
+
+const workoutSetSchema = new Schema<IWorkoutSet>(
+    {
+        setNumber: {
+            type: Number,
+            required: true,
+            min: 1,
+            validate: Number.isInteger
+        },
+        weight: {
+            type: Number,
+            min: 0
+        },
+        reps: {
+            type: Number,
+            min: 0,
+            validate: Number.isInteger
+        },
+        durationSeconds: {
+            type: Number,
+            min: 0
+        },
+        completed: {
+            type: Boolean,
+            default: false
+        }
+    },
+    { _id: false }
+);
+
+
+const sessionExerciseSchema = new Schema<IWorkoutSessionExercise>(
+    {
+        exerciseSlug: {
+            type: String,
+            required: true,
+            trim: true,
+            lowercase: true
+        },
+        slotName: {
+            type: String,
+            trim: true
+        },
+        trackingType: {
+            type: String,
+            enum: Object.values(TrackingType),
+            required: true
+        },
+        perSide: {
+            type: Boolean,
+            default: false
+        },
+        sets: {
+            type: [workoutSetSchema],
+            default: []
+        },
+        skipped: {
+            type: Boolean,
+            default: false
+        },
+        notes: {
+            type: String,
+            trim: true
+        }
+    },
+    { _id: false }
+);
+
+
+const cardioSessionSchema = new Schema<ICardioSession>(
+    {
+        type: {
+            type: String,
+            enum: Object.values(CardioType),
+            required: true
+        },
+        intensity: {
+            type: String,
+            enum: Object.values(CardioIntensity),
+            required: true
+        },
+        durationMinutes: {
+            type: Number,
+            required: true,
+            min: 1 / 60
+        },
+        speed: {
+            type: Number,
+            min: 0
+        },
+        incline: {
+            type: Number,
+            min: 0
+        },
+        resistance: {
+            type: Number,
+            min: 0
+        },
+        distance: {
+            type: Number,
+            min: 0
+        },
+        notes: {
+            type: String,
+            trim: true
+        }
+    },
+    { _id: false }
+);
+
+
+const workoutSessionSchema = new Schema<IWorkoutSession>(
+    {
+        workoutPlanId: {
+            type: Schema.Types.ObjectId,
+            ref: "WorkoutPlan",
+            required: true
+        },
+        split: {
+            type: String,
+            enum: Object.values(WorkoutSplit),
+            required: true
+        },
+        day: {
+            type: Number,
+            required: true,
+            min: 1,
+            max: 4,
+            validate: Number.isInteger
+        },
+        status: {
+            type: String,
+            enum: Object.values(WorkoutStatus),
+            default: WorkoutStatus.IN_PROGRESS
+        },
+        exercises: {
+            type: [sessionExerciseSchema],
+            default: []
+        },
+        cardio: {
+            type: [cardioSessionSchema],
+            default: []
+        },
+        startedAt: {
+            type: Date,
+            default: Date.now
+        },
+        completedAt: {
+            type: Date
+        },
+        notes: {
+            type: String,
+            trim: true
+        },
+        skipReason: {
+            type: String,
+            trim: true
+        }
+    },
+    {
+        timestamps: true
+    }
+);
+
+const WorkoutSession = mongoose.model<IWorkoutSession>(
+    "WorkoutSession",
+    workoutSessionSchema
+);
+
+export default WorkoutSession;

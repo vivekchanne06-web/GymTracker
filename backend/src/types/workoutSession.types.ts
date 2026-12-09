@@ -1,0 +1,56 @@
+import type { Types } from "mongoose";
+import type { TrackingType } from "./exercise.types.ts";
+import type {
+    WorkoutSplit,
+    CardioType,
+    CardioIntensity
+} from "./workoutPlan.types.ts";
+
+export enum WorkoutStatus {
+    IN_PROGRESS = "In Progress",
+    COMPLETED = "Completed",
+    CANCELLED = "Cancelled",
+    SKIPPED = "Skipped"
+}
+
+export interface IWorkoutSet {
+    setNumber: number;
+    weight?: number;
+    reps?: number;
+    durationSeconds?: number;
+    completed: boolean;
+}
+
+export interface IWorkoutSessionExercise {
+    exerciseSlug: string;
+    slotName?: string;
+    trackingType: TrackingType;
+    perSide: boolean;
+    sets: IWorkoutSet[];
+    skipped: boolean;
+    notes?: string;
+}
+
+export interface ICardioSession {
+    type: CardioType;
+    intensity: CardioIntensity;
+    durationMinutes: number;
+    speed?: number;
+    incline?: number;
+    resistance?: number;
+    distance?: number;
+    notes?: string;
+}
+
+export interface IWorkoutSession {
+    workoutPlanId: Types.ObjectId;
+    split: WorkoutSplit;
+    day: number;
+    status: WorkoutStatus;
+    exercises: IWorkoutSessionExercise[];
+    cardio: ICardioSession[];
+    startedAt: Date;
+    completedAt?: Date;
+    notes?: string;
+    skipReason?: string;
+}

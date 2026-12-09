@@ -1,0 +1,133 @@
+import type {
+    RequestHandler,
+    ErrorRequestHandler
+} from "express";
+
+import mongoose from "mongoose";
+
+
+// Handle routes that do not exist
+export const notFound: RequestHandler = (req, res) => {
+
+    res.status(404).json({
+        success: false,
+        message: `Route not found: ${req.method} ${req.path}`
+    });
+};
+
+
+// Global error handling middleware
+export const errorHandler: ErrorRequestHandler = (
+    error,
+    req,
+    res,
+    next
+) => {
+
+    if (res.headersSent) {
+        next(error);
+        return;
+    }
+
+    let statusCode = 500;
+    let message = "Internal server error";
+
+    // Mongoose schema validation error
+    if (error instanceof mongoose.Error.ValidationError) {
+
+        statusCode = 400;
+
+        message = Object.values(error.errors)
+            .map(item => item.message)
+            .join(", ");
+
+    }
+
+    // Invalid MongoDB ObjectId or field type
+    else if (error instanceof mongoose.Error.CastError) {
+
+        statusCode = 400;
+        message = `Invalid value for ${error.path}`;
+
+    }
+
+    // MongoDB duplicate key error
+    else if (error?.code === 11000) {
+
+        statusCode = 409;
+        message = "Record already exists";
+
+    }
+
+    // Invalid JSON request body
+    else if (
+        error instanceof SyntaxError &&
+        "status" in error &&
+        error.status === 400
+    ) {
+
+        statusCode = 400;
+        message = "Invalid JSON request body";
+
+    }
+
+    // Handle existing service errors
+    else if (error instanceof Error) {
+
+        const notFoundErrors = [
+            "Workout session not found",
+            "Exercise not found",
+            "Set not found",
+            "Cardio session not found",
+            "Body measurement not found"
+        ];
+
+        const conflictErrors = [
+            "Today is your rest day",
+            "Today is already a rest day",
+            "Today's workout is already completed",
+            "Today's workout is already skipped",
+            "Only active workouts can be modified",
+            "Complete or cancel your active workout first",
+            "Exercise is skipped",
+            "Cannot remove an exercise with completed sets",
+            "Workout is not completed"
+        ];
+
+        if (notFoundErrors.includes(error.message)) {
+
+            statusCode = 404;
+            message = error.message;
+
+        } else if (conflictErrors.includes(error.message)) {
+
+            statusCode = 409;
+            message = error.message;
+
+        } else if (
+            error.message.startsWith("Invalid ") ||
+            error.message.endsWith(" is required") ||
+            error.message.endsWith(" are required") ||
+            error.message.startsWith("Complete at least") ||
+            error.message.startsWith("Add an unfinished set") ||
+            error.message.startsWith("Preloaded exercises") ||
+            error.message === "Exercise slot not found"
+        ) {
+
+            statusCode = 400;
+            message = error.message;
+
+        }
+    }
+
+    // Log unexpected server errors
+    if (statusCode === 500) {
+        console.error(error);
+    }
+
+    // Send consistent error response
+    res.status(statusCode).json({
+        success: false,
+        message
+    });
+};

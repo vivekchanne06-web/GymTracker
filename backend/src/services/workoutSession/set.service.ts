@@ -1,0 +1,180 @@
+import { TrackingType } from "../../types/exercise.types.ts";
+
+import type {
+    IWorkoutSet
+} from "../../types/workoutSession.types.ts";
+
+import {
+    getEditableSession,
+    getSessionExercise
+} from "./session.helpers.ts";
+
+
+type WorkoutSetUpdate = Partial<
+    Pick<IWorkoutSet,
+        "weight" |
+        "reps" |
+        "durationSeconds" |
+        "completed"
+    >
+>;
+
+
+// Update workout set
+export const updateWorkoutSet = async (
+    sessionId: string,
+    exerciseIndex: number,
+    setNumber: number,
+    data: WorkoutSetUpdate
+) => {
+    const session = await getEditableSession(sessionId);
+
+    const exercise = getSessionExercise(
+        session.exercises,
+        exerciseIndex
+    );
+
+    const set = exercise.sets.find(
+        item => item.setNumber === setNumber
+    );
+
+    if (!set) {
+        throw new Error("Set not found");
+    }
+
+    // Update weight
+    if (data.weight !== undefined) {
+        if (!Number.isFinite(data.weight) || data.weight < 0) {
+            throw new Error("Invalid weight");
+        }
+
+        set.weight = data.weight;
+    }
+
+    // Update repetitions
+    if (data.reps !== undefined) {
+        if (!Number.isInteger(data.reps) || data.reps < 0) {
+            throw new Error("Invalid repetitions");
+        }
+
+        set.reps = data.reps;
+    }
+
+    // Update duration
+    if (data.durationSeconds !== undefined) {
+        if (
+            !Number.isFinite(data.durationSeconds) ||
+            data.durationSeconds < 0
+        ) {
+            throw new Error("Invalid duration");
+        }
+
+        set.durationSeconds = data.durationSeconds;
+    }
+
+    // Update completion status
+    if (data.completed !== undefined) {
+        if (typeof data.completed !== "boolean") {
+            throw new Error("Invalid completion status");
+        }
+
+        set.completed = data.completed;
+    }
+
+    // Validate completed sets
+    if (set.completed) {
+        const requiresReps =
+            exercise.trackingType === TrackingType.WEIGHT_REPS ||
+            exercise.trackingType === TrackingType.REPS;
+
+        const requiresDuration =
+            exercise.trackingType === TrackingType.DURATION ||
+            exercise.trackingType === TrackingType.WEIGHT_DURATION;
+
+        const requiresWeight =
+            exercise.trackingType === TrackingType.WEIGHT_REPS ||
+            exercise.trackingType === TrackingType.WEIGHT_DURATION;
+
+        if (requiresReps && (!set.reps || set.reps < 1)) {
+            throw new Error("Repetitions are required");
+        }
+
+        if (
+            requiresDuration &&
+            (!set.durationSeconds || set.durationSeconds <= 0)
+        ) {
+            throw new Error("Duration is required");
+        }
+
+        if (requiresWeight && set.weight === undefined) {
+            throw new Error("Weight is required");
+        }
+    }
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};
+
+
+// Add extra set
+export const addWorkoutSet = async (
+    sessionId: string,
+    exerciseIndex: number
+) => {
+    const session = await getEditableSession(sessionId);
+
+    const exercise = getSessionExercise(
+        session.exercises,
+        exerciseIndex
+    );
+
+    exercise.sets.push({
+        setNumber: exercise.sets.length + 1,
+        completed: false
+    });
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};
+
+
+// Remove workout set
+export const removeWorkoutSet = async (
+    sessionId: string,
+    exerciseIndex: number,
+    setNumber: number
+) => {
+    const session = await getEditableSession(sessionId);
+
+    const exercise = getSessionExercise(
+        session.exercises,
+        exerciseIndex
+    );
+
+    const setIndex = exercise.sets.findIndex(
+        set => set.setNumber === setNumber
+    );
+
+    if (setIndex === -1) {
+        throw new Error("Set not found");
+    }
+
+    exercise.sets.splice(setIndex, 1);
+
+    // Renumber remaining sets
+    exercise.sets.forEach((set, index) => {
+        set.setNumber = index + 1;
+    });
+
+    session.markModified("exercises");
+
+    await session.save();
+
+    return session.toObject();
+};
