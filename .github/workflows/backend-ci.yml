@@ -1,0 +1,58 @@
+name: GymTracker Backend CI
+
+# Events that trigger the workflow
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Minimum required repository permissions
+permissions:
+  contents: read
+
+jobs:
+
+  backend-ci:
+
+    name: Backend Build and Tests
+
+    # GitHub-hosted Linux machine
+    runs-on: ubuntu-24.04
+
+    timeout-minutes: 15
+
+    # Environment variables for testing
+    env:
+      NODE_ENV: test
+      GYM_AUTH_DISABLED: "true"
+
+    # Execute shell commands inside backend
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+
+      # Download repository code
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Install and configure Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # Install exact dependency versions
+      - name: Install dependencies
+        run: npm ci
+
+      # Verify TypeScript compilation
+      - name: Build backend
+        run: npm run build
+
+      # Execute all tests and verify coverage
+      - name: Run tests with coverage
+        run: npm run test:coverage
