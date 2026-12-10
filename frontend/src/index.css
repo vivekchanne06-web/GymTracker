@@ -1,1 +1,628 @@
 @import "tailwindcss";
+
+@theme static {
+    /* ==================== BACKGROUNDS ==================== */
+
+    --color-background: light-dark(#f2f2f7, #000000);
+    --color-surface: light-dark(#ffffff, #1c1c1e);
+    --color-surface-elevated: light-dark(#ffffff, #2c2c2e);
+    --color-surface-highest: light-dark(#e5e5ea, #3a3a3c);
+
+    --color-overlay: light-dark(
+        rgb(0 0 0 / 0.35),
+        rgb(0 0 0 / 0.6)
+    );
+
+
+    /* ==================== BRAND - iOS BLUE ==================== */
+
+    --color-primary: light-dark(#0068d9, #0a84ff);
+    --color-primary-hover: light-dark(#005dc4, #3399ff);
+    --color-primary-pressed: light-dark(#0052b0, #007cf5);
+
+    --color-primary-muted: light-dark(
+        rgb(0 122 255 / 0.12),
+        rgb(10 132 255 / 0.18)
+    );
+
+    --color-primary-foreground: light-dark(#ffffff, #06182d);
+    --color-primary-text: light-dark(#0066d6, #409cff);
+
+
+    /* ==================== GLASS COLORS ==================== */
+
+    --color-glass: light-dark(
+        rgb(255 255 255 / 0.70),
+        rgb(28 28 30 / 0.65)
+    );
+
+    --color-glass-border: light-dark(
+        rgb(255 255 255 / 0.85),
+        rgb(255 255 255 / 0.10)
+    );
+
+
+    /* ==================== TEXT COLORS ==================== */
+
+    --color-text-primary: light-dark(#111111, #ffffff);
+    --color-text-secondary: light-dark(#636366, #aeaeb2);
+    --color-text-tertiary: light-dark(#76767b, #8e8e93);
+    --color-text-quaternary: light-dark(#aeaeb2, #636366);
+
+    --color-text-link: light-dark(#0066cc, #4da6ff);
+
+
+    /* ==================== INPUTS & FILLS ==================== */
+
+    --color-fill: light-dark(
+        rgb(120 120 128 / 0.20),
+        rgb(120 120 128 / 0.36)
+    );
+
+    --color-fill-secondary: light-dark(
+        rgb(120 120 128 / 0.16),
+        rgb(120 120 128 / 0.32)
+    );
+
+    --color-fill-tertiary: light-dark(
+        rgb(118 118 128 / 0.12),
+        rgb(118 118 128 / 0.24)
+    );
+
+    --color-fill-quaternary: light-dark(
+        rgb(116 116 128 / 0.08),
+        rgb(116 116 128 / 0.18)
+    );
+
+
+    /* ==================== BORDERS ==================== */
+
+    --color-border: light-dark(
+        rgb(60 60 67 / 0.18),
+        rgb(84 84 88 / 0.45)
+    );
+
+    --color-separator: light-dark(
+        rgb(60 60 67 / 0.29),
+        rgb(84 84 88 / 0.65)
+    );
+
+    --color-separator-opaque: light-dark(#c6c6c8, #38383a);
+
+
+    /* ==================== iOS SYSTEM COLORS ==================== */
+
+    --color-ios-red: light-dark(#ff383c, #ff4245);
+    --color-ios-orange: light-dark(#ff8d28, #ff9230);
+    --color-ios-yellow: light-dark(#ffcc00, #ffd600);
+    --color-ios-green: light-dark(#34c759, #30d158);
+    --color-ios-mint: light-dark(#00c8b3, #00dac3);
+    --color-ios-teal: light-dark(#00c3d0, #00d2e0);
+    --color-ios-cyan: light-dark(#00c0e8, #3cd3fe);
+    --color-ios-blue: light-dark(#007aff, #0a84ff);
+    --color-ios-indigo: light-dark(#5856d6, #5e5ce6);
+    --color-ios-purple: light-dark(#af52de, #bf5af2);
+    --color-ios-pink: light-dark(#ff2d55, #ff375f);
+    --color-ios-brown: light-dark(#ac8e68, #ac8e68);
+
+
+    /* ==================== iOS GRAYS ==================== */
+
+    --color-ios-gray: #8e8e93;
+    --color-ios-gray-2: light-dark(#aeaeb2, #636366);
+    --color-ios-gray-3: light-dark(#c7c7cc, #48484a);
+    --color-ios-gray-4: light-dark(#d1d1d6, #3a3a3c);
+    --color-ios-gray-5: light-dark(#e5e5ea, #2c2c2e);
+    --color-ios-gray-6: light-dark(#f2f2f7, #1c1c1e);
+
+
+    /* ==================== SEMANTIC STATUS ==================== */
+
+    --color-success: light-dark(#16803c, #30d158);
+    --color-danger: light-dark(#d70015, #ff6961);
+    --color-warning: light-dark(#a65300, #ff9230);
+    --color-info: light-dark(#0066cc, #4da6ff);
+
+
+    /* ==================== WORKOUT COLORS ==================== */
+
+    --color-pr: light-dark(#946200, #ffd600);
+    --color-rest: light-dark(#007f9e, #3cd3fe);
+    --color-streak: light-dark(#b45309, #ff9230);
+
+    --color-set-complete: light-dark(#248a3d, #30d158);
+    --color-set-warmup: #8e8e93;
+    --color-set-failure: light-dark(#d70015, #ff6961);
+
+
+    /* ==================== MUSCLE GROUPS ==================== */
+
+    --color-muscle-chest: light-dark(#d70015, #ff6961);
+    --color-muscle-back: light-dark(#0066cc, #4da6ff);
+    --color-muscle-shoulders: light-dark(#b45309, #ff9230);
+    --color-muscle-arms: light-dark(#a21caf, #db34f2);
+    --color-muscle-legs: light-dark(#16803c, #30d158);
+    --color-muscle-core: light-dark(#946200, #ffd600);
+    --color-muscle-cardio: light-dark(#be123c, #ff375f);
+
+
+    /* ==================== WORKOUT ATTENDANCE ==================== */
+
+    --color-attendance-completed: light-dark(#248a3d, #30d158);
+    --color-attendance-skipped: light-dark(#b45309, #ff9230);
+    --color-attendance-auto-skipped: light-dark(#d70015, #ff6961);
+    --color-attendance-cancelled: #8e8e93;
+    --color-attendance-rest: light-dark(#0066cc, #4da6ff);
+    --color-attendance-active: light-dark(#007aff, #0a84ff);
+
+
+    /* ==================== CHARTS ==================== */
+
+    --color-chart-1: light-dark(#007aff, #0a84ff);
+    --color-chart-2: light-dark(#5856d6, #5e5ce6);
+    --color-chart-3: light-dark(#ea580c, #ff9230);
+    --color-chart-4: light-dark(#a21caf, #db34f2);
+    --color-chart-5: light-dark(#0d9488, #00dac3);
+    --color-chart-6: light-dark(#e11d48, #ff375f);
+
+
+    /* ==================== FONT FAMILY ==================== */
+
+    --font-sans:
+        -apple-system,
+        BlinkMacSystemFont,
+        "SF Pro Display",
+        "SF Pro Text",
+        "Inter",
+        "Segoe UI",
+        system-ui,
+        sans-serif;
+
+    --font-mono:
+        ui-monospace,
+        "SF Mono",
+        Menlo,
+        Consolas,
+        monospace;
+
+
+    /* ==================== BORDER RADIUS ==================== */
+
+    --radius-chip: 999px;
+    --radius-input: 12px;
+    --radius-button: 14px;
+    --radius-card: 20px;
+    --radius-sheet: 28px;
+
+
+    /* ==================== SHADOWS ==================== */
+
+    --shadow-card:
+        0 1px 2px light-dark(
+            rgb(0 0 0 / 0.03),
+            rgb(0 0 0 / 0.2)
+        ),
+        0 4px 16px light-dark(
+            rgb(0 0 0 / 0.05),
+            rgb(0 0 0 / 0.3)
+        );
+
+    --shadow-sheet:
+        0 -8px 40px light-dark(
+            rgb(0 0 0 / 0.12),
+            rgb(0 0 0 / 0.6)
+        );
+
+    --shadow-glow-primary:
+        0 0 24px light-dark(
+            rgb(0 122 255 / 0.18),
+            rgb(10 132 255 / 0.22)
+        );
+
+    --shadow-glow-pr:
+        0 0 24px light-dark(
+            rgb(224 159 0 / 0.20),
+            rgb(255 214 0 / 0.25)
+        );
+
+
+    /* ==================== MOTION ==================== */
+
+    --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+
+/* ==================== DARK MODE VARIANT ==================== */
+
+@custom-variant dark (
+    &:where([data-theme="dark"], [data-theme="dark"] *)
+);
+
+
+/* ==================== THEME SWITCHING ==================== */
+
+:root {
+    color-scheme: light dark;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+
+/* ==================== BASE STYLES ==================== */
+
+:root {
+    font-family: var(--font-sans);
+
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+
+    accent-color: var(--color-primary);
+}
+
+body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100dvh;
+}
+
+#root {
+    min-height: 100dvh;
+}
+
+
+/* ==================== BUTTONS ==================== */
+
+button:not(:disabled) {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+
+/* ==================== FORM ELEMENTS ==================== */
+
+input,
+textarea,
+select {
+    font: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--color-text-tertiary);
+}
+
+
+/* ==================== ACCESSIBILITY ==================== */
+
+:focus-visible {
+    outline: 2px solid var(--color-primary-text);
+    outline-offset: 3px;
+}
+
+
+/* ==================== TEXT SELECTION ==================== */
+
+::selection {
+    background-color: light-dark(
+        rgb(0 122 255 / 0.22),
+        rgb(10 132 255 / 0.40)
+    );
+
+    color: var(--color-text-primary);
+}
+
+
+/* ==================== GLASSMORPHISM ==================== */
+
+@utility glass {
+    background-color: var(--color-glass);
+
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+
+    border: 1px solid var(--color-glass-border);
+
+    box-shadow:
+        0 8px 32px light-dark(
+            rgb(0 0 0 / 0.06),
+            rgb(0 0 0 / 0.25)
+        ),
+        inset 0 1px 0 light-dark(
+            rgb(255 255 255 / 0.90),
+            rgb(255 255 255 / 0.08)
+        );
+}
+
+
+@utility glass-thin {
+    background-color: light-dark(
+        rgb(255 255 255 / 0.50),
+        rgb(28 28 30 / 0.45)
+    );
+
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+
+    border: 1px solid var(--color-glass-border);
+}
+
+
+@utility glass-card {
+    background-color: var(--color-glass);
+
+    background-image: linear-gradient(
+        145deg,
+        light-dark(
+            rgb(255 255 255 / 0.90),
+            rgb(44 44 46 / 0.80)
+        ),
+        light-dark(
+            rgb(255 255 255 / 0.35),
+            rgb(28 28 30 / 0.35)
+        )
+    );
+
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+
+    border: 1px solid var(--color-glass-border);
+    border-radius: var(--radius-card);
+
+    box-shadow:
+        var(--shadow-card),
+        inset 0 1px 0 light-dark(
+            rgb(255 255 255 / 0.85),
+            rgb(255 255 255 / 0.08)
+        );
+}
+
+
+/* ==================== AMBIENT BACKGROUND ==================== */
+
+@utility ambient-background {
+    background-color: var(--color-background);
+
+    background-image:
+        radial-gradient(
+            ellipse at 0% 0%,
+            light-dark(
+                rgb(0 122 255 / 0.09),
+                rgb(10 132 255 / 0.10)
+            ),
+            transparent 50%
+        ),
+        radial-gradient(
+            ellipse at 100% 40%,
+            light-dark(
+                rgb(88 86 214 / 0.07),
+                rgb(94 92 230 / 0.08)
+            ),
+            transparent 45%
+        );
+}
+
+
+/* ==================== CUSTOM UTILITIES ==================== */
+
+@utility hairline {
+    border: 0.5px solid var(--color-separator);
+}
+
+
+@utility pressable {
+    transition:
+        transform 150ms var(--ease-ios),
+        background-color 150ms var(--ease-ios),
+        box-shadow 150ms var(--ease-ios);
+
+    &:active:not(:disabled) {
+        transform: scale(0.97);
+    }
+}
+
+
+/* ==================== MOBILE SAFE AREAS ==================== */
+
+@utility safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@utility safe-left {
+    padding-left: env(safe-area-inset-left, 0px);
+}
+
+@utility safe-right {
+    padding-right: env(safe-area-inset-right, 0px);
+}
+
+
+/* ==================== REDUCED TRANSPARENCY ==================== */
+
+@media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .glass-thin,
+    .glass-card {
+        background: var(--color-surface);
+
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+
+/* ==================== REDUCED MOTION ==================== */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .pressable:active {
+        transform: none;
+    }
+}
+/* Training journal surfaces */
+:root {
+    --color-background: light-dark(#f3f5f1,#101512);
+    --color-surface: light-dark(#fdfefa,#1b211e);
+    --color-primary: light-dark(#215c43,#b4e6a4);
+    --color-primary-text: light-dark(#205e43,#abe69d);
+    --color-primary-foreground: light-dark(#fff,#142518);
+    --color-border: light-dark(#dce2da,#344038);
+}
+.ambient-background { background-image: radial-gradient(ellipse at 70% 0%,light-dark(#e6ede2,#1c2921),transparent 48rem); }
+.app-content { padding-top: max(1.5rem,env(safe-area-inset-top)); overflow-wrap: anywhere; }
+.app-content h1 { font-size:clamp(2rem,4vw,3.4rem); line-height:1.05; letter-spacing:-.055em; font-weight:720; }
+.app-content h2,.action-sheet h2 { letter-spacing:-.035em; line-height:1.2; font-weight:680; }
+.app-content h3 { letter-spacing:-.02em; }
+.app-content .rounded-card { min-width:0; border:1px solid var(--color-border); padding:clamp(1rem,2.3vw,1.65rem); box-shadow:0 2px 6px #10251806; }
+.app-content section > p,.app-content article > p { color:var(--color-text-secondary); font-size:.92rem; }
+.app-content a.text-primary-text { display:inline-flex; align-items:center; min-height:44px; font-weight:600; }
+.app-content a.rounded-card:hover { border-color:var(--color-primary-text); }
+.app-content button:not([aria-pressed]),.sheet-close,.primary-action { min-height:44px; }
+.app-content button:not([class]),.sheet-close { background:var(--color-fill-tertiary); border-radius:12px; padding:.5rem 1rem; font-weight:600; }
+input,select,textarea { max-width:100%; min-width:0; }
+.app-content form label { min-width:0; }
+.app-content table { font-variant-numeric:tabular-nums; }
+.app-content thead { font-size:.8rem; color:var(--color-text-secondary); }
+.skip-link { position:fixed; top:-5rem; left:1rem; z-index:90; padding:.75rem; background:var(--color-surface); }
+.skip-link:focus { top:1rem; }
+.mobile-dock { border-radius:20px 20px 0 0; }
+.action-sheet { position:fixed; inset:auto 0 0; margin:0 auto; width:min(100%,30rem); max-height:90dvh; overflow:auto; padding:1.5rem 1.5rem max(1.5rem,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; color:var(--color-text-primary); }
+.action-sheet h2 { font-size:1.4rem; margin-bottom:1.2rem; }
+.action-sheet::backdrop { background:#0c1a1580; }
+.sheet-input { display:block; width:100%; padding:.7rem; background:var(--color-surface); border:1px solid var(--color-border); border-radius:.75rem; margin:.4rem 0 1rem; }
+.primary-action { background:var(--color-primary); color:var(--color-primary-foreground); border-radius:12px; padding:.5rem 1rem; }
+.network-note,.notice { padding:.7rem 1rem; background:var(--color-surface); border-radius:12px; border:1px solid var(--color-border); }
+.network-note { position:sticky; top:0; z-index:42; text-align:center; }
+.app-content p[role=alert] { border-inline-start:3px solid var(--color-danger); padding:.75rem; color:var(--color-danger); }
+.loading-panel,.empty-state { padding:1.2rem; border-radius:14px; background:var(--color-fill-quaternary); color:var(--color-text-secondary); }
+.loading-panel i { display:block; margin-top:.8rem; height:.6rem; width:70%; border-radius:1rem; background:var(--color-fill); }
+.loading-panel i:last-child { width:48%; }
+.dashboard-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+.dashboard-heading { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.dashboard-heading h1 { margin:.35rem 0; }
+.eyebrow { font-size:.72rem; text-transform:uppercase; font-weight:700; letter-spacing:.12em; }
+.session-hero { color:#f3ffed; position:relative; isolation:isolate; overflow:hidden; background:#193c30; border-radius:24px; padding:clamp(1.4rem,3.5vw,3rem); }
+.session-hero .eyebrow { color:#b8e5ae; display:flex; gap:.5rem; align-items:center; }
+.session-hero h2 { max-width:80%; font-size:clamp(2.1rem,5vw,4rem); margin:1.25rem 0 .5rem; line-height:1; letter-spacing:-.06em; }
+.session-hero .hero-meta { color:#d3e3d6; margin-bottom:1.4rem; }
+.session-hero button { display:inline-flex; align-items:center; gap:.7rem; background:#c4f2ad; color:#183526; font-weight:650; }
+.session-hero button.bg-fill { background:#ffffff17; color:white; }
+.plate-art { position:absolute; z-index:-1; width:clamp(13rem,33vw,25rem); aspect-ratio:1; right:-13%; bottom:-48%; border-radius:50%; transform:rotate(-25deg) scaleX(.8); background:repeating-radial-gradient(circle,#294e3a 0 9%,#51735a 10%,#264535 12%,#32563e 13% 20%); opacity:.75; }
+.plate-art i { position:absolute; top:19%;left:42%;width:16%;height:19%;background:#193c30;border-radius:40%;transform-origin:50% 165%;box-shadow:inset 1px 2px 5px #101f17; }
+.plate-art i:nth-child(2){transform:rotate(120deg)} .plate-art i:last-child{transform:rotate(240deg)}
+.attendance-metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:.2rem; margin:1rem 0; }
+.attendance-metrics strong,.attendance-metrics span { display:block; }
+.attendance-metrics strong { font-size:1.8rem; font-variant-numeric:tabular-nums; }
+.attendance-metrics span { color:var(--color-text-secondary); font-size:.75rem; }
+.attendance-strip { display:flex; height:.7rem; gap:2px; }
+.attendance-strip span { flex:1; background:var(--color-fill); border-radius:2px; }
+.attendance-strip [data-status="Completed"] { background:var(--color-success); }
+.attendance-strip [data-status*="Skipped"] { background:var(--color-warning); }
+.attendance-strip [data-status="Rest Day"] { background:var(--color-rest); }
+.workout-page progress { display:block; height:9px; border-radius:1rem; overflow:hidden; }
+progress::-webkit-progress-bar { background:var(--color-fill); }
+progress::-webkit-progress-value { background:var(--color-primary); }
+.exercise-options summary { cursor:pointer; padding:.75rem 0; color:var(--color-primary-text); font-weight:600; }
+.exercise-options[open] > * { margin-bottom:.65rem; }
+.set-editor { padding:.8rem; border-radius:14px; background:var(--color-fill-quaternary); display:grid; gap:.65rem; }
+.set-editor[data-complete="true"] { border-left:3px solid var(--color-success); }
+.set-editor input { min-height:44px; font-variant-numeric:tabular-nums; }
+.set-editor button[value=complete] { background:var(--color-primary); color:var(--color-primary-foreground); border-radius:12px; padding:.5rem .85rem; }
+.set-editor label { font-size:.86rem; color:var(--color-text-secondary); }
+.app-content a,.app-content button { transition:background-color .15s ease,border-color .15s ease; }
+@media(min-width:768px) {
+    .app-content { padding-top:clamp(2rem,4vw,4rem); }
+    .action-sheet { inset:0; margin:auto; border-radius:24px; height:fit-content; }
+}
+@media(min-width:1024px) {
+    .dashboard-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem; }
+    .dashboard-heading,.session-hero,.dashboard-grid > [role=alert] { grid-column:1/-1; }
+    .app-content form:has(input[type=date]) { max-width:52rem; }
+}
+@media(max-width:390px) {
+    .app-content .grid-cols-2 select { width:100%; padding-inline:.4rem; }
+    .app-content .grid-cols-7 { gap:2px; }
+    .app-content .grid-cols-7 button { padding:0; font-size:.85rem; }
+}
+
+.journal-badge { display:inline-flex; width:fit-content; padding:.28rem .7rem; font-size:.76rem; font-weight:650; color:var(--color-primary-text); background:color-mix(in srgb,var(--color-primary) 12%,transparent); border-radius:2rem; }
+.stat-row { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; border-bottom:1px solid var(--color-border); padding:.45rem 0; font-size:.9rem; }
+.stat-row span,.workout-heading > p { color:var(--color-text-secondary); }
+.stat-row strong { font-variant-numeric:tabular-nums; }
+.plan-heading { cursor:pointer; padding:.2rem 0; }
+.plan-heading h2 { display:inline; }
+.plan-heading p { margin-top:.35rem; color:var(--color-text-secondary); }
+.exercise-heading { display:flex; align-items:center; gap:.75rem; }
+.exercise-heading h3 { font-size:1.2rem; font-weight:700; }
+.exercise-heading .eyebrow { color:var(--color-text-secondary); font-size:.67rem; }
+.exercise-number { display:grid; place-items:center; border-radius:.75rem; width:2.6rem; height:2.6rem; background:var(--color-primary); color:var(--color-primary-foreground); font-weight:720; }
+.workout-heading { display:grid; gap:.5rem; justify-items:start; }
+.workout-page header button { margin-top:.35rem; }
+@media(min-width:1050px) {
+    .journal-layout { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:1.25rem; }
+    .journal-layout > * { margin-block:0; min-width:0; }
+    .journal-layout > :is(header,h1,p,div,select),.journal-layout .loading-panel,
+    .journal-layout > section:has(table),.calendar-layout > section:has(.grid-cols-7),
+    .calendar-layout > section.flex,.measurement-layout > section:last-child,
+    .detail-layout > section:has(h1),.detail-layout > section:has(table) { grid-column:1/-1; }
+}
+@media(max-width:767px) {
+    .set-editor { grid-template-columns:minmax(0,1fr); }
+    .set-editor > div:last-child { gap:.65rem; }
+    .set-editor > div:last-child button { font-size:.86rem; }
+}
+
+.journal-toast { position:fixed; bottom:calc(5.3rem + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); z-index:55; pointer-events:none; padding:.65rem 1.15rem; background:#193c30; color:#fff; border-radius:2rem; box-shadow:0 3px 15px #0002; }
+@media(min-width:768px) { .journal-toast { bottom:2rem; } }
+
+.exercise-heading { cursor:pointer; list-style:none; }
+.exercise-heading::-webkit-details-marker { display:none; }
+.set-count { margin-inline-start:auto; font-variant-numeric:tabular-nums; color:var(--color-primary-text); font-size:.9rem; font-weight:650; }
+.exercise-heading::after { content:""; border-right:2px solid currentColor; border-bottom:2px solid currentColor; width:.45rem;height:.45rem; transform:rotate(45deg); }
+.exercise-log[open] > .exercise-heading::after {transform:rotate(225deg);}
+.timer-line,.workout-progress > div { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.timer-line strong { font-size:2.2rem; font-weight:650; font-variant-numeric:tabular-nums; letter-spacing:-.045em; }
+.timer-card h2,.workout-progress h2 { font-size:1rem; }
+.timer-card summary { color:var(--color-primary-text); padding:.5rem 0; cursor:pointer; }
+.workout-progress progress,.timer-card progress { margin:.6rem 0; }
+@media(min-width:1040px){
+    .workout-page { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:1rem; align-items:start; }
+    .workout-page > * { margin-block:0; grid-column:1/-1; min-width:0; }
+    .workout-page > .workout-progress,.workout-page > .timer-card { grid-column:auto; }
+    .set-editor { grid-template-columns:minmax(6rem,.55fr) minmax(12rem,1fr) minmax(12rem,auto); align-items:center; }
+    .set-editor > div:first-child { flex-direction:column; }
+    .set-editor input { width:5.5rem; }
+}
+
+@media(max-width:767px) {
+    .session-hero .plate-art { right:-24%; bottom:-25%; }
+    .session-hero .hero-meta { max-width:78%; }
+}

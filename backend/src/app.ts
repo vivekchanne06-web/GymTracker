@@ -15,7 +15,14 @@ import { createAuthMiddleware } from "./middleware/auth.middleware.ts";
 const app = express();
 
 
-app.use(cors());
+app.disable("x-powered-by");
+const allowedOrigins = process.env.FRONTEND_ORIGINS?.split(",").map(origin => origin.trim()).filter(Boolean);
+app.use(cors({ origin: allowedOrigins ?? (process.env.NODE_ENV !== "production") }));
+app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    next();
+});
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

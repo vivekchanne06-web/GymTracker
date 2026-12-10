@@ -6,10 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch server.ts",
-    "build": "tsc",
+    "build": "tsc --project tsconfig.build.json",
     "start": "node dist/server.js",
     "seed": "tsx src/seeds/index.ts",
     "test": "vitest run",
+    "test:e2e": "node --import tsx --test e2e/workout.test.mjs",
     "test:watch": "vitest",
     "test:unit": "vitest run src/tests/unit",
     "test:integration": "vitest run src/tests/integration",
