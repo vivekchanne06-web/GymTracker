@@ -1,11 +1,14 @@
 import "dotenv/config";
-import dns from "node:dns";
 import app from "./src/app.ts";
 import connectDB from "./src/config/db.ts";
+import WorkoutSession from "./src/models/workoutSession.model.ts";
 
-dns.setServers(["1.1.1.1", "8.8.8.8"]);
 
 await connectDB();
+
+// Ensure workout session indexes exist before accepting requests
+await WorkoutSession.createIndexes();
+
 
 const PORT = process.env.PORT || 3000;
 

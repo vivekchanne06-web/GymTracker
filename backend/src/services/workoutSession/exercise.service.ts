@@ -7,7 +7,8 @@ import type {
 
 import {
     getEditableSession,
-    getSessionExercise
+    getSessionExercise,
+    MAX_SETS_PER_EXERCISE
 } from "./session.helpers.ts";
 
 
@@ -140,6 +141,14 @@ export const addExercise = async (
 
     if (!exercise) {
         throw new Error("Exercise not found");
+    }
+    if (!Number.isInteger(sets) ||
+        sets < 1 ||
+        sets > MAX_SETS_PER_EXERCISE
+    ) {
+        throw new Error(
+            `Invalid number of sets. Allowed range: 1-${MAX_SETS_PER_EXERCISE}`
+        );
     }
 
     const newExercise: IWorkoutSessionExercise = {

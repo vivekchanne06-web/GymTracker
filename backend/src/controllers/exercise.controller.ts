@@ -12,27 +12,20 @@ import {
 } from "../services/exercisePerformance.service.ts";
 
 import {
-    MuscleGroup,
-    Equipment,
-    ExerciseType,
-    TrackingType
-} from "../types/exercise.types.ts";
+    validateExerciseFilters
+} from "../validators/exercise.validator.ts";
 
 
-// Get all exercises with optional filters
+// Get all exercises with validated filters
 export const getAllExercisesController: RequestHandler = async (
     req,
     res,
     next
 ) => {
     try {
-        const exercises = await getAllExercises({
-            search: req.query.search as string | undefined,
-            muscleGroup: req.query.muscleGroup as MuscleGroup | undefined,
-            equipment: req.query.equipment as Equipment | undefined,
-            exerciseType: req.query.exerciseType as ExerciseType | undefined,
-            trackingType: req.query.trackingType as TrackingType | undefined
-        });
+        const filters = validateExerciseFilters(req.query);
+
+        const exercises = await getAllExercises(filters);
 
         res.status(200).json({
             success: true,

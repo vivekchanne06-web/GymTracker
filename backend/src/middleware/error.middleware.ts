@@ -51,6 +51,14 @@ export const errorHandler: ErrorRequestHandler = (
 
     }
 
+    // Handle conflicting concurrent document updates
+    else if (error instanceof mongoose.Error.VersionError) {
+
+        statusCode = 409;
+        message = "Workout data has changed. Refresh and try again.";
+
+    }
+
     // MongoDB duplicate key error
     else if (error?.code === 11000) {
 

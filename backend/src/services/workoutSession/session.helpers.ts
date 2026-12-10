@@ -5,6 +5,7 @@ import {
     type IWorkoutSessionExercise
 } from "../../types/workoutSession.types.ts";
 
+export const MAX_SETS_PER_EXERCISE = 30;
 
 export const getEditableSession = async (
     sessionId: string

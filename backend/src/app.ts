@@ -10,6 +10,7 @@ import profileRoutes from "./routes/profile.routes.ts";
 import bodyMeasurementRoutes from "./routes/bodyMeasurement.routes.ts";
 import bodyAnalyticsRoutes from "./routes/bodyAnalytics.routes.ts";
 import dashboardRoutes from "./routes/dashboard.routes.ts";
+import { createAuthMiddleware } from "./middleware/auth.middleware.ts";
 
 const app = express();
 
@@ -24,6 +25,10 @@ app.get("/", (req, res) => {
         message: "GymTracker API is running",
     });
 });
+
+// Protect all API endpoints
+app.use("/api", createAuthMiddleware());
+
 
 // Exercise API routes
 app.use("/api/exercises", exerciseRoutes);

@@ -176,7 +176,19 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
         }
     },
     {
-        timestamps: true
+        timestamps: true,
+        optimisticConcurrency: true,
+    }
+);
+
+workoutSessionSchema.index(
+    { status: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: WorkoutStatus.IN_PROGRESS
+        },
+        name: "unique_active_workout"
     }
 );
 

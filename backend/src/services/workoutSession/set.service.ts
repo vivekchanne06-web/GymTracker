@@ -6,7 +6,8 @@ import type {
 
 import {
     getEditableSession,
-    getSessionExercise
+    getSessionExercise,
+    MAX_SETS_PER_EXERCISE
 } from "./session.helpers.ts";
 
 
@@ -119,7 +120,7 @@ export const updateWorkoutSet = async (
 };
 
 
-// Add extra set
+// Add extra workout set
 export const addWorkoutSet = async (
     sessionId: string,
     exerciseIndex: number
@@ -130,6 +131,13 @@ export const addWorkoutSet = async (
         session.exercises,
         exerciseIndex
     );
+
+    // Prevent excessive set creation
+    if (exercise.sets.length >= MAX_SETS_PER_EXERCISE) {
+        throw new Error(
+            `Invalid set count. Maximum ${MAX_SETS_PER_EXERCISE} sets allowed`
+        );
+    }
 
     exercise.sets.push({
         setNumber: exercise.sets.length + 1,

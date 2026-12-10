@@ -82,17 +82,36 @@ export const startWorkout = async () => {
             };
         });
 
-    const session = await WorkoutSession.create({
-        workoutPlanId: plan._id,
-        split: plan.split,
-        day: plan.day,
-        status: WorkoutStatus.IN_PROGRESS,
-        exercises,
-        cardio: [],
-        startedAt: new Date()
-    });
+    try {
+        const session = await WorkoutSession.create({
+            workoutPlanId: plan._id,
+            split: plan.split,
+            day: plan.day,
+            status: WorkoutStatus.IN_PROGRESS,
+            exercises,
+            cardio: [],
+            startedAt: new Date()
+        });
 
-    return session.toObject();
+        return session.toObject();
+
+    } catch (error) {
+
+        // Handle simultaneous workout creation requests
+        if (
+            error instanceof Error &&
+            "code" in error &&
+            error.code === 11000
+        ) {
+            const activeWorkout = await getActiveWorkout();
+
+            if (activeWorkout) {
+                return activeWorkout;
+            }
+        }
+
+        throw error;
+    }
 };
 
 
