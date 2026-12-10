@@ -211,7 +211,7 @@ export default function WorkoutExercises({
 
                         <summary className="exercise-heading"><span className="exercise-number">{exerciseIndex + 1}</span>
                             <div><p className="eyebrow">{exercise.slotName ?? "Extra exercise"}</p>
-                            <h3>{details?.name ?? exercise.exerciseSlug}</h3></div><span className="set-count">{completedSets}/{exercise.sets.length}</span></summary>
+                            <h3>{details?.name ?? exercise.exerciseSlug.replaceAll("-", " ")}</h3></div><span className="set-count">{completedSets}/{exercise.sets.length}</span></summary>
                         <p>{exercise.trackingType}{exercise.perSide && " · Per side"} · {completedSets}/{exercise.sets.length} sets · {restSeconds}s rest</p>
                         {selectedOption?.minReps !== undefined && <p>Target {selectedOption.minReps}–{selectedOption.maxReps ?? selectedOption.minReps} reps</p>}
                         {selectedOption?.minDuration !== undefined && <p>Target {selectedOption.minDuration}–{selectedOption.maxDuration ?? selectedOption.minDuration}s</p>}

@@ -38,20 +38,21 @@ function WorkoutDetails({ sessionId }: { sessionId: string }) {
 
         <div className="journal-layout detail-layout space-y-6">
 
-            <Link to="/history" className="text-primary-text">
-                Back to Workout History
-            </Link>
+            <header className="detail-actions">
+                <Link to="/history" className="text-primary-text">
+                    Back to Workout History
+                </Link>
 
-            <button
-                onClick={() => {
-                    refresh();
-                    exerciseLibrary.refresh();
-                }}
-                disabled={loading}
-                className="block"
-            >
-                Refresh Details
-            </button>
+                <button
+                    onClick={() => {
+                        refresh();
+                        exerciseLibrary.refresh();
+                    }}
+                    disabled={loading}
+                >
+                    Refresh Details
+                </button>
+            </header>
 
 
             {loading && <LoadingState>Loading workout details…</LoadingState>}

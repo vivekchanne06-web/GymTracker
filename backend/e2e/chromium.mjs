@@ -5,12 +5,12 @@ import {join} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {once} from "node:events";
 
-export async function openBrowser() {
+export async function openBrowser(url) {
     const profile = await mkdtemp(join(tmpdir(),"gymtracker-e2e-"));
     const executable = process.env.CHROME_BIN || (process.platform === "win32"
         ? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" : "google-chrome");
     const child = spawn(executable,["--headless","--remote-debugging-port=0","--no-first-run",
-        "--no-proxy-server","--disable-component-update","--disable-background-networking","--disable-extensions","--disable-gpu","--user-data-dir="+profile,"about:blank"],
+        "--disable-back-forward-cache","--no-proxy-server","--disable-component-update","--disable-background-networking","--disable-extensions","--disable-gpu","--user-data-dir="+profile,"about:blank"],
         {windowsHide:true,stdio:"ignore"});
     const exited = once(child,"exit").catch(() => {});
     let launchError;
@@ -63,6 +63,11 @@ export async function openBrowser() {
             }
             throw Error("Timed out waiting for "+expression+"\n"+await evaluate("document.body.innerText.slice(0,600)"));
         }
+        // Target the actual test page after attaching. Windows can open a second startup tab.
+        await send("Page.enable");
+        const navigation = await send("Page.navigate",{url});
+        if (navigation.errorText) throw Error("Test navigation failed: "+navigation.errorText);
+        await wait("location.origin === "+JSON.stringify(new URL(url).origin));
         return {send,evaluate,wait,close};
     } catch (error) {await close(); throw error;}
 }

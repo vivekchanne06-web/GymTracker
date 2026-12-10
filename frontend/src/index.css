@@ -626,3 +626,11 @@ progress::-webkit-progress-value { background:var(--color-primary); }
     .session-hero .plate-art { right:-24%; bottom:-25%; }
     .session-hero .hero-meta { max-width:78%; }
 }
+
+.detail-actions { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+@media(max-width:767px) {
+    .set-editor > div:last-child { align-items:center; gap:.4rem; }
+    .set-editor > div:last-child button:last-child { margin-inline-start:auto; padding-inline:.45rem; }
+    .set-editor input { font-size:1rem; scroll-margin-block:6rem; }
+    .workout-page :is(summary,button) { scroll-margin-block:6rem; }
+}

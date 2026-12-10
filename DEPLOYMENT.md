@@ -28,3 +28,15 @@ The access token lives in memory for one page lifetime. Refreshing the page requ
 Run npm ci in frontend and backend. Under frontend run npm run lint, npm test and npm run build. For the browser suite run npm run build:e2e under frontend and npm run test:e2e under backend. The dedicated browser build forces a same-origin test API and writes to dist-e2e. The suite starts its own authenticated API, disposable database, local static server, and temporary browser profile. Set CHROME_BIN to a Chromium executable when it is outside the default location. MongoMemoryServer accepts MONGOMS_SYSTEM_BINARY for an installed mongod when downloads are unavailable.
 
 Under backend run npm run build and npm run test:coverage with GYM_AUTH_DISABLED=true and NODE_ENV=test. Production enforces authentication.
+
+The frontend CI workflow also runs Lighthouse 12.8.2 against a local production dashboard with fixture data and uploads the JSON report as gymtracker-lighthouse. To repeat this locally, build the e2e frontend, install that Lighthouse version in a temporary directory, then run `node tests/audit.mjs <path-to-lighthouse/cli/index.js>` from frontend. Use CHROME_PATH to select a locally installed Chromium browser.
+
+## Private access and device storage
+
+The current deployment has separate static-site and API origins. Unlock uses a runtime bearer token. Keeping it in memory requires another unlock after a page reload or PWA relaunch. Password-manager autofill is supported. The access token belongs only in the API secret store and the unlock form. All Vite build variables are public.
+
+A persistent single-user session would be reasonable if the UI and API can share one origin. Exchange the token over HTTPS for a short-lived random session ID in a host-only `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Store a hash with an expiry on the server, check the request origin for writes, and revoke sessions on logout or token rotation. This is a future deployment choice. The current release retains bearer authentication and has no registration flow.
+
+Workout drafts and the rest timer use tab-scoped session storage. Set, cardio and note drafts restore after a reload and unlock when the active session revision matches. Finishing or cancelling clears the draft. A new independent tab or lost browser storage cannot recover it. Offline launch opens the shell and requires reconnection to load the workout.
+
+To capture the browser audit locally, set `GYM_SCREEN_DIR` to an absolute path outside the shipped frontend build before running the E2E suite. The images use disposable fixture records. The test simulates a second worker release and checks activation after the original client closes.

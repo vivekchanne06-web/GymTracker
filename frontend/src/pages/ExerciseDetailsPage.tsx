@@ -31,17 +31,18 @@ function ExerciseDetails({ slug }: { slug: string }) {
 
         <div className="journal-layout detail-layout space-y-5">
 
-            <Link to="/exercises" className="text-primary-text">
-                Back to Exercises
-            </Link>
+            <header className="detail-actions">
+                <Link to="/exercises" className="text-primary-text">
+                    Back to Exercises
+                </Link>
 
-            <button
-                onClick={refresh}
-                disabled={loading}
-                className="block"
-            >
-                Refresh
-            </button>
+                <button
+                    onClick={refresh}
+                    disabled={loading}
+                >
+                    Refresh
+                </button>
+            </header>
 
 
             {loading && <LoadingState>Loading exercise…</LoadingState>}

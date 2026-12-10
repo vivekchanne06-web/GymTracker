@@ -19,6 +19,7 @@ import type {
 
 
 interface CardioFormProps {
+    scope: string;
     cardio?: ICardioSession;
     disabled: boolean;
     onSave: (data: AddCardioInput) => Promise<boolean>;
@@ -28,6 +29,7 @@ interface CardioFormProps {
 // ==================== CARDIO FORM ====================
 
 function CardioForm({
+    scope,
     cardio,
     disabled,
     onSave
@@ -87,7 +89,7 @@ function CardioForm({
 
     return (
 
-        <form
+        <form data-draft={scope}
             onSubmit={event => void handleSubmit(event)}
             className="space-y-3 rounded-input border border-border p-4"
         >
@@ -282,6 +284,7 @@ export default function WorkoutCardio({
                     </h3>
 
                     <CardioForm
+                        scope={`cardio-${index}`}
                         cardio={cardio}
                         disabled={disabled}
                         onSave={async data => {
@@ -323,7 +326,7 @@ export default function WorkoutCardio({
                 Add Cardio Session
             </h3>
 
-            <CardioForm
+            <CardioForm scope="new-cardio"
                 disabled={disabled}
                 onSave={async data => {
 

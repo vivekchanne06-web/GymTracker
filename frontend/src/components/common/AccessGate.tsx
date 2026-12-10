@@ -30,7 +30,7 @@ export default function AccessGate({children}: {children: ReactNode}) {
     if (!locked) return children;
     return <main className="ambient-background grid min-h-dvh place-items-center p-4">
         <Card className="w-full max-w-sm space-y-4"><h1 className="text-2xl font-bold">Unlock GymTracker</h1>
-        <p className="text-text-secondary">Enter your personal access token for this visit.</p>
+        <p className="text-text-secondary">Enter your access token. Refreshing or reopening the app will lock it again.</p>
         <form className="space-y-3" onSubmit={unlock}>
             <Input autoFocus required name="token" type="password" autoComplete="current-password" label="Access token" error={error}/>
             <Button type="submit" loading={busy}>Unlock</Button>

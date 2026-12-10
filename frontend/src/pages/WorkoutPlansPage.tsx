@@ -77,7 +77,7 @@ export default function WorkoutPlansPage() {
 
                             <p>{nextPlan.name}</p>
 
-                            <p>{nextPlan.split}</p>
+                            {nextPlan.split !== nextPlan.name && <p>{nextPlan.split}</p>}
 
                             <p>
                                 Exercise slots: {nextPlan.exercises.length}
@@ -107,7 +107,7 @@ export default function WorkoutPlansPage() {
                                     Day {plan.day}: {plan.name}
                                 </h2>
 
-                                <p>{plan.split}</p>
+                                {plan.split !== plan.name && <p>{plan.split}</p>}
 
                                 {nextPlan?._id === plan._id && (
                                     <p className="text-primary-text">

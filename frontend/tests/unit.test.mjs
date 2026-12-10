@@ -38,3 +38,12 @@ test("Android manifest points to actual square icons of each declared size", asy
         assert.equal(icon.sizes,png.readUInt32BE(16)+"x"+png.readUInt32BE(20));
     }
 });
+
+test("drafts retain empty and zero entries only for the matching workout revision", async () => {
+    const {readWorkoutDraft} = await import("../src/utils/workoutDraft.ts");
+    const raw = JSON.stringify({sessionId:"training-a",revision:4,fields:[["row/weight","0"],["row/reps",""],null,["row/bad",2]]});
+    assert.deepEqual([...readWorkoutDraft(raw,"training-a",4)], [["row/weight","0"],["row/reps",""]]);
+    for (const [data,id,revision] of [[raw,"training-b",4],[raw,"training-a",5],["broken","training-a",4],[null,"training-a",4]]) {
+        assert.equal(readWorkoutDraft(data,id,revision).size,0);
+    }
+});

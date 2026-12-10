@@ -1,7 +1,8 @@
 import { notify } from "../utils/notify";
 import { LoadingState } from "../components/ui/Feedback";
 import { confirmAction } from "../utils/confirm";
-import { useState } from "react";
+import { useRef } from "react";
+import { useWorkoutDraft } from "../hooks/useWorkoutDraft";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useWorkoutSession } from "../hooks/useWorkoutSession";
@@ -81,7 +82,8 @@ function ActiveWorkout({workout, session}: { workout: ReturnType<typeof useWorko
 
     // ==================== STATE ====================
 
-    const [notes, setNotes] = useState("");
+    const notes = useRef<HTMLTextAreaElement>(null);
+    const {root: draftRoot, discard: discardDraft} = useWorkoutDraft(session._id, session.__v);
 
     const {
         error,
@@ -101,12 +103,13 @@ function ActiveWorkout({workout, session}: { workout: ReturnType<typeof useWorko
         if (!(await confirmAction("Finish this workout?"))) return;
 
         const completedWorkout = await workout.finishWorkout({
-            notes: notes.trim()
+            notes: notes.current?.value.trim() ?? ""
         });
 
         if (completedWorkout) {
             notify("Workout saved");
 
+            discardDraft();
             restTimer.reset();
 
             navigate(`/history/${completedWorkout._id}`);
@@ -129,6 +132,7 @@ function ActiveWorkout({workout, session}: { workout: ReturnType<typeof useWorko
         if (cancelledWorkout) {
             notify("Workout cancelled");
 
+            discardDraft();
             restTimer.reset();
 
             navigate("/");
@@ -160,7 +164,7 @@ function ActiveWorkout({workout, session}: { workout: ReturnType<typeof useWorko
 
     return (
 
-        <div className="workout-page space-y-6">
+        <div ref={draftRoot} className="workout-page space-y-6">
 
             {/* Workout header */}
 
@@ -247,15 +251,14 @@ function ActiveWorkout({workout, session}: { workout: ReturnType<typeof useWorko
 
             {/* Workout notes */}
 
-            <section className="space-y-3 rounded-card bg-surface p-4">
+            <section data-draft="workout" className="space-y-3 rounded-card bg-surface p-4">
 
                 <h2 className="font-bold">
                     Workout Notes
                 </h2>
 
                 <textarea
-                    value={notes}
-                    onChange={event => setNotes(event.target.value)}
+                    ref={notes} name="notes" defaultValue={session.notes ?? ""}
                     aria-label="Workout notes" placeholder="Add workout notes..."
                     rows={4}
                     disabled={disabled}

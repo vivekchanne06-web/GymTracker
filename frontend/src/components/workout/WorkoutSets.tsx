@@ -169,6 +169,7 @@ export default function WorkoutSets({
 
                 <form
                     key={set.setNumber}
+                    data-draft={`set-${exerciseIndex}-${exercise.exerciseSlug}-${set.setNumber}`}
                     onSubmit={event => void handleSubmit(event, set)}
                     data-complete={set.completed} className="set-editor"
                 >
