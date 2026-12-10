@@ -1,12 +1,12 @@
 name: GymTracker Backend CI
 
-# Events that trigger the workflow
+# Workflow triggers
 on:
   push:
   pull_request:
   workflow_dispatch:
 
-# Minimum required repository permissions
+# Minimum required permissions
 permissions:
   contents: read
 
@@ -16,17 +16,14 @@ jobs:
 
     name: Backend Build and Tests
 
-    # GitHub-hosted Linux machine
     runs-on: ubuntu-24.04
 
     timeout-minutes: 15
 
-    # Environment variables for testing
     env:
       NODE_ENV: test
       GYM_AUTH_DISABLED: "true"
 
-    # Execute shell commands inside backend
     defaults:
       run:
         working-directory: backend
@@ -37,7 +34,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      # Install and configure Node.js
+      # Configure Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
@@ -45,7 +42,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      # Install exact dependency versions
+      # Install dependencies
       - name: Install dependencies
         run: npm ci
 
@@ -53,6 +50,16 @@ jobs:
       - name: Build backend
         run: npm run build
 
-      # Execute all tests and verify coverage
+      # Execute automated tests
       - name: Run tests with coverage
         run: npm run test:coverage
+
+      # Save coverage report
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-report
+          path: backend/coverage/
+          retention-days: 14
+          if-no-files-found: warn
