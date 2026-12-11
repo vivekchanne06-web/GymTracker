@@ -19,3 +19,5 @@ coverage/
 .vscode/
 .DS_Store
 Thumbs.db
+# Local visual review with disposable browser fixtures
+/artifacts/release-audit/

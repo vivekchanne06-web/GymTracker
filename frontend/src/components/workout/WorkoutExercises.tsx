@@ -1,5 +1,6 @@
 import { confirmAction } from "../../utils/confirm";
-import { useState } from "react";
+import { extraExerciseDraftKey, readExtraExercise } from "../../utils/workoutDraft";
+import { useEffect, useState } from "react";
 
 import { useExercises } from "../../hooks/useExercises";
 import { useWorkoutPlans } from "../../hooks/useWorkoutPlans";
@@ -37,12 +38,20 @@ export default function WorkoutExercises({
 
     // ==================== STATE ====================
 
-    const [selectedSlug, setSelectedSlug] = useState("");
-
-    const [sets, setSets] = useState(3);
-
-    const [perSide, setPerSide] = useState(false);
-
+    const [extra, setExtra] = useState(() => {
+        try { return readExtraExercise(sessionStorage.getItem(extraExerciseDraftKey), session._id); }
+        catch { return readExtraExercise(null, session._id); }
+    });
+    const {selectedSlug, sets, perSide} = extra;
+    useEffect(() => {
+        try {
+            if (selectedSlug || sets !== 3 || perSide) {
+                sessionStorage.setItem(extraExerciseDraftKey, JSON.stringify({sessionId:session._id, ...extra}));
+            } else {
+                sessionStorage.removeItem(extraExerciseDraftKey);
+            }
+        } catch { /* The form remains usable without storage. */ }
+    }, [extra, selectedSlug, sets, perSide, session._id]);
 
     // ==================== DERIVED DATA ====================
 
@@ -82,9 +91,7 @@ export default function WorkoutExercises({
 
         if (updatedSession) {
 
-            setSelectedSlug("");
-            setSets(3);
-            setPerSide(false);
+            setExtra({selectedSlug:"", sets:3, perSide:false});
 
         }
 
@@ -397,7 +404,7 @@ export default function WorkoutExercises({
                 <select
                     aria-label="Extra exercise" value={selectedSlug}
                     onChange={event =>
-                        setSelectedSlug(event.target.value)
+                        setExtra({...extra, selectedSlug:event.target.value})
                     }
                     disabled={
                         disabled ||
@@ -437,7 +444,7 @@ export default function WorkoutExercises({
                         step={1}
                         value={sets}
                         onChange={event =>
-                            setSets(Number(event.target.value))
+                            setExtra({...extra, sets:Number(event.target.value)})
                         }
                         disabled={disabled}
                         className="block rounded-input border border-border bg-background p-3"
@@ -454,7 +461,7 @@ export default function WorkoutExercises({
                         type="checkbox"
                         checked={perSide}
                         onChange={event =>
-                            setPerSide(event.target.checked)
+                            setExtra({...extra, perSide:event.target.checked})
                         }
                         disabled={disabled}
                     />

@@ -32,8 +32,9 @@ export async function openBrowser(url) {
             catch { await delay(100); }
         }
         if (!port) throw Error("Chromium debug endpoint did not start");
-        const tabs = await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
-        socket = new WebSocket(tabs.find(tab => tab.type === "page").webSocketDebuggerUrl);
+        const target = await fetch("http://127.0.0.1:"+port+"/json/new?"+encodeURIComponent(url),{method:"PUT",signal:AbortSignal.timeout(30000)});
+        if (!target.ok) throw Error("Chromium could not create the test tab");
+        socket = new WebSocket((await target.json()).webSocketDebuggerUrl);
         await once(socket,"open");
         const pending = new Map();
         let id=0;
@@ -47,7 +48,7 @@ export async function openBrowser(url) {
         };
         const send = (method,params={}) => new Promise((resolve,reject) => {
             const seq=++id;
-            const timer=setTimeout(() => { pending.delete(seq); reject(Error("Chromium timed out: "+method)); },10000);
+            const timer=setTimeout(() => { pending.delete(seq); reject(Error("Chromium timed out: "+method)); },method === "Page.navigate" ? 30000 : 10000);
             pending.set(seq,{resolve,reject,timer});
             socket.send(JSON.stringify({id:seq,method,params}));
         });
@@ -65,8 +66,6 @@ export async function openBrowser(url) {
         }
         // Target the actual test page after attaching. Windows can open a second startup tab.
         await send("Page.enable");
-        const navigation = await send("Page.navigate",{url});
-        if (navigation.errorText) throw Error("Test navigation failed: "+navigation.errorText);
         await wait("location.origin === "+JSON.stringify(new URL(url).origin));
         return {send,evaluate,wait,close};
     } catch (error) {await close(); throw error;}

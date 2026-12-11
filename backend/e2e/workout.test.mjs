@@ -70,6 +70,9 @@ test("production shell, private API and training journal in Chromium", {timeout:
     }
     async function capture(label, width) {
         if (!process.env.GYM_SCREEN_DIR) return;
+        // Capture the settled screen after navigation, theme changes and transient save notices.
+        await wait("!document.querySelector('.journal-toast')");
+        await evaluate("Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))");
         const dir = resolve(process.env.GYM_SCREEN_DIR);
         await mkdir(dir,{recursive:true});
         const {data}=await send("Page.captureScreenshot",{format:"png"});
@@ -120,11 +123,18 @@ test("production shell, private API and training journal in Chromium", {timeout:
     t.diagnostic("Temporary database and Chromium ready");
     await fill("input[name=token]","invalid-test-value");
     await verifyWidth("Unlock");
+    // Installation may be offered before the dashboard mounts. Exercise that timing with a test event.
+    await evaluate(`window.installOffered = new Event("beforeinstallprompt", {cancelable:true});
+        window.installOffered.prompt = async () => { window.installPromptCalls = (window.installPromptCalls || 0) + 1 };
+        window.dispatchEvent(window.installOffered)`);
+
     await button("Unlock");
     await has("Invalid access token");
     await fill("input[name=token]",token);
     await button("Unlock");
     await has("Training overview");
+    await button("Install GymTracker");
+    assert.equal(await evaluate("window.installPromptCalls"), 1);
     await verifyWidth("Dashboard");
     if (process.env.GYM_E2E_SCREENSHOT) {
         const {data} = await send("Page.captureScreenshot");
@@ -160,6 +170,10 @@ test("production shell, private API and training journal in Chromium", {timeout:
     assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]')+".value"), "12");
     const paused = await evaluate(q(".timer-line strong")+".textContent");
     await fill('input[name=durationMinutes]',"20");
+    const extraSelector = 'select[aria-label="Extra exercise"]';
+    await wait(q(extraSelector)+".options.length > 1");
+    const extraSlug = await evaluate(q(extraSelector)+".options[1].value");
+    await evaluate(`const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`);
     await fill('[aria-label="Workout notes"]',"Fixture workout note");
     await visit("/"); await button("Resume Workout");
     await wait(q(".timer-line strong")+".textContent === "+JSON.stringify(paused));
@@ -173,6 +187,7 @@ test("production shell, private API and training journal in Chromium", {timeout:
     await send("Page.reload"); await unlock(); await wait(q('form.set-editor'));
     await has("Pause");
     assert.equal(await evaluate(timerDeadline),deadline);
+    await wait(q(extraSelector)+".value === "+JSON.stringify(extraSlug));
     assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]')+".value"),"12");
     assert.equal(await evaluate(q('[aria-label="Workout notes"]')+".value"),"Fixture workout note");
     assert.equal(await evaluate(q('input[name=durationMinutes]')+".value"),"20");
@@ -183,6 +198,7 @@ test("production shell, private API and training journal in Chromium", {timeout:
     await wait("location.pathname.startsWith('/history/')");
     await has("Fixture workout note");
     assert.equal(await evaluate("sessionStorage.getItem('gymtracker-active-draft')"),null);
+    assert.equal(await evaluate("sessionStorage.getItem('gymtracker-extra-exercise')"),null);
     await verifyWidth("Workout details"); await visit("/exercises"); await has("Total exercises:"); await verifyWidth("Exercises");
     await click('main a[href^="/exercises/"]'); await has("Exercise Progress"); await verifyWidth("Exercise details");
     for (const [path,title] of [["/plans","Workout Plans"],["/calendar","Attendance Summary"],["/history","Workout History"]]) {

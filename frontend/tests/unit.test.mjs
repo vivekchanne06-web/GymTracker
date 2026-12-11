@@ -47,3 +47,13 @@ test("drafts retain empty and zero entries only for the matching workout revisio
         assert.equal(readWorkoutDraft(data,id,revision).size,0);
     }
 });
+
+test("extra exercise selections belong to the current workout", async () => {
+    const {readExtraExercise} = await import("../src/utils/workoutDraft.ts");
+    const fields = {selectedSlug:"pull-up",sets:4,perSide:true};
+    const saved = JSON.stringify({sessionId:"first",...fields});
+    assert.deepEqual(readExtraExercise(saved,"first"),fields);
+    for (const raw of [saved.replace("first","another"), "broken", null]) {
+        assert.deepEqual(readExtraExercise(raw,"first"),{selectedSlug:"",sets:3,perSide:false});
+    }
+});

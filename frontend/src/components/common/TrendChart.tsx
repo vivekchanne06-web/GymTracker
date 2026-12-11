@@ -24,8 +24,8 @@ export default function TrendChart<T extends {date: string}>({ title, records, s
             <LineChart data={data} accessibilityLayer margin={{left:0,right:16,top:10,bottom:0}}>
                 <CartesianGrid vertical={false} stroke="var(--color-border)"/>
                 <XAxis dataKey="time" type="number" domain={["dataMin","dataMax"]} scale="time" minTickGap={55}
-                    tickFormatter={time => formatDate(new Date(time).toISOString())} tick={{fontSize:11}}/>
-                <YAxis width={48} domain={["auto","auto"]} tick={{fontSize:11}}/>
+                    tickFormatter={time => formatDate(new Date(time).toISOString())} tick={{fontSize:12,fill:"var(--color-text-secondary)"}}/>
+                <YAxis width={48} domain={["auto","auto"]} tick={{fontSize:12,fill:"var(--color-text-secondary)"}}/>
                 <Tooltip labelFormatter={time => formatDate(new Date(Number(time)).toISOString())}
                     contentStyle={{background:"var(--color-surface)",borderRadius:12}}/>
                 <Line dataKey="value" name={metric.label} unit={" "+metric.unit} stroke="var(--color-primary-text)" strokeWidth={3}

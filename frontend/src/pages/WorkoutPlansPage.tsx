@@ -146,7 +146,7 @@ export default function WorkoutPlansPage() {
                                             >
                                                 {exerciseMap.get(
                                                     option.exerciseSlug
-                                                )?.name ?? option.exerciseSlug}
+                                                )?.name ?? option.exerciseSlug.replaceAll("-", " ")}
                                             </Link>
 
                                             <p>

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { readWorkoutDraft, workoutDraftKey } from "../utils/workoutDraft";
+import { extraExerciseDraftKey, readWorkoutDraft, workoutDraftKey } from "../utils/workoutDraft";
 
 type DraftField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -57,7 +57,10 @@ export function useWorkoutDraft(sessionId: string, revision: number) {
     }, [sessionId, revision]);
     function discard() {
         discarded.current = true;
-        try { sessionStorage.removeItem(workoutDraftKey); } catch { /* Storage unavailable. */ }
+        try {
+            sessionStorage.removeItem(workoutDraftKey);
+            sessionStorage.removeItem(extraExerciseDraftKey);
+        } catch { /* Storage unavailable. */ }
     }
     return {root, discard};
 }

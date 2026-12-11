@@ -513,6 +513,9 @@ input,select,textarea { max-width:100%; min-width:0; }
 .app-content thead { font-size:.8rem; color:var(--color-text-secondary); }
 .skip-link { position:fixed; top:-5rem; left:1rem; z-index:90; padding:.75rem; background:var(--color-surface); }
 .skip-link:focus { top:1rem; }
+.mobile-dock, .action-sheet {
+    --color-glass: color-mix(in srgb, var(--color-surface) 97%, transparent);
+}
 .mobile-dock { border-radius:20px 20px 0 0; }
 .action-sheet { position:fixed; inset:auto 0 0; margin:0 auto; width:min(100%,30rem); max-height:90dvh; overflow:auto; padding:1.5rem 1.5rem max(1.5rem,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; color:var(--color-text-primary); }
 .action-sheet h2 { font-size:1.4rem; margin-bottom:1.2rem; }

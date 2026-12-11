@@ -48,3 +48,18 @@ Frontend build and lint passed. Backend type-checking passed. The original front
 ## Remaining release checks
 
 Public deployment requires owner approval. Hosted CI execution, Render activation, production-origin checks and installation on a physical Android phone remain unverified. The app shell works offline. Recording a set or measurement requires connectivity.
+
+## Pre-deployment audit · 11 December 2026
+
+Desktop and mobile screenshots cover all eleven routed screens, the access gate, the empty workout state, light and dark dashboards, navigation and confirmation sheets, and the set editor. The browser suite checks horizontal overflow at eight widths from 320 to 1920 pixels. The screenshot review led to aligned detail-page actions, clearer chart labels, fewer repeated plan labels, more separation between Complete Set and Remove, and more opaque navigation and dialogs.
+
+| Area | Result |
+| --- | --- |
+| Local builds and tests | Frontend and backend production builds passed. Frontend ESLint passed. All seven frontend unit tests and all 320 backend tests passed. Backend line coverage was 91.58% and branch coverage was 82.14%. |
+| Active workout | The browser completed a set using an emulated touch on an unobscured target at least 44 × 44 CSS pixels. Set, cardio and note drafts return after navigation and reload. An extra exercise selection also survives unlock. A stale workout revision cannot restore saved set values on re-entry. A paused timer retains its remaining time across navigation. A running timer retains its deadline through reload. |
+| Authentication | Invalid tokens were rejected and a valid token unlocked the private API. Reload locks the app. The browser test checked local and session storage for the generated test token. The optional persistent single-user cookie design is documented in DEPLOYMENT.md. |
+| PWA | Both PNG icons match the manifest dimensions. An early install offer is retained through unlock. The install-offer UI test uses a synthetic event. Chromium separately checks installability. The worker stays on the active release until the client leaves, activates the new release, removes the old cache, and reopens the shell offline. |
+| Git and build contents | Scanned six reachable commits, the index and 202 working paths for credential patterns, local private configuration values, contact identifiers and common data exports. No matches. The 31 production frontend files contained no configured private values. Local environment files and screenshots are ignored. |
+| Documentation | Reviewed both environment examples, added root setup instructions, replaced the frontend starter README and documented draft storage, token lifetime and the cookie-session alternative. |
+
+The browser tests exercised a local protected API and disposable MongoDB. Physical Android hand comfort, keyboard behavior, native installation, and production-origin HTTPS and CORS still require device or hosting verification. The local browser was Chromium-based Edge. A separate desktop Chrome executable exited at startup. Public deployment and paid provisioning remain pending owner approval.
