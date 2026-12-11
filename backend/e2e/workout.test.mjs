@@ -1,70 +1,75 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {once} from "node:events";
-import {randomBytes} from "node:crypto";
-import {mkdir,readFile,writeFile} from "node:fs/promises";
-import {resolve} from "node:path";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import express from "express";
 import mongoose from "mongoose";
-import {MongoMemoryServer} from "mongodb-memory-server";
-import {openBrowser} from "./chromium.mjs";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import { openBrowser } from "./chromium.mjs";
 import Exercise from "../src/models/exercise.model.ts";
 import WorkoutPlan from "../src/models/workoutPlan.model.ts";
-import {exerciseSeed} from "../src/seeds/exercise.seed.ts";
-import {workoutPlanSeed} from "../src/seeds/workoutPlan.seed.ts";
+import { exerciseSeed } from "../src/seeds/exercise.seed.ts";
+import { workoutPlanSeed } from "../src/seeds/workoutPlan.seed.ts";
 
-test("production shell, private API and training journal in Chromium", {timeout:180000}, async t => {
-    const mongo=await MongoMemoryServer.create();
-    t.after(async () => {await mongoose.disconnect(); await mongo.stop();});
+test("production shell, private API and training journal in Chromium", { timeout: 180000 }, async t => {
+    const mongo = await MongoMemoryServer.create();
+    t.after(async () => { await mongoose.disconnect(); await mongo.stop(); });
     await mongoose.connect(mongo.getUri("GymTracker_Browser_Test"));
     await Exercise.insertMany(exerciseSeed);
     await WorkoutPlan.insertMany(workoutPlanSeed);
-    process.env.GYM_AUTH_DISABLED="false";
-    const token=randomBytes(32).toString("hex");
-    process.env.GYM_ACCESS_TOKEN=token;
+    process.env.NODE_ENV = "test";
+    process.env.SERVE_FRONTEND = "false";
+    process.env.GYM_AUTH_DISABLED = "false";
+
+    const pin = "4827";
+
+    process.env.GYM_ACCESS_TOKEN = pin;
+    process.env.GYM_SESSION_SECRET = randomBytes(32).toString("hex");
     // Use a training day for the API, including on Sunday CI runs.
-    if (new Intl.DateTimeFormat("en",{weekday:"long", timeZone:"Asia/Kolkata"}).format(new Date()) === "Sunday") {
-        t.mock.timers.enable({apis:["Date"],now:new Date("2026-12-10T08:00:00Z")});
+    if (new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "Asia/Kolkata" }).format(new Date()) === "Sunday") {
+        t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T08:00:00Z") });
     }
-    const {default:api}=await import("../src/app.ts");
-    const host=express();
-    
-    const dist=resolve("../frontend/dist-e2e");
-    host.use("/api",(req,res,next) => {req.url="/api"+req.url;api(req,res,next);});
-    host.use((_req,res,next) => {res.set("Content-Security-Policy","connect-src 'self'"); next();});
+    const { default: api } = await import("../src/app.ts");
+    const host = express();
+
+    const dist = resolve("../frontend/dist-e2e");
+    host.use("/api", (req, res, next) => { req.url = "/api" + req.url; api(req, res, next); });
+    host.use((_req, res, next) => { res.set("Content-Security-Policy", "connect-src 'self'"); next(); });
     let nextRelease = false;
     const workerSource = await readFile(resolve(dist, "sw.js"), "utf8");
     const originalCache = workerSource.match(/gymtracker-shell-[a-f0-9]+/)[0];
     const updatedCache = originalCache + "-updated";
     const activation = Promise.withResolvers();
-    host.post("/test-worker-activated", (_req,res) => {activation.resolve(); res.sendStatus(204);});
+    host.post("/test-worker-activated", (_req, res) => { activation.resolve(); res.sendStatus(204); });
     host.get("/sw.js", (_req, res) => {
-        res.type("application/javascript").set("Cache-Control","no-store")
+        res.type("application/javascript").set("Cache-Control", "no-store")
             .send(nextRelease ? workerSource.replace(originalCache, updatedCache) +
                 "\nself.addEventListener('activate',e=>e.waitUntil(fetch('/test-worker-activated',{method:'POST'})));" : workerSource);
     });
     host.use(express.static(dist));
-    host.get("/{*route}",(_req,res) => res.sendFile(resolve(dist,"index.html")));
-    const server=host.listen(0,"127.0.0.1");
-    t.after(() => {server.closeAllConnections(); server.close();});
-    await once(server,"listening");
-    const url="http://127.0.0.1:"+server.address().port;
-    assert.equal((await fetch(url,{signal:AbortSignal.timeout(5000)})).status,200);
-    const browser=await openBrowser(url);
+    host.get("/{*route}", (_req, res) => res.sendFile(resolve(dist, "index.html")));
+    const server = host.listen(0, "127.0.0.1");
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    await once(server, "listening");
+    const url = "http://127.0.0.1:" + server.address().port;
+    assert.equal((await fetch(url, { signal: AbortSignal.timeout(5000) })).status, 200);
+    const browser = await openBrowser(url);
     t.after(browser.close);
-    const {send,evaluate,wait}=browser;
-    const q=s=>"document.querySelector("+JSON.stringify(s)+")";
+    const { send, evaluate, wait } = browser;
+    const q = s => "document.querySelector(" + JSON.stringify(s) + ")";
     async function click(selector) {
-        const el=q(selector); await wait(el+" && !"+el+".matches(':disabled')"); await evaluate(el+".click()");
+        const el = q(selector); await wait(el + " && !" + el + ".matches(':disabled')"); await evaluate(el + ".click()");
     }
     async function button(label) {
-        const el=`[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===${JSON.stringify(label)} && !b.matches(':disabled') && b.getClientRects().length)`;
-        await wait(el); await evaluate(el+".click()");
+        const el = `[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===${JSON.stringify(label)} && !b.matches(':disabled') && b.getClientRects().length)`;
+        await wait(el); await evaluate(el + ".click()");
     }
     async function waitAsync(expression) {
-        for (let attempt=0; attempt<100; attempt++) {
+        for (let attempt = 0; attempt < 100; attempt++) {
             if (await evaluate(expression)) return;
-            await new Promise(resolve => setTimeout(resolve,100));
+            await new Promise(resolve => setTimeout(resolve, 100));
         }
         assert.fail("Service worker transition timed out");
     }
@@ -74,54 +79,54 @@ test("production shell, private API and training journal in Chromium", {timeout:
         await wait("!document.querySelector('.journal-toast')");
         await evaluate("Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))");
         const dir = resolve(process.env.GYM_SCREEN_DIR);
-        await mkdir(dir,{recursive:true});
-        const {data}=await send("Page.captureScreenshot",{format:"png"});
-        await writeFile(resolve(dir,label.toLowerCase().replaceAll(" ","-")+"-"+width+".png"),Buffer.from(data,"base64"));
+        await mkdir(dir, { recursive: true });
+        const { data } = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(resolve(dir, label.toLowerCase().replaceAll(" ", "-") + "-" + width + ".png"), Buffer.from(data, "base64"));
     }
     async function verifyWidth(label) {
         await evaluate("window.scrollTo(0,0)");
-        for (const width of [320,360,390,412,768,1024,1440,1920]) {
-            await send("Emulation.setDeviceMetricsOverride",{width,height:880,deviceScaleFactor:1,mobile:width<768});
+        for (const width of [320, 360, 390, 412, 768, 1024, 1440, 1920]) {
+            await send("Emulation.setDeviceMetricsOverride", { width, height: 880, deviceScaleFactor: 1, mobile: width < 768 });
             await evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))");
-            if (width === 390 || width === 1440) await capture(label,width);
+            if (width === 390 || width === 1440) await capture(label, width);
             if (await evaluate("document.documentElement.scrollWidth > innerWidth")) {
                 const overflow = await evaluate("[...document.querySelectorAll('main *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>[e.tagName,e.className?.toString().slice(0,70)])");
-                assert.fail(label+" overflow at "+width+" "+JSON.stringify(overflow));
+                assert.fail(label + " overflow at " + width + " " + JSON.stringify(overflow));
             }
         }
-        await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+        await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     }
-    async function has(value) { await wait("document.body.innerText.includes("+JSON.stringify(value)+")"); }
+    async function has(value) { await wait("document.body.innerText.includes(" + JSON.stringify(value) + ")"); }
     async function visit(path) {
-        const anchor=`[...document.querySelectorAll('a')].find(a => a.getAttribute('href') === ${JSON.stringify(path)} && a.getClientRects().length)`;
-        if (!await evaluate("Boolean("+anchor+")")) await button("More");
-        await wait(anchor); await evaluate(anchor+".click()");
-        await wait("location.pathname === "+JSON.stringify(path));
+        const anchor = `[...document.querySelectorAll('a')].find(a => a.getAttribute('href') === ${JSON.stringify(path)} && a.getClientRects().length)`;
+        if (!await evaluate("Boolean(" + anchor + ")")) await button("More");
+        await wait(anchor); await evaluate(anchor + ".click()");
+        await wait("location.pathname === " + JSON.stringify(path));
     }
-    async function fill(selector,value) {
-        const el=q(selector); await wait(el+" && !"+el+".matches(':disabled')");
+    async function fill(selector, value) {
+        const el = q(selector); await wait(el + " && !" + el + ".matches(':disabled')");
         await evaluate(`Object.getOwnPropertyDescriptor(Object.getPrototypeOf(${el}),'value').set.call(${el},${JSON.stringify(value)}); ${el}.dispatchEvent(new Event('input',{bubbles:true}))`);
     }
     async function tapCompleteSet() {
         const selector = 'form.set-editor button[value=complete]';
-        await send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
-        await evaluate(q(selector)+".scrollIntoView({block:'center'})");
+        await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+        await evaluate(q(selector) + ".scrollIntoView({block:'center'})");
         const target = await evaluate(`(() => {
             const button = ${q(selector)}, box = button.getBoundingClientRect();
             const x = box.x + box.width / 2, y = box.y + box.height / 2;
             return {x,y,width:box.width,height:box.height,reachable:button.contains(document.elementFromPoint(x,y))};
         })()`);
         assert.ok(target.width >= 44 && target.height >= 44 && target.reachable, "Complete Set is visible and touch-sized");
-        await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:target.x,y:target.y}]});
-        await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-        await send("Emulation.setTouchEmulationEnabled",{enabled:false});
+        await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: target.x, y: target.y }] });
+        await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await send("Emulation.setTouchEmulationEnabled", { enabled: false });
     }
     async function unlock() {
-        await fill("input[name=token]",token);
+        await fill("input[name=pin]", pin);
         await button("Unlock");
     }
     t.diagnostic("Temporary database and Chromium ready");
-    await fill("input[name=token]","invalid-test-value");
+    await fill("input[name=pin]", "0000");
     await verifyWidth("Unlock");
     // Installation may be offered before the dashboard mounts. Exercise that timing with a test event.
     await evaluate(`window.installOffered = new Event("beforeinstallprompt", {cancelable:true});
@@ -129,103 +134,151 @@ test("production shell, private API and training journal in Chromium", {timeout:
         window.dispatchEvent(window.installOffered)`);
 
     await button("Unlock");
-    await has("Invalid access token");
-    await fill("input[name=token]",token);
-    await button("Unlock");
+    await has("Invalid PIN");
+
+    await unlock();
+
     await has("Training overview");
     await button("Install GymTracker");
     assert.equal(await evaluate("window.installPromptCalls"), 1);
     await verifyWidth("Dashboard");
     if (process.env.GYM_E2E_SCREENSHOT) {
-        const {data} = await send("Page.captureScreenshot");
-        await writeFile(process.env.GYM_E2E_SCREENSHOT,Buffer.from(data,"base64"));
+        const { data } = await send("Page.captureScreenshot");
+        await writeFile(process.env.GYM_E2E_SCREENSHOT, Buffer.from(data, "base64"));
     }
     await button("More"); await button("Light");
-    await capture("More sheet light",390); await button("Close menu");
+    await capture("More sheet light", 390); await button("Close menu");
     await verifyWidth("Dashboard light");
     await visit("/workout"); await has("No Active Workout"); await verifyWidth("No active workout"); await visit("/");
     await button("More"); await button("Dark");
-    assert.equal(await evaluate("document.documentElement.dataset.theme"),"dark");
+    assert.equal(await evaluate("document.documentElement.dataset.theme"), "dark");
     await click('dialog a[href="/profile"]');
-    await fill('[name=name]',"Test athlete"); await fill('[name=dateOfBirth]',"2000-02-15");
-    await fill('[name=height]',"173"); await click('[type=checkbox]'); await click('form [type=submit]');
+    await fill('[name=name]', "Test athlete"); await fill('[name=dateOfBirth]', "2000-02-15");
+    await fill('[name=height]', "173"); await click('[type=checkbox]'); await click('form [type=submit]');
     await has("Profile saved successfully."); await verifyWidth("Profile");
-    await visit("/measurements"); await fill('[name=weight]',"75"); await button("Save Measurement");
+    await button("Log out");
+
+    await has("Unlock GymTracker");
+
+    await send("Page.reload");
+
+    await has("Enter your 4-digit PIN");
+
+    await unlock();
+
+    await has("Personal Profile");
+
+    await send("Page.reload");
+
+    await has("Personal Profile");
+    await visit("/measurements"); await fill('[name=weight]', "75"); await button("Save Measurement");
     await has("75 kg"); await verifyWidth("Measurements"); await visit("/progress"); await has("Measurement trends"); await verifyWidth("Progress");
     await visit("/"); await button("Skip Workout"); await verifyWidth("Skip sheet"); await button("Go back");
     await button("Start Workout"); await wait(q("form.set-editor"));
     await verifyWidth("Workout");
-    await evaluate(q("form.set-editor")+".scrollIntoView({block:'center'})");
-    await capture("Set entry",390);
+    await evaluate(q("form.set-editor") + ".scrollIntoView({block:'center'})");
+    await capture("Set entry", 390);
     await click("details.exercise-options summary");
     const alternative = 'select[aria-label="Alternative exercise"]';
-    await wait(q(alternative)+"?.options.length > 1 && !"+q(alternative)+".matches(':disabled')");
-    const chosen = await evaluate(q(alternative)+".options[1].text");
+    await wait(q(alternative) + "?.options.length > 1 && !" + q(alternative) + ".matches(':disabled')");
+    const chosen = await evaluate(q(alternative) + ".options[1].text");
     await evaluate(`const choice=${q(alternative)}; choice.value = choice.options[1].value; choice.dispatchEvent(new Event("change", {bubbles:true}));`);
-    await wait(q(".exercise-heading h3")+".textContent.trim() === "+JSON.stringify(chosen));
-    await fill('form.set-editor input[name=weight]',"15");
-    await fill('form.set-editor input[name=reps]',"10");
-    await fill('form.set-editor:nth-of-type(2) input[name=reps]',"12");
+    await wait(q(".exercise-heading h3") + ".textContent.trim() === " + JSON.stringify(chosen));
+    await fill('form.set-editor input[name=weight]', "15");
+    await fill('form.set-editor input[name=reps]', "10");
+    await fill('form.set-editor:nth-of-type(2) input[name=reps]', "12");
     await tapCompleteSet(); await has("Undo Completion"); await button("Pause");
-    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]')+".value"), "12");
-    const paused = await evaluate(q(".timer-line strong")+".textContent");
-    await fill('input[name=durationMinutes]',"20");
+    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]') + ".value"), "12");
+    const paused = await evaluate(q(".timer-line strong") + ".textContent");
+    await fill('input[name=durationMinutes]', "20");
     const extraSelector = 'select[aria-label="Extra exercise"]';
-    await wait(q(extraSelector)+".options.length > 1");
-    const extraSlug = await evaluate(q(extraSelector)+".options[1].value");
+    await wait(q(extraSelector) + ".options.length > 1");
+    const extraSlug = await evaluate(q(extraSelector) + ".options[1].value");
     await evaluate(`const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`);
-    await fill('[aria-label="Workout notes"]',"Fixture workout note");
+    await fill('[aria-label="Workout notes"]', "Fixture workout note");
     await visit("/"); await button("Resume Workout");
-    await wait(q(".timer-line strong")+"?.textContent === "+JSON.stringify(paused));
-    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]')+".value"),"12");
-    assert.equal(await evaluate(q('[aria-label="Workout notes"]')+".value"),"Fixture workout note");
-    assert.equal(await evaluate(q('input[name=durationMinutes]')+".value"),"20");
+    await wait(q(".timer-line strong") + "?.textContent === " + JSON.stringify(paused));
+    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]') + ".value"), "12");
+    assert.equal(await evaluate(q('[aria-label="Workout notes"]') + ".value"), "Fixture workout note");
+    assert.equal(await evaluate(q('input[name=durationMinutes]') + ".value"), "20");
     await button("Resume");
     const timerDeadline = "JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(key=>key.startsWith('gymtracker-rest-'))))?.deadline";
     await wait(timerDeadline);
     const deadline = await evaluate(timerDeadline);
-    await send("Page.reload"); await unlock(); await wait(q('form.set-editor'));
+    await send("Page.reload");
+
+    await wait(q("form.set-editor"));
+
+    assert.equal(
+        await evaluate("Boolean(document.querySelector('input[name=pin]'))"),
+        false,
+        "Session should remain authenticated after reload"
+    );
     await has("Pause");
-    assert.equal(await evaluate(timerDeadline),deadline);
-    await wait(q(extraSelector)+".value === "+JSON.stringify(extraSlug));
-    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]')+".value"),"12");
-    assert.equal(await evaluate(q('[aria-label="Workout notes"]')+".value"),"Fixture workout note");
-    assert.equal(await evaluate(q('input[name=durationMinutes]')+".value"),"20");
-    assert.ok(!await evaluate(`[localStorage,sessionStorage].some(s=>Object.values(s).some(v=>v.includes(${JSON.stringify(token)})))`));
+    assert.equal(await evaluate(timerDeadline), deadline);
+    await wait(q(extraSelector) + ".value === " + JSON.stringify(extraSlug));
+    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]') + ".value"), "12");
+    assert.equal(await evaluate(q('[aria-label="Workout notes"]') + ".value"), "Fixture workout note");
+    assert.equal(await evaluate(q('input[name=durationMinutes]') + ".value"), "20");
+    const { cookies } = await send("Network.getCookies", {
+        urls: [url]
+    });
+
+    const sessionCookie = cookies.find(
+        cookie => cookie.name === "gym_session"
+    );
+
+    assert.ok(sessionCookie);
+    assert.equal(sessionCookie.httpOnly, true);
+
+    assert.ok(
+        !await evaluate("document.cookie.includes('gym_session=')")
+    );
+
+    assert.ok(
+        !await evaluate(
+            `[localStorage, sessionStorage].some(storage =>
+            Object.values(storage).some(value =>
+                value.includes(${JSON.stringify(sessionCookie.value)})
+            )
+        )`
+        )
+    );
     await button("Add Cardio");
     await has("Update Cardio"); await button("Remove Cardio"); await button("Go back");
     await button("Finish Workout"); await verifyWidth("Finish confirmation"); await button("Confirm");
     await wait("location.pathname.startsWith('/history/')");
     await has("Fixture workout note");
-    assert.equal(await evaluate("sessionStorage.getItem('gymtracker-active-draft')"),null);
-    assert.equal(await evaluate("sessionStorage.getItem('gymtracker-extra-exercise')"),null);
+    assert.equal(await evaluate("sessionStorage.getItem('gymtracker-active-draft')"), null);
+    assert.equal(await evaluate("sessionStorage.getItem('gymtracker-extra-exercise')"), null);
     await verifyWidth("Workout details"); await visit("/exercises"); await has("Total exercises:"); await verifyWidth("Exercises");
     await click('main a[href^="/exercises/"]'); await has("Exercise Progress"); await verifyWidth("Exercise details");
-    for (const [path,title] of [["/plans","Workout Plans"],["/calendar","Attendance Summary"],["/history","Workout History"]]) {
+    for (const [path, title] of [["/plans", "Workout Plans"], ["/calendar", "Attendance Summary"], ["/history", "Workout History"]]) {
         await visit(path); await has(title); await verifyWidth(title);
     }
     await wait("!!navigator.serviceWorker.controller");
-    const {installabilityErrors} = await send("Page.getInstallabilityErrors");
+    const { installabilityErrors } = await send("Page.getInstallabilityErrors");
     assert.deepEqual(installabilityErrors, [], "Chromium installability checks");
-    const entries=await evaluate("(async()=>{const c=await caches.open((await caches.keys()).find(k=>k.startsWith('gymtracker-shell-')));return (await c.keys()).map(r=>r.url)})()");
-    assert.ok(entries.length>4 && entries.every(e=>!e.includes("/api/")));
+    const entries = await evaluate("(async()=>{const c=await caches.open((await caches.keys()).find(k=>k.startsWith('gymtracker-shell-')));return (await c.keys()).map(r=>r.url)})()");
+    assert.ok(entries.length > 4 && entries.every(e => !e.includes("/api/")));
     // Keep the running release until its last tab closes, then open the new cached shell offline.
     nextRelease = true;
     await evaluate("(async()=>{const reg=await navigator.serviceWorker.ready;await reg.update();return true})()");
     await waitAsync("navigator.serviceWorker.getRegistration().then(r=>!!r.waiting)");
-    assert.ok(await evaluate("caches.has("+JSON.stringify(originalCache)+")"));
+    assert.ok(await evaluate("caches.has(" + JSON.stringify(originalCache) + ")"));
     await evaluate("location.replace('about:blank')");
     await wait("location.href === 'about:blank'");
     // Wait outside scope until activation finishes before starting another controlled client.
-    const activationTimer = setTimeout(() => activation.reject(Error("Waiting worker failed to activate")),15000);
+    const activationTimer = setTimeout(() => activation.reject(Error("Waiting worker failed to activate")), 15000);
     try { await activation.promise; } finally { clearTimeout(activationTimer); }
-    await send("Page.navigate",{url:url+"/history"});
+    await send("Page.navigate", { url: url + "/history" });
     await wait("location.pathname === '/history' && !!navigator.serviceWorker?.controller");
-    await waitAsync("caches.has("+JSON.stringify(originalCache)+").then(exists=>!exists)");
-    assert.ok(await evaluate("caches.has("+JSON.stringify(updatedCache)+")"));
+    await waitAsync("caches.has(" + JSON.stringify(originalCache) + ").then(exists=>!exists)");
+    assert.ok(await evaluate("caches.has(" + JSON.stringify(updatedCache) + ")"));
     await send("Network.enable");
-    await send("Network.emulateNetworkConditions",{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    await send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await send("Page.reload");
-    await has("Offline"); await has("Workout History");
-    assert.equal(await evaluate("document.documentElement.dataset.theme"),"dark");
+    await has("Unlock GymTracker");
+    await has("Enter your 4-digit PIN");
+    assert.equal(await evaluate("document.documentElement.dataset.theme"), "dark");
 });

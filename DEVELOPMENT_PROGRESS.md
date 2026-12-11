@@ -63,3 +63,125 @@ Desktop and mobile screenshots cover all eleven routed screens, the access gate,
 | Documentation | Reviewed both environment examples, added root setup instructions, replaced the frontend starter README and documented draft storage, token lifetime and the cookie-session alternative. |
 
 The browser tests exercised a local protected API and disposable MongoDB. Physical Android hand comfort, keyboard behavior, native installation, and production-origin HTTPS and CORS still require device or hosting verification. The local browser was Chromium-based Edge. A separate desktop Chrome executable exited at startup. Public deployment and paid provisioning remain pending owner approval.
+
+
+---
+
+## Single-Origin Architecture and Persistent Authentication
+
+Date: 11 December 2026
+
+### Implementation Progress
+
+| Step | Implementation | Status |
+| --- | --- | --- |
+| 96 | Single-origin production architecture | Completed |
+| 97 | PIN and cookie-based authentication | Completed |
+| 98 | Automated testing and verification | Completed locally |
+| 99 | Documentation and configuration review | In Progress |
+| 100 | Push latest changes to GitHub | Pending |
+| 101 | GitHub Actions verification | Pending |
+| 102 | Render deployment | Pending |
+| 103 | Production verification | Pending |
+| 104 | Android PWA installation | Pending |
+| 105 | Physical device testing | Pending |
+
+### Architecture Improvements
+
+- Express serves both the compiled frontend and REST API.
+- Removed the requirement for separate frontend hosting.
+- Configured relative API requests using /api.
+- Added Vite development proxy.
+- Added public /health endpoint.
+- Added SPA route fallback.
+- Configured production security headers.
+- Updated Render Blueprint for single-service deployment.
+
+### Authentication Improvements
+
+- Replaced bearer-token authentication with a four-digit PIN.
+- Implemented HMAC-signed session cookies.
+- Configured HttpOnly, Secure and SameSite Strict cookies.
+- Added 30-day session expiration.
+- Added login attempt limiting.
+- Added a two-minute lockout after 20 failed attempts.
+- Added origin validation.
+- Added persistent login across page refreshes.
+- Added logout functionality.
+- Prevented authentication credentials from being stored
+  in localStorage or sessionStorage.
+- No additional authentication database collections.
+
+### PWA Improvements
+
+- Updated authentication behavior during application launch.
+- Preserved theme settings on the locked application screen.
+- Verified service worker registration and activation.
+- Verified versioned cache updates.
+- Verified offline application shell.
+- Prevented private API responses from being cached.
+
+### Latest Local Verification
+
+| Verification | Result |
+| --- | --- |
+| Backend test suite | Reported passed |
+| Backend coverage thresholds | Latest figures not recorded |
+| Frontend ESLint | Passed |
+| Frontend unit tests | 7/7 passed |
+| Frontend production build | Passed |
+| Backend production build | Passed |
+| Chromium E2E suite | Passed |
+| Login and logout | Passed |
+| Persistent session after refresh | Passed |
+| HttpOnly cookie verification | Passed |
+| Workout lifecycle | Passed |
+| Workout draft restoration | Passed |
+| Service worker updates | Passed |
+| Offline shell | Passed |
+| Theme persistence | Passed |
+| Lighthouse audit | Reported completed; scores not recorded |
+
+### Latest Build Metrics
+
+| Metric | Result |
+| --- | --- |
+| Main JavaScript bundle | 344.08 KB |
+| Main JavaScript bundle (gzip) | 112.38 KB |
+| Chart chunk (gzip) | 117.23 KB |
+| CSS bundle (gzip) | 8.64 KB |
+| Browser E2E execution | 15.13 seconds |
+
+### Documentation Updates
+
+- Updated root README.md.
+- Updated DEPLOYMENT.md.
+- Updated frontend/README.md.
+- Updated development progress.
+- Documented architecture, API endpoints and database models.
+- Documented installation, testing and deployment procedures.
+- Documented authentication limitations.
+
+### Known Limitations
+
+- Four-digit PIN authentication has limited brute-force resistance.
+- Login attempt counters reset when the server restarts.
+- Logout clears the browser cookie but does not revoke
+  independently copied session cookies.
+- Authentication verification requires internet connectivity.
+- Workout records cannot be saved offline.
+- Unsaved workout drafts are scoped to browser tabs.
+- Hosted performance and security remain unverified.
+- Physical Android installation remains unverified.
+
+### Remaining Release Work
+
+- [ ] Review environment configuration.
+- [ ] Review Render Blueprint.
+- [ ] Verify Git ignored files and secrets.
+- [ ] Commit and push changes.
+- [ ] Verify GitHub Actions.
+- [ ] Deploy the application to Render.
+- [ ] Verify production authentication and HTTPS.
+- [ ] Install GymTracker on Android.
+- [ ] Complete physical-device testing.

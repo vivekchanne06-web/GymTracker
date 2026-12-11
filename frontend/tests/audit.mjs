@@ -26,6 +26,15 @@ const server = await preview({
     plugins: [{
         name: "isolated-dashboard-audit",
         configurePreviewServer({ middlewares }) {
+            middlewares.use("/api/auth/session", (_req, res) => {
+
+                res.setHeader("Content-Type", "application/json");
+
+                res.end(JSON.stringify({
+                    success: true
+                }));
+
+            });
             middlewares.use("/api/dashboard", (_req, res) => {
                 res.setHeader("Content-Type", "application/json");
                 res.end(JSON.stringify({ success: true, data: dashboard }));

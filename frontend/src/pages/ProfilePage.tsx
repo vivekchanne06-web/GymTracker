@@ -1,11 +1,16 @@
-import { LoadingState } from "../components/ui/Feedback";
 import { useState } from "react";
+
+import { LoadingState } from "../components/ui/Feedback";
+import Button from "../components/ui/Button";
 
 import { useProfile } from "../hooks/useProfile";
 
 import ProfileForm from "../components/profile/ProfileForm";
 
+import api from "../api/axios";
+
 import { formatDate } from "../utils/date";
+import { getErrorMessage } from "../utils/apiError";
 
 import {
     formatWeight,
@@ -16,6 +21,10 @@ import {
 export default function ProfilePage() {
 
     const tracker = useProfile();
+
+    const [loggingOut, setLoggingOut] = useState(false);
+
+    const [logoutError, setLogoutError] = useState("");
 
     const [successMessage, setSuccessMessage] =
         useState<string | null>(null);
@@ -31,37 +40,98 @@ export default function ProfilePage() {
     } = tracker;
 
 
+    // ==================== LOGOUT ====================
+
+    const handleLogout = async () => {
+
+        if (loggingOut) return;
+
+        setLoggingOut(true);
+        setLogoutError("");
+
+        try {
+
+            await api.post("/auth/logout");
+
+            window.dispatchEvent(
+                new Event("gymtracker:locked")
+            );
+
+        } catch (error) {
+
+            setLogoutError(getErrorMessage(error));
+
+        } finally {
+
+            setLoggingOut(false);
+
+        }
+
+    };
+
+
     return (
 
         <div className="journal-layout profile-layout space-y-6">
 
             {/* Header */}
 
-            <header className="space-y-3">
+            <header className="space-y-4">
 
                 <h1 className="text-2xl font-bold">
                     Personal Profile
                 </h1>
 
-                <button
-                    onClick={() => {
 
-                        setSuccessMessage(null);
+                {/* Profile actions */}
 
-                        tracker.refresh();
+                <div className="flex flex-wrap items-center gap-3">
 
-                    }}
-                    disabled={busy}
-                >
-                    Refresh Profile
-                </button>
+                    <Button
+                        variant="secondary"
+                        disabled={busy || loggingOut}
+                        onClick={() => {
+
+                            setSuccessMessage(null);
+
+                            tracker.refresh();
+
+                        }}
+                    >
+                        Refresh Profile
+                    </Button>
+
+
+                    <Button
+                        variant="danger"
+                        loading={loggingOut}
+                        disabled={saving}
+                        onClick={handleLogout}
+                    >
+                        Log out
+                    </Button>
+
+                </div>
+
+
+                {logoutError && (
+
+                    <p role="alert" className="text-danger">
+                        {logoutError}
+                    </p>
+
+                )}
 
             </header>
 
 
             {/* Request status */}
 
-            {loading && <LoadingState>Loading profile…</LoadingState>}
+            {loading && (
+                <LoadingState>
+                    Loading profile…
+                </LoadingState>
+            )}
 
             {saving && <p>Saving profile...</p>}
 
@@ -111,7 +181,9 @@ export default function ProfilePage() {
                         Gender: {profile.gender ?? "Not specified"}
                     </p>
 
-                    <p>Height: {profile.height} cm</p>
+                    <p>
+                        Height: {profile.height} cm
+                    </p>
 
                     <p>
                         Training frequency: {profile.trainingDaysPerWeek}
@@ -183,7 +255,7 @@ export default function ProfilePage() {
                                 : "new-profile"
                         }
                         profile={profile}
-                        disabled={busy || needsRefresh}
+                        disabled={busy || needsRefresh || loggingOut}
                         onSave={async data => {
 
                             setSuccessMessage(null);
