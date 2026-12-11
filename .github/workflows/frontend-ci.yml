@@ -24,12 +24,13 @@ jobs:
       - run: npm run build --prefix frontend
       - run: npm run build:e2e --prefix frontend
       - run: npm ci --prefix backend
-      - run: npm run test:e2e --prefix backend
+      # Launch browser tests in a real, isolated D-Bus session on Ubuntu.
+      - run: dbus-run-session -- npm run test:e2e --prefix backend
       - name: Install the isolated performance audit tool
         run: npm install --prefix "$RUNNER_TEMP/gymtracker-audit" --no-save lighthouse@12.8.2
       - name: Audit the mobile dashboard
         working-directory: frontend
-        run: node tests/audit.mjs "$RUNNER_TEMP/gymtracker-audit/node_modules/lighthouse/cli/index.js"
+        run: dbus-run-session -- node tests/audit.mjs "$RUNNER_TEMP/gymtracker-audit/node_modules/lighthouse/cli/index.js"
       - uses: actions/upload-artifact@v7
         with:
           name: gymtracker-lighthouse
