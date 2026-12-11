@@ -9,9 +9,9 @@ export async function openBrowser(url) {
     const profile = await mkdtemp(join(tmpdir(),"gymtracker-e2e-"));
     const executable = process.env.CHROME_BIN || (process.platform === "win32"
         ? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" : "google-chrome");
-    const child = spawn(executable,["--headless","--remote-debugging-port=0","--no-first-run",
-        "--disable-back-forward-cache","--no-proxy-server","--disable-component-update","--disable-background-networking","--disable-extensions","--disable-gpu","--user-data-dir="+profile,"about:blank"],
-        {windowsHide:true,stdio:"ignore"});
+    const args = ["--headless",...(process.env.CI && process.platform !== "win32" ? ["--no-sandbox"] : []),"--remote-debugging-port=0","--no-first-run",
+        "--disable-back-forward-cache","--no-proxy-server","--disable-component-update","--disable-background-networking","--disable-extensions","--disable-gpu","--user-data-dir="+profile,"about:blank"];
+    const child = spawn(executable,args,{windowsHide:true,stdio:"ignore"});
     const exited = once(child,"exit").catch(() => {});
     let launchError;
     child.on("error", error => { launchError = error; });
