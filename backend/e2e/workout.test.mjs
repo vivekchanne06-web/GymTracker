@@ -176,7 +176,7 @@ test("production shell, private API and training journal in Chromium", {timeout:
     await evaluate(`const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`);
     await fill('[aria-label="Workout notes"]',"Fixture workout note");
     await visit("/"); await button("Resume Workout");
-    await wait(q(".timer-line strong")+".textContent === "+JSON.stringify(paused));
+    await wait(q(".timer-line strong")+"?.textContent === "+JSON.stringify(paused));
     assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]')+".value"),"12");
     assert.equal(await evaluate(q('[aria-label="Workout notes"]')+".value"),"Fixture workout note");
     assert.equal(await evaluate(q('input[name=durationMinutes]')+".value"),"20");
