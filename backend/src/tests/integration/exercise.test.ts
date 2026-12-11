@@ -140,6 +140,21 @@ describe("Exercise API", () => {
     });
 
 
+    // Get alternative exercises
+    it("should return alternative exercises by slug", async () => {
+
+        const response = await request(app)
+            .get("/api/exercises/barbell-bench-press/alternatives");
+
+        expect(response.status).toBe(200);
+        expect(response.body.success).toBe(true);
+        expect(response.body.data).toHaveLength(1);
+        expect(response.body.data[0].slug)
+            .toBe("dumbbell-bench-press");
+
+    });
+
+
     // Exercise not found
     it("should return 404 for an unknown exercise", async () => {
 
