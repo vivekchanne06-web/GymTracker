@@ -9,11 +9,19 @@ export async function openBrowser(url) {
     const profile = await mkdtemp(join(tmpdir(),"gymtracker-e2e-"));
     const executable = process.env.CHROME_BIN || (process.platform === "win32"
         ? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" : "google-chrome");
-    const args = ["--headless",...(process.env.CI && process.platform !== "win32" ? ["--no-sandbox"] : []),"--remote-debugging-port=0","--no-first-run",
+    const args = ["--headless",...(process.env.CI && process.platform !== "win32" ? ["--no-sandbox","--disable-dev-shm-usage"] : []),"--remote-debugging-port=0","--no-first-run",
         "--disable-back-forward-cache","--no-proxy-server","--disable-component-update","--disable-background-networking","--disable-extensions","--disable-gpu","--user-data-dir="+profile,"about:blank"];
-    const child = spawn(executable,args,{windowsHide:true,stdio:"ignore"});
+    const child = spawn(executable,args,{windowsHide:true,stdio:["ignore","ignore","pipe"]});
     const exited = once(child,"exit").catch(() => {});
     let launchError;
+    let stderr = "";
+    let announcedPort;
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", chunk => {
+        stderr = (stderr + chunk).slice(-16000);
+        const match = stderr.match(/DevTools listening on ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)\/devtools\/browser\//);
+        if (match) announcedPort = Number(match[1]);
+    });
     child.on("error", error => { launchError = error; });
     let socket;
     async function close() {
@@ -25,13 +33,30 @@ export async function openBrowser(url) {
     }
     try {
         let port;
-        for (let i=0; i<120 && !port; i++) {
+        const deadline = Date.now() + 30000;
+        while (Date.now() < deadline) {
             if (launchError) throw launchError;
-            if (child.exitCode !== null) throw Error("Chromium exited during startup: "+child.exitCode);
-            try { port = Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]); }
-            catch { await delay(100); }
+            if (child.exitCode !== null || child.signalCode !== null) {
+                throw Error("Chromium exited during startup: "+(child.exitCode ?? child.signalCode)+"\n"+stderr);
+            }
+            // Some Chromium builds announce the port on stderr before (or instead of) writing the profile file.
+            let candidate = announcedPort;
+            if (!candidate) {
+                try { candidate = Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]); }
+                catch { /* The browser is still starting. */ }
+            }
+            if (candidate > 0 && candidate <= 65535) {
+                try {
+                    const response = await fetch("http://127.0.0.1:"+candidate+"/json/version",{signal:AbortSignal.timeout(1000)});
+                    if (response.ok && (await response.json()).webSocketDebuggerUrl) {
+                        port = candidate;
+                        break;
+                    }
+                } catch { /* Wait for the debug HTTP endpoint to become ready. */ }
+            }
+            await delay(100);
         }
-        if (!port) throw Error("Chromium debug endpoint did not start");
+        if (!port) throw Error("Chromium debug endpoint did not start: "+executable+"\n"+stderr);
         const target = await fetch("http://127.0.0.1:"+port+"/json/new?"+encodeURIComponent(url),{method:"PUT",signal:AbortSignal.timeout(30000)});
         if (!target.ok) throw Error("Chromium could not create the test tab");
         socket = new WebSocket((await target.json()).webSocketDebuggerUrl);
