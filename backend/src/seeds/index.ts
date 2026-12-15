@@ -6,7 +6,7 @@ import { exerciseSeed } from "./exercise.seed.ts";
 import { workoutPlanSeed } from "./workoutPlan.seed.ts";
 
 import "dotenv/config";
-import  connectDB  from "../config/db.ts";
+import connectDB from "../config/db.ts";
 // Keep your existing connectDB import here
 
 
@@ -53,6 +53,11 @@ const seedDatabase = async () => {
     try {
         await connectDB();
 
+        // Additional safety check before modifying records
+        if (mongoose.connection.name !== "gymtracker_v2_dev") {
+            throw new Error("Seeding blocked: unexpected database");
+        }
+
         console.log("Seeding database:", mongoose.connection.name);
 
         await seedExercises();
@@ -68,7 +73,7 @@ const seedDatabase = async () => {
         console.log("Database seeding completed successfully");
 
     } catch (error) {
-        console.error("Database seeding failed:", error);
+        console.error("Database seeding failed");
 
         process.exitCode = 1;
 
