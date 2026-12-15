@@ -8,24 +8,27 @@ Transform GymTracker from a personal workout tracker into a secure, multi-user, 
 
 | Phase | Module | Status |
 |---|---|---|
-| 00 | Codebase Audit and V2 Setup | Final verification pending |
-| 01 | Authentication and User Management | Next |
-| 02 | Database Migration and User Data Isolation | Pending |
-| 03 | User Profile and Fitness Onboarding | Pending |
-| 04 | Exercise Library Management | Pending |
-| 05 | Personalized Workout Plans | Pending |
-| 06 | Workout Tracking and Session Management | Pending |
-| 07 | Progress Analytics and Body Measurements | Pending |
-| 08 | AI Workout Recommendation Engine | Pending |
-| 09 | MCP Integration | Proposed |
-| 10 | AI Evals and Safety | Pending |
-| 11 | Redis Caching and Rate Limiting | Proposed |
-| 12 | Background Jobs and Notifications | Proposed |
-| 13 | UI/UX and PWA Improvements | Pending |
-| 14 | Administration and Monitoring | Pending |
-| 15 | Security and Performance Testing | Pending |
-| 16 | Staging Deployment | Pending |
-| 17 | Production Migration and Release | Pending |
+| 00 | Codebase Audit and V2 Setup | Completed |
+| 01 | System Design and Database Architecture | In Progress |
+| 02 | Authentication and User Management | Pending |
+| 03 | Database Migration and User Data Isolation | Pending |
+| 04 | User Profile and Fitness Onboarding | Pending |
+| 05 | Exercise Library Management | Pending |
+| 06 | Personalized Workout Plans | Pending |
+| 07 | Workout Tracking and Session Management | Pending |
+| 08 | Progress Analytics and Body Measurements | Pending |
+| 09 | AI Workout Recommendation Engine | Pending |
+| 10 | Fitness Knowledge and RAG | Planned |
+| 11 | MCP Integration | Conditional |
+| 12 | AI Evals and Safety | Pending |
+| 13 | Health Integration | Conditional |
+| 14 | Redis Caching and Rate Limiting | Conditional |
+| 15 | Background Jobs and Notifications | Conditional |
+| 16 | UI/UX and Offline PWA Synchronization | Pending |
+| 17 | Administration and Monitoring | Pending |
+| 18 | Security and Performance Testing | Pending |
+| 19 | Staging Deployment | Pending |
+| 20 | Production Migration and Release | Pending |
 
 ## Development Workflow
 
@@ -66,4 +69,5 @@ Each chat must review the existing codebase and V2 documentation before implemen
 
 ## Current Priority
 
-Complete Phase 00 verification, then begin Phase 01: Authentication and User Management.
+Complete Phase 01: System Design and Database Architecture
+before implementing authentication and user management.

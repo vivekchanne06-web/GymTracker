@@ -1,91 +1,647 @@
-# GymTracker V2 — Database Design
+# GymTracker V2 — Database Architecture
 
-## 1. Primary Database
+## 1. Database Strategy
 
-MongoDB with Mongoose ODM.
+MongoDB Atlas remains the primary persistent database, with Mongoose as the ODM.
 
-- Production database: `GymTracker`
-- Development database: `gymtracker_v2_dev`
-- Testing database: Temporary isolated MongoDB instance
+GymTracker will use shared collections with document-level user ownership.
 
-## 2. Existing Collections
+Additional storage technologies will be introduced only when justified by functional or performance requirements.
 
-| Collection | Current purpose | V2 ownership |
-|---|---|---|
-| exercises | Exercise library | Shared |
-| workoutplans | Workout plans | Shared templates and personal plans |
-| workoutsessions | Workout history | User-specific |
-| profiles | Personal information | User-specific |
-| bodymeasurements | Body measurements | User-specific |
+## 2. Environment Isolation
 
-## 3. Proposed Collections
-
-| Collection | Purpose |
+| Environment | Database |
 |---|---|
-| users | User accounts and authentication |
-| authsessions | Session management |
-| workouttemplates | Shared workout templates |
-| userpreferences | Fitness goals and preferences |
-| airecommendations | AI-generated recommendations |
-| notifications | User notifications |
-| auditlogs | Security and administrative events |
+| V1 Production | GymTracker |
+| V2 Development | gymtracker_v2_dev |
+| Automated Testing | Temporary isolated database |
+| V2 Staging | Separate database |
+| V2 Production | Separate database |
 
-These collections are proposed and subject to feature-specific design reviews.
+V2 development must never modify the V1 production database.
 
-## 4. Data Ownership
+## 3. Storage Technologies
 
-Every private record must reference its owner through `userId`.
-
-User-specific queries must enforce ownership at the backend level.
-
-Shared exercise data must remain separate from private user records.
-
-## 5. Indexing Strategy
-
-- Unique normalized user email
-- Compound indexes for user-specific queries
-- Workout history indexed by user and date
-- Body measurements indexed by user and date
-- Maximum one active workout session per user
-- TTL indexes for expiring authentication records, where applicable
-
-## 6. Additional Storage Technologies
-
-| Technology | Potential purpose | Status |
+| Technology | Responsibility | Adoption |
 |---|---|---|
-| MongoDB | Primary persistent storage | Active |
-| Redis | Caching, rate limiting, temporary state | Proposed |
-| Object storage | Profile images and progress photos | Proposed |
-| Vector database | Semantic retrieval for AI | Deferred |
+| MongoDB | Persistent application data | Existing |
+| Mongoose | Schema validation and database access | Existing |
+| MongoDB sessions | Authentication session storage | Phase 02 |
+| Redis | Caching and distributed rate limiting | Conditional |
+| BullMQ | Background job processing | Conditional |
+| Atlas Vector Search | Semantic knowledge retrieval | RAG phase |
+| IndexedDB | Offline workout storage | Offline phase |
+| S3-compatible storage | Images, files and exports | Conditional |
 
-MongoDB remains the primary source of truth.
+MongoDB remains the authoritative source of application data.
 
-## 7. Database Security
+## 4. Collection Strategy
 
-- Separate production and development clusters
-- Least-privilege database credentials
-- Backend-enforced data ownership
-- Input and schema validation
-- Secure environment variables
-- Backup and restoration verification
-- No production personal data in development
+| Collection | Ownership | Action |
+|---|---|---|
+| users | Private | Create |
+| authsessions | Private | Create |
+| profiles | Private | Modify |
+| exercises | Shared | Reuse |
+| customexercises | Private | Create later |
+| workouttemplates | Shared | Create later |
+| workoutplans | Private | Redesign |
+| workoutsessions | Private | Modify |
+| bodymeasurements | Private | Modify |
+| personalrecords | Private | Derive initially |
+| healthrecords | Private | Deferred |
+| aiconversations | Private | Deferred |
+| airecommendations | Private | Deferred |
+| aiusage | Private | Deferred |
+| fitnessknowledge | Shared | Deferred |
+| feedback | Private | Deferred |
+| auditlogs | Restricted | Before public launch |
 
-## 8. Migration Requirements
+User preferences will be embedded within profiles.
+
+Exercise logs, sets and cardio records will remain embedded within workout sessions.
+
+## 5. Database Relationships
+
+```text
+User
+├── Profile                     1:1
+│   └── Preferences             Embedded
+├── Authentication Sessions     1:N
+├── Custom Exercises            1:N
+├── Workout Plans               1:N
+│   ├── Workout Days            Embedded
+│   └── Exercise Slots          Embedded
+├── Workout Sessions            1:N
+│   ├── Exercise Logs           Embedded
+│   │   └── Sets                Embedded
+│   └── Cardio                  Embedded
+├── Body Measurements           1:N
+├── Health Records              1:N
+├── AI Conversations            1:N
+├── AI Recommendations          1:N
+├── AI Usage                    1:N
+└── Feedback                    1:N
+
+Shared Resources
+├── Exercise Library
+├── Workout Templates
+└── Fitness Knowledge
+
+Workout Template → Personal Workout Plan
+Workout Plan → Workout Session
+Exercise → Exercise Log
+```
+
+## 6. Common Schema Standards
+
+Private domain documents must include:
+
+- _id: ObjectId
+- userId: ObjectId, required and immutable
+- createdAt: Date
+- updatedAt: Date
+- schemaVersion: Number, where migration compatibility is required
+
+Additional rules:
+
+- Store timestamps in UTC.
+- Store user timezones using IANA timezone identifiers.
+- Use kilograms and centimetres as canonical measurement units.
+- Convert display units on the frontend.
+- Validate all client input.
+- Use stable identifiers for nested workout records.
+- Prevent unbounded embedded arrays.
+- Verify ownership of referenced private resources.
+
+## 7. Users
+
+Purpose: Account identity and authentication.
+
+| Field | Type | Requirements |
+|---|---|---|
+| name | String | Required |
+| email | String | Required |
+| normalizedEmail | String | Unique |
+| passwordHash | String | Excluded from ordinary queries |
+| role | Enum | user, admin |
+| status | Enum | active, suspended, pendingDeletion |
+| emailVerifiedAt | Date | Optional |
+| lastLoginAt | Date | Optional |
+
+Indexes:
+
+- Unique normalizedEmail.
+
+Passwords will be hashed using Argon2id.
+
+Fitness and health information must not be stored in the authentication model.
+
+## 8. Authentication Sessions
+
+Purpose: Persistent and revocable authentication sessions.
+
+| Field | Type |
+|---|---|
+| userId | ObjectId |
+| tokenHash | String |
+| lastSeenAt | Date |
+| expiresAt | Date |
+| revokedAt | Date |
+| createdAt | Date |
+
+Indexes:
+
+- Unique tokenHash.
+- userId.
+- TTL index on expiresAt.
+
+Raw session tokens must never be stored in the database.
+
+Session expiration and revocation must be checked during authentication.
+
+## 9. Profiles and User Preferences
+
+Reuse the existing profiles collection.
+
+| Field | Type |
+|---|---|
+| userId | ObjectId |
+| dateOfBirth | Date |
+| gender | String |
+| heightCm | Number |
+| fitnessGoals | String[] |
+| targetWeightKg | Number |
+| targetWaistCm | Number |
+| experienceLevel | Enum |
+| trainingDaysPerWeek | Number |
+| trainingStartedAt | Date |
+| activeWorkoutPlanId | ObjectId |
+| onboardingCompleted | Boolean |
+| preferences | Embedded object |
+
+Embedded preferences:
+
+- timezone: String
+- restDays: Number[]
+- weightUnit: Enum
+- lengthUnit: Enum
+- availableEquipment: String[]
+- defaultRestSeconds: Number
+- cardioEnabled: Boolean
+- notificationsEnabled: Boolean
+
+Indexes:
+
+- Unique userId.
+
+Each user may have only one profile.
+
+Timezone, rest days and workout schedules must not be hardcoded globally.
+
+## 10. Exercise Library
+
+Reuse the existing exercises collection.
+
+| Field | Type |
+|---|---|
+| name | String |
+| slug | String |
+| primaryMuscles | String[] |
+| secondaryMuscles | String[] |
+| equipment | Enum |
+| exerciseType | Enum |
+| trackingType | Enum |
+| alternativeExerciseIds | ObjectId[] |
+| instructions | String[] |
+| difficulty | Enum |
+| isActive | Boolean |
+
+Indexes:
+
+- Unique slug.
+- Additional filter indexes based on measured query performance.
+
+Shared exercises are managed by the platform.
+
+Existing slug relationships will gradually transition to stable exercise IDs.
+
+Referenced exercises should be archived rather than deleted.
+
+## 11. Custom Exercises
+
+Purpose: User-created private exercises.
+
+| Field | Type |
+|---|---|
+| userId | ObjectId |
+| name | String |
+| normalizedName | String |
+| primaryMuscles | String[] |
+| secondaryMuscles | String[] |
+| equipment | Enum |
+| exerciseType | Enum |
+| trackingType | Enum |
+| instructions | String |
+| isArchived | Boolean |
+
+Indexes:
+
+- userId + normalizedName.
+
+Custom exercises must never appear in another user's accessible exercise library.
+
+## 12. Workout Templates
+
+Purpose: Reusable platform-managed workout programs.
+
+| Field | Type |
+|---|---|
+| name | String |
+| slug | String |
+| description | String |
+| goal | String |
+| experienceLevel | Enum |
+| days | Embedded array |
+| version | Number |
+| isPublished | Boolean |
+
+Each workout day contains:
+
+- Stable day ID.
+- Name and sequence.
+- Exercise slots.
+- Exercise alternatives.
+- Set, repetition and duration targets.
+- Rest duration.
+- Per-side tracking configuration.
+- Optional cardio configuration.
+
+Indexes:
+
+- Unique slug + version.
+
+Published template versions must be preserved.
+
+## 13. Personal Workout Plans
+
+Redesign the existing workoutplans collection.
+
+| Field | Type |
+|---|---|
+| userId | ObjectId |
+| name | String |
+| goal | String |
+| source | Enum: manual, template, ai |
+| templateId | ObjectId |
+| templateVersion | Number |
+| days | Embedded array |
+| version | Number |
+| isArchived | Boolean |
+
+Each plan represents a complete workout program rather than an individual workout day.
+
+Exercise references contain:
+
+- kind: shared or custom.
+- exerciseId: ObjectId.
+
+Indexes:
+
+- userId + updatedAt.
+
+The active plan is referenced by the user's profile.
+
+Workout programs must support flexible training cycles rather than a fixed four-day limit.
+
+## 14. Workout Sessions
+
+Reuse and extend the existing workoutsessions collection.
+
+| Field | Type |
+|---|---|
+| userId | ObjectId |
+| workoutPlanId | ObjectId |
+| workoutDayId | ObjectId |
+| planVersion | Number |
+| workoutName | String |
+| planSnapshot | Embedded object |
+| status | Enum |
+| localDate | String |
+| timezone | String |
+| startedAt | Date |
+| completedAt | Date |
+| exercises | Embedded array |
+| cardio | Embedded array |
+| notes | String |
+| skipReason | String |
+
+Supported session statuses:
+
+- In Progress
+- Completed
+- Skipped
+- Cancelled
+
+Ready, Rest Day and Automatically Skipped remain derived calendar statuses.
+
+Embedded exercise logs contain:
+
+- logId: ObjectId
+- slotId: ObjectId
+- exerciseRef: Object
+- exerciseKey: String
+- exerciseName: String
+- trackingType: Enum
+- perSide: Boolean
+- sets: Array
+- skipped: Boolean
+- notes: String
+
+Embedded sets contain:
+
+- setId: ObjectId
+- setNumber: Number
+- weightKg: Number
+- reps: Number
+- durationSeconds: Number
+- completed: Boolean
+
+Embedded cardio records contain:
+
+- cardioId: ObjectId
+- type: Enum
+- intensity: Enum
+- durationSeconds: Number
+- speed: Number
+- incline: Number
+- resistance: Number
+- distance: Number
+- notes: String
+
+Existing optimistic concurrency must be preserved.
+
+Historical workout snapshots must remain unchanged when exercises or workout plans are edited.
+
+## 15. Body Measurements
+
+Reuse and extend the existing bodymeasurements collection.
+
+| Field | Type |
+|---|---|
+| userId | ObjectId |
+| measuredAt | Date |
+| weightKg | Number |
+| waistCm | Number |
+| neckCm | Number |
+| hipCm | Number |
+| chestCm | Number |
+| shouldersCm | Number |
+| armsCm | Number |
+| thighsCm | Number |
+| calvesCm | Number |
+| bodyFatPercentage | Number |
+| source | Enum: manual, imported |
+| notes | String |
+
+Indexes:
+
+- userId + measuredAt + _id.
+
+Existing measurement units must be verified before migration.
+
+Multiple measurements per day are permitted.
+
+## 16. Personal Records
+
+Personal records will initially be calculated from completed workout sessions.
+
+Supported metrics may include:
+
+- Maximum weight.
+- Maximum repetitions.
+- Maximum duration.
+- Estimated one-repetition maximum.
+- Exercise volume.
+
+A separate personalrecords collection will be introduced only when calculation performance requires it.
+
+Materialized personal records must remain rebuildable from workout history.
+
+## 17. Future Collections
+
+| Collection | Proposed fields |
+|---|---|
+| healthrecords | userId, source, externalRecordId, metricType, value, unit, recordedAt |
+| aiconversations | userId, title, messages, model, timestamps |
+| airecommendations | userId, type, result, contextVersion, model, status |
+| aiusage | userId, requestId, provider, model, inputTokens, outputTokens, cost, date |
+| fitnessknowledge | source, title, content, embedding, version, reviewStatus |
+| feedback | userId, category, message, rating, status |
+| auditlogs | actorId, eventType, resourceType, resourceId, outcome, requestId, createdAt |
+
+Future requirements:
+
+- Deduplicate imported health records.
+- Bound AI conversation document size.
+- Validate AI-generated structured data.
+- Index AI usage by user and date.
+- Track knowledge sources and review status.
+- Protect audit logs from unauthorized modification.
+- Never store passwords, tokens or unnecessary sensitive information in logs.
+
+These collections must not be created until their corresponding features are implemented.
+
+## 18. Multi-User Data Isolation
+
+Every private database operation must use the authenticated user's identity.
+
+Incorrect:
+
+```typescript
+WorkoutSession.findById(sessionId);
+```
+
+Correct:
+
+```typescript
+WorkoutSession.findOne({
+    _id: sessionId,
+    userId: authenticatedUserId
+});
+```
+
+Incorrect:
+
+```typescript
+BodyMeasurement.find();
+```
+
+Correct:
+
+```typescript
+BodyMeasurement.find({
+    userId: authenticatedUserId
+});
+```
+
+Ownership checks apply to:
+
+- Reads, updates and deletions.
+- Aggregation pipelines.
+- Population and referenced resources.
+- Background workers.
+- Cached responses.
+- Offline synchronization.
+- AI context retrieval.
+- Account exports and deletion.
+
+Client-provided userId values must never determine ownership.
+
+## 19. Indexing Strategy
+
+| Collection | Index | Constraint |
+|---|---|---|
+| users | normalizedEmail | Unique |
+| authsessions | tokenHash | Unique |
+| authsessions | userId | Standard |
+| authsessions | expiresAt | TTL |
+| profiles | userId | Unique |
+| exercises | slug | Unique |
+| customexercises | userId, normalizedName | Standard |
+| workouttemplates | slug, version | Unique |
+| workoutplans | userId, updatedAt DESC | Standard |
+| workoutsessions | userId, startedAt DESC, _id DESC | Standard |
+| workoutsessions | userId, status, startedAt DESC, _id DESC | Standard |
+| workoutsessions | userId, workoutPlanId, status, completedAt DESC | Standard |
+| workoutsessions | userId | Partial unique for active sessions |
+| bodymeasurements | userId, measuredAt DESC, _id DESC | Standard |
+
+The existing global active-workout constraint will be replaced with a per-user constraint.
+
+```typescript
+workoutSessionSchema.index(
+    { userId: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: "In Progress"
+        },
+        name: "unique_active_workout_per_user"
+    }
+);
+```
+
+Concurrent start and skip requests must also enforce daily workout invariants through appropriate uniqueness constraints or transactional guards.
+
+Additional indexes must be justified using actual query execution statistics.
+
+## 20. Query and Performance Strategy
+
+- Reuse a database connection pool.
+- Use lean queries for read-only operations.
+- Apply field projections.
+- Use bounded pagination.
+- Restrict analytics to relevant date ranges.
+- Batch related resource lookups.
+- Use aggregation pipelines for expensive summaries.
+- Verify indexes using execution statistics.
+- Use transactions only for multi-document consistency requirements.
+- Preserve optimistic concurrency for workout updates.
+- Use idempotency keys for retryable operations.
+
+Offset pagination will be retained initially. Cursor pagination may be introduced for large collections.
+
+## 21. Redis and Caching
+
+Redis is deferred until a meaningful requirement exists.
+
+Potential cache namespaces:
+
+```text
+gymtracker:v2:shared:exercises
+gymtracker:v2:user:{userId}:dashboard
+gymtracker:v2:user:{userId}:progress
+gymtracker:v2:user:{userId}:history:{queryHash}
+```
+
+Use cache-aside with bounded TTLs.
+
+Invalidate affected caches after successful database writes.
+
+Active workout mutations should not rely on cached state.
+
+## 22. Data Retention and Expected Growth
+
+| Collection | Growth | Retention |
+|---|---|---|
+| users | One per account | Account lifetime |
+| profiles | One per account | Account lifetime |
+| authsessions | Multiple per account | Until expiration |
+| exercises | Low | Archive when obsolete |
+| customexercises | Low | User-controlled |
+| workouttemplates | Low | Preserve published versions |
+| workoutplans | Moderate | User-controlled |
+| workoutsessions | High | User-controlled |
+| bodymeasurements | Moderate | User-controlled |
+| healthrecords | Very high | Metric-specific policy |
+| aiconversations | High | User-controlled |
+| airecommendations | Moderate | User-controlled |
+| aiusage | High | Proposed 90-day detailed retention |
+| fitnessknowledge | Moderate | Until superseded |
+| feedback | Low | Proposed 12 months after resolution |
+| auditlogs | Moderate to high | Proposed 90–365 days |
+
+Retention periods for future collections require review before implementation.
+
+Account deletion must remove owned records, revoke sessions, clear caches and remove associated external files.
+
+## 23. Migration Requirements
 
 - Preserve existing V1 records.
-- Introduce user ownership through controlled migrations.
-- Associate existing personal records with a designated owner account.
-- Test migrations against isolated data.
-- Verify document counts and relationships.
-- Maintain a rollback strategy.
+- Use isolated migration environments.
+- Assign legacy records to a designated owner.
+- Preserve historical session and measurement identifiers.
+- Map existing workout day references to V2 plans.
+- Verify existing measurement units.
+- Introduce schema versioning.
+- Implement idempotent migrations.
+- Support read-only dry runs.
+- Validate data integrity and ownership.
+- Replace obsolete global indexes safely.
+- Maintain verified backup and restoration procedures.
 
-## 9. Pending Decisions
+Detailed migration procedures are maintained in 04-MIGRATION-STRATEGY.md.
 
-- Final user schema
-- Authentication session storage
-- Workout template relationships
-- Redis adoption
-- AI recommendation storage
-- Data retention policies
+## 24. Database Scaling Strategy
 
-Finalize schemas during their respective implementation phases.
+Initial scaling will rely on:
+
+- Efficient schema design.
+- Compound indexes.
+- Connection pooling.
+- Bounded documents.
+- Query optimization.
+- Appropriate Atlas capacity.
+
+Redis caching, derived analytics collections and independent workers will be introduced when justified.
+
+Database sharding and additional database engines are not currently required.
+
+## 25. Acceptance Criteria
+
+- Every private record has a valid owner.
+- Cross-user access is prevented.
+- Shared exercise data remains accessible.
+- Each user can independently maintain an active workout.
+- Historical workout and measurement data remains accurate.
+- Concurrent operations preserve consistency.
+- Database queries use appropriate indexes.
+- Migration scripts are safe and repeatable.
+- Existing V1 production data remains untouched.
+
+## 26. Implementation Status
+
+This document defines the proposed V2 database architecture.
+
+No schemas, indexes, migrations or additional database infrastructure are implemented during the architecture documentation phase.

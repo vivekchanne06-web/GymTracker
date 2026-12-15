@@ -1,0 +1,275 @@
+# GymTracker V2 — Architecture Decision Records
+
+## 1. Purpose
+
+Document important architectural decisions, their reasoning, alternatives and consequences to maintain consistency throughout GymTracker V2 development.
+
+## 2. Decision Records
+
+| ID | Decision | Status |
+|---|---|---|
+| ADR-001 | Modular monolith architecture | Accepted |
+| ADR-002 | MongoDB and Mongoose | Accepted |
+| ADR-003 | Document-level user ownership | Accepted |
+| ADR-004 | MongoDB-backed authentication sessions | Accepted |
+| ADR-005 | Embedded user preferences | Accepted |
+| ADR-006 | Separate shared and custom exercises | Accepted |
+| ADR-007 | Separate workout templates and personal plans | Accepted |
+| ADR-008 | Embedded exercise logs and sets | Accepted |
+| ADR-009 | Historical workout snapshots | Accepted |
+| ADR-010 | One active workout per user | Accepted |
+| ADR-011 | User-specific timezone and schedule | Accepted |
+| ADR-012 | Deferred Redis adoption | Accepted |
+| ADR-013 | Deferred BullMQ adoption | Accepted |
+| ADR-014 | Atlas Vector Search for RAG | Accepted |
+| ADR-015 | IndexedDB for offline synchronization | Accepted |
+| ADR-016 | S3-compatible object storage | Accepted |
+| ADR-017 | Versioned REST API | Accepted |
+| ADR-018 | Isolated database migrations | Accepted |
+| ADR-019 | Blue-green production migration | Accepted |
+| ADR-020 | Server-controlled AI authorization | Accepted |
+| ADR-021 | Derived personal records | Accepted |
+| ADR-022 | Incremental codebase refactoring | Accepted |
+
+## 3. Architectural Decisions
+
+### ADR-001 — Modular Monolith
+
+**Decision:** Maintain a single deployable backend with independent business modules.
+
+**Reason:** Simplifies development, deployment, testing and database consistency.
+
+**Alternative:** Microservices.
+
+**Trade-off:** Modules share deployment and runtime resources.
+
+### ADR-002 — MongoDB and Mongoose
+
+**Decision:** Retain MongoDB as the primary database.
+
+**Reason:** Existing compatibility, flexible schemas and support for embedded workout data.
+
+**Alternative:** PostgreSQL or multiple database engines.
+
+**Trade-off:** Relationships and resource integrity require explicit application-level enforcement.
+
+### ADR-003 — Document-Level User Ownership
+
+**Decision:** Use shared collections with immutable userId fields on private resources.
+
+**Reason:** Efficient resource usage and simpler database management.
+
+**Alternative:** Separate databases or collections per user.
+
+**Trade-off:** Every private query requires explicit ownership enforcement.
+
+### ADR-004 — MongoDB-Backed Sessions
+
+**Decision:** Use opaque cookie sessions with hashed tokens stored in MongoDB.
+
+**Reason:** Supports persistence, revocation and horizontal scaling without additional infrastructure.
+
+**Alternative:** JWT authentication or Redis-backed sessions.
+
+**Trade-off:** Authentication requires a database lookup.
+
+### ADR-005 — Embedded User Preferences
+
+**Decision:** Store preferences inside profile documents.
+
+**Reason:** Preferences have a one-to-one relationship with profiles and are frequently accessed together.
+
+**Alternative:** Separate userpreferences collection.
+
+**Trade-off:** Profile documents contain multiple related responsibilities.
+
+### ADR-006 — Shared and Custom Exercises
+
+**Decision:** Maintain separate shared exercises and private customexercises collections.
+
+**Reason:** Clear ownership boundaries and compatibility with existing exercise identifiers.
+
+**Alternative:** One collection with visibility and ownership fields.
+
+**Trade-off:** Combined exercise searches require queries across both collections.
+
+### ADR-007 — Workout Templates and Personal Plans
+
+**Decision:** Separate reusable templates from user-owned workout programs.
+
+**Reason:** Users can customize plans without modifying shared templates.
+
+**Alternative:** Directly reference shared templates during workouts.
+
+**Trade-off:** Personal plans duplicate selected template information.
+
+### ADR-008 — Embedded Exercise Logs
+
+**Decision:** Embed exercise logs, sets and cardio within workout sessions.
+
+**Reason:** Workout records are commonly accessed and modified together.
+
+**Alternative:** Separate exercise log and set collections.
+
+**Trade-off:** Large workout documents require bounded arrays and careful concurrency handling.
+
+### ADR-009 — Historical Workout Snapshots
+
+**Decision:** Preserve relevant exercise and plan information within historical sessions.
+
+**Reason:** Changes to workout plans must not alter previous workout history.
+
+**Alternative:** Resolve historical information from current plan references.
+
+**Trade-off:** Additional storage and controlled data duplication.
+
+### ADR-010 — One Active Workout Per User
+
+**Decision:** Enforce a partial unique index on userId for active sessions.
+
+**Reason:** Prevent duplicate active workouts during concurrent requests.
+
+**Alternative:** Application-level existence checks alone.
+
+**Trade-off:** Additional handling is required for duplicate-key conflicts and concurrent daily state transitions.
+
+### ADR-011 — User-Specific Timezone and Schedule
+
+**Decision:** Store timezone and training preferences per user.
+
+**Reason:** Support different countries, rest days and workout schedules.
+
+**Alternative:** Global timezone and fixed Sunday rest day.
+
+**Trade-off:** Calendar calculations require additional timezone and schedule handling.
+
+### ADR-012 — Deferred Redis
+
+**Decision:** Introduce Redis only when caching or distributed rate limiting requires it.
+
+**Reason:** Avoid unnecessary infrastructure dependencies and costs.
+
+**Alternative:** Configure Redis immediately.
+
+**Trade-off:** Initial application workloads depend primarily on MongoDB.
+
+### ADR-013 — Deferred BullMQ
+
+**Decision:** Introduce BullMQ when durable asynchronous workloads are required.
+
+**Reason:** Current workout operations do not require a distributed job queue.
+
+**Alternative:** Background processing infrastructure from the beginning.
+
+**Trade-off:** Reliable asynchronous features require queue infrastructure before release.
+
+### ADR-014 — Atlas Vector Search
+
+**Decision:** Prefer MongoDB Atlas Vector Search for future fitness knowledge retrieval, subject to feasibility and cost evaluation.
+
+**Reason:** Avoid introducing a separate vector database.
+
+**Alternative:** Pinecone, Qdrant or another vector database.
+
+**Trade-off:** Depends on Atlas capabilities, availability and pricing.
+
+### ADR-015 — IndexedDB
+
+**Decision:** Use IndexedDB for future offline workout synchronization.
+
+**Reason:** Supports structured browser storage and pending mutation queues.
+
+**Alternative:** localStorage.
+
+**Trade-off:** Requires synchronization, conflict resolution and account isolation.
+
+### ADR-016 — Object Storage
+
+**Decision:** Use S3-compatible object storage when file uploads or large exports are required.
+
+**Reason:** Keep large binary files outside ordinary MongoDB documents.
+
+**Alternative:** MongoDB binary storage or local filesystem.
+
+**Trade-off:** Requires external storage infrastructure and secure access management.
+
+### ADR-017 — Versioned REST API
+
+**Decision:** Use /api/v1 for the first multi-user API contract.
+
+**Reason:** Provides predictable contracts and supports future breaking changes.
+
+**Alternative:** Unversioned REST API or GraphQL.
+
+**Trade-off:** API versions require maintenance and migration planning.
+
+### ADR-018 — Isolated Database Migrations
+
+**Decision:** Execute development migrations and rehearsals only against authorized isolated databases.
+
+**Reason:** Protect existing production records.
+
+**Alternative:** Direct production migration during development.
+
+**Trade-off:** Requires additional migration verification and rehearsal environments.
+
+### ADR-019 — Blue-Green Production Migration
+
+**Decision:** Preserve V1 independently while preparing V2 with a separate production database.
+
+**Reason:** Reduce release risk and maintain a recoverable V1 environment.
+
+**Alternative:** In-place replacement of V1.
+
+**Trade-off:** Requires temporary duplicate infrastructure and post-cutover data reconciliation.
+
+### ADR-020 — Server-Controlled AI Authorization
+
+**Decision:** Enforce AI data access through authenticated application services.
+
+**Reason:** Prevent prompt injection and unauthorized access to private user information.
+
+**Alternative:** Allow AI tools unrestricted database access.
+
+**Trade-off:** Requires explicit tool contracts and authorization checks.
+
+### ADR-021 — Derived Personal Records
+
+**Decision:** Calculate personal records from completed workout sessions initially.
+
+**Reason:** Avoid duplicated data and synchronization requirements.
+
+**Alternative:** Maintain a separate personalrecords collection immediately.
+
+**Trade-off:** Calculations may become expensive as workout history grows.
+
+### ADR-022 — Incremental Refactoring
+
+**Decision:** Transition existing code into feature-based modules gradually.
+
+**Reason:** Preserve working functionality and reduce regression risk.
+
+**Alternative:** Complete application rewrite.
+
+**Trade-off:** Old and new folder structures may temporarily coexist.
+
+## 4. Decision Review Policy
+
+Architecture decisions may be revised when supported by:
+
+- Functional requirements.
+- Security findings.
+- Performance measurements.
+- Operational requirements.
+- Infrastructure costs.
+- Improved technical understanding.
+
+Superseded decisions must remain documented with references to their replacements.
+
+## 5. Implementation Status
+
+These decisions define the approved GymTracker V2 architecture.
+
+Acceptance of an architecture decision does not indicate that the corresponding feature has been implemented.
+
+No additional infrastructure, application code or database modifications are introduced by this document.
