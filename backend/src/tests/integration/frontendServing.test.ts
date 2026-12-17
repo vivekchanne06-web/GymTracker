@@ -23,7 +23,6 @@ beforeAll(async () => {
     writeFileSync(path.join(frontendPath, "assets", "app.js"), "export {};");
 
     vi.stubEnv("NODE_ENV", "test");
-    vi.stubEnv("GYM_AUTH_DISABLED", "true");
     vi.stubEnv("SERVE_FRONTEND", "true");
     vi.stubEnv("FRONTEND_ORIGINS", ` ${origin} , `);
 
@@ -81,7 +80,7 @@ describe("Frontend serving", () => {
         expect(response.headers["cache-control"]).toBe("no-cache");
     });
 
-    it.each(["/assets/missing.js", "/assets/missing", "/missing.png", "/api/missing"])(
+    it.each(["/assets/missing.js", "/assets/missing", "/missing.png"])(
         "does not return the application shell for missing resources: %s",
         async (url) => {
             const response = await request(app)

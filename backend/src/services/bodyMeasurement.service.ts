@@ -1,3 +1,5 @@
+import { isObjectIdOrHexString } from "mongoose";
+
 import BodyMeasurement from "../models/bodyMeasurement.model.ts";
 
 import type {
@@ -7,16 +9,35 @@ import type {
 
 type BodyMeasurementInput = Omit<
     IBodyMeasurement,
-    "date"
+    "date" | "userId"
 > & {
     date?: Date | string;
 };
 
 
+// Validate authenticated user identity
+const validateUserId = (userId: string) => {
+    if (!isObjectIdOrHexString(userId)) {
+        throw new Error("Invalid user identity");
+    }
+};
+
+
+// Validate measurement identity
+const validateMeasurementId = (measurementId: string) => {
+    if (!isObjectIdOrHexString(measurementId)) {
+        throw new Error("Invalid body measurement ID");
+    }
+};
+
+
 // Record a new body measurement
 export const addBodyMeasurement = async (
+    userId: string,
     data: BodyMeasurementInput
 ) => {
+    validateUserId(userId);
+
     const date = data.date
         ? new Date(data.date)
         : new Date();
@@ -27,7 +48,8 @@ export const addBodyMeasurement = async (
 
     const measurement = await BodyMeasurement.create({
         ...data,
-        date
+        date,
+        userId
     });
 
     return measurement.toObject();
@@ -35,16 +57,28 @@ export const addBodyMeasurement = async (
 
 
 // Get the latest body measurement
-export const getLatestBodyMeasurement = async () => {
-    return await BodyMeasurement.findOne()
+export const getLatestBodyMeasurement = async (
+    userId: string
+) => {
+    validateUserId(userId);
+
+    return await BodyMeasurement.findOne({
+        userId
+    })
         .sort({ date: -1, _id: -1 })
         .lean();
 };
 
 
 // Get complete body measurement history
-export const getBodyMeasurementHistory = async () => {
-    return await BodyMeasurement.find()
+export const getBodyMeasurementHistory = async (
+    userId: string
+) => {
+    validateUserId(userId);
+
+    return await BodyMeasurement.find({
+        userId
+    })
         .sort({ date: -1, _id: -1 })
         .lean();
 };
@@ -52,11 +86,16 @@ export const getBodyMeasurementHistory = async () => {
 
 // Get an individual body measurement
 export const getBodyMeasurementById = async (
+    userId: string,
     measurementId: string
 ) => {
-    const measurement = await BodyMeasurement.findById(
-        measurementId
-    ).lean();
+    validateUserId(userId);
+    validateMeasurementId(measurementId);
+
+    const measurement = await BodyMeasurement.findOne({
+        _id: measurementId,
+        userId
+    }).lean();
 
     if (!measurement) {
         throw new Error("Body measurement not found");
@@ -68,18 +107,42 @@ export const getBodyMeasurementById = async (
 
 // Update an existing body measurement
 export const updateBodyMeasurement = async (
+    userId: string,
     measurementId: string,
     data: Partial<BodyMeasurementInput>
 ) => {
-    const measurement = await BodyMeasurement.findById(
-        measurementId
-    );
+    validateUserId(userId);
+    validateMeasurementId(measurementId);
+
+    const measurement = await BodyMeasurement.findOne({
+        _id: measurementId,
+        userId
+    });
 
     if (!measurement) {
         throw new Error("Body measurement not found");
     }
 
-    measurement.set(data);
+    const allowedFields = [
+        "date",
+        "weight",
+        "waist",
+        "neck",
+        "hip",
+        "chest",
+        "shoulders",
+        "arms",
+        "thighs",
+        "calves",
+        "bodyFatPercentage",
+        "notes"
+    ] as const;
+
+    for (const field of allowedFields) {
+        if (Object.prototype.hasOwnProperty.call(data, field)) {
+            measurement.set(field, data[field]);
+        }
+    }
 
     await measurement.save();
 
@@ -89,11 +152,16 @@ export const updateBodyMeasurement = async (
 
 // Delete an incorrect body measurement
 export const deleteBodyMeasurement = async (
+    userId: string,
     measurementId: string
 ) => {
-    const measurement = await BodyMeasurement.findByIdAndDelete(
-        measurementId
-    );
+    validateUserId(userId);
+    validateMeasurementId(measurementId);
+
+    const measurement = await BodyMeasurement.findOneAndDelete({
+        _id: measurementId,
+        userId
+    });
 
     if (!measurement) {
         throw new Error("Body measurement not found");

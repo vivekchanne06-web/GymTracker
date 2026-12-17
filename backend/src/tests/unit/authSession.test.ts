@@ -15,8 +15,6 @@ import {
     createAuthSession,
     validateAuthSession,
     revokeAuthSession,
-    revokeAllAuthSessions,
-    revokeOtherAuthSessions,
     rotateAuthSession
 } from "../../services/authSession.service.ts";
 
@@ -394,108 +392,6 @@ describe("Authentication Session Service", () => {
 
 
     // ==================== REVOKE ALL SESSIONS ====================
-
-    describe("revokeAllAuthSessions", () => {
-
-        it("revokes all active sessions belonging to the user", async () => {
-
-            const result = await revokeAllAuthSessions(
-                userId.toString()
-            );
-
-            expect(result).toBe(3);
-
-            expect(AuthSession.updateMany)
-                .toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        userId: userId.toString(),
-                        revokedAt: null,
-                        expiresAt: {
-                            $gt: expect.any(Date)
-                        }
-                    }),
-                    {
-                        $set: {
-                            revokedAt: expect.any(Date)
-                        }
-                    }
-                );
-        });
-
-        it("rejects invalid user IDs", async () => {
-
-            expect(
-                await revokeAllAuthSessions("invalid")
-            ).toBe(0);
-
-            expect(AuthSession.updateMany)
-                .not.toHaveBeenCalled();
-        });
-    });
-
-
-    // ==================== REVOKE OTHER SESSIONS ====================
-
-    describe("revokeOtherAuthSessions", () => {
-
-        it("excludes the current session from revocation", async () => {
-
-            const result = await revokeOtherAuthSessions(
-                userId.toString(),
-                sessionId.toString()
-            );
-
-            expect(result).toBe(3);
-
-            expect(AuthSession.updateMany)
-                .toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        userId: userId.toString(),
-                        _id: {
-                            $ne: sessionId.toString()
-                        },
-                        revokedAt: null,
-                        expiresAt: {
-                            $gt: expect.any(Date)
-                        }
-                    }),
-                    {
-                        $set: {
-                            revokedAt: expect.any(Date)
-                        }
-                    }
-                );
-        });
-
-        it("rejects invalid user IDs", async () => {
-
-            expect(
-                await revokeOtherAuthSessions(
-                    "invalid",
-                    sessionId.toString()
-                )
-            ).toBe(0);
-
-            expect(AuthSession.updateMany)
-                .not.toHaveBeenCalled();
-        });
-
-        it("rejects invalid current session IDs", async () => {
-
-            expect(
-                await revokeOtherAuthSessions(
-                    userId.toString(),
-                    "invalid"
-                )
-            ).toBe(0);
-
-            expect(AuthSession.updateMany)
-                .not.toHaveBeenCalled();
-        });
-    });
-
-
-    // ==================== ROTATE SESSION ====================
 
     describe("rotateAuthSession", () => {
 

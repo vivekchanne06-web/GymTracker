@@ -1,7 +1,12 @@
+import AuthSession from "../models/authSession.model.ts";
+import Profile from "../models/profile.model.ts";
+import BodyMeasurement from "../models/bodyMeasurement.model.ts";
+import WorkoutPlan from "../models/workoutPlan.model.ts";
+import WorkoutSession from "../models/workoutSession.model.ts";
+import type { AuthContext } from "../types/auth.types.ts";
 import User from "../models/user.model.ts";
 
 import {
-    UserRole,
     UserStatus
 } from "../types/user.types.ts";
 
@@ -12,108 +17,62 @@ import type {
 
 // ==================== FIND OR REGISTER USER ====================
 
-export const findOrCreateGoogleUser = async (
-    identity: GoogleIdentity
-) => {
-
-    const normalizedEmail = identity.email
-        .trim()
-        .toLowerCase();
-
+export const findOrCreateGoogleUser = async (identity: GoogleIdentity) => {
     const now = new Date();
-
-    // Find existing Google account
-    const existingUser = await User.findOne({
-        googleId: identity.googleId
-    });
-
-    // ==================== EXISTING USER ====================
-
-    if (existingUser) {
-
-        if (existingUser.status !== UserStatus.ACTIVE) {
-            throw new Error("Account is not active");
+    const filter = { googleId: identity.googleId };
+    let user = await User.findOne(filter);
+    if (!user) {
+        try {
+            user = await User.create({ ...identity, emailVerifiedAt: now, lastLoginAt: now });
+            return { user, isNewUser: true };
+        } catch (error) {
+            if (!(error instanceof Error && "code" in error && error.code === 11000)) throw error;
+            // Another callback may have registered this subject. Never link by email.
+            user = await User.findOne(filter);
+            if (!user) throw new Error("Account identity conflict");
         }
-
-        existingUser.lastLoginAt = now;
-
-        await existingUser.save();
-
-        return {
-            user: existingUser,
-            isNewUser: false
-        };
     }
-
-    // ==================== DUPLICATE EMAIL CHECK ====================
-
-    const emailExists = await User.exists({
-        normalizedEmail
-    });
-
-    if (emailExists) {
-        throw new Error(
-            "Email is associated with another account"
-        );
+    if (user.status === UserStatus.PENDING_DELETION) {
+        await finishDeletion(String(user._id));
+        throw new Error("Account deletion completed");
     }
-
-    // ==================== NEW USER ====================
-
-    try {
-
-        const user = await User.create({
-            googleId: identity.googleId,
-            name: identity.name,
-            email: identity.email,
-            normalizedEmail,
-            avatarUrl: identity.avatarUrl,
-
-            role: UserRole.USER,
-            status: UserStatus.ACTIVE,
-
-            emailVerifiedAt: now,
-            lastLoginAt: now
-        });
-
-        return {
-            user,
-            isNewUser: true
-        };
-
-    } catch (error) {
-
-        // Handle concurrent registration attempts
-        if (
-            typeof error === "object" &&
-            error !== null &&
-            "code" in error &&
-            error.code === 11000
-        ) {
-
-            const user = await User.findOne({
-                googleId: identity.googleId
-            });
-
-            if (!user) {
-                throw new Error(
-                    "Account identity conflict"
-                );
-            }
-
-            if (user.status !== UserStatus.ACTIVE) {
-                throw new Error("Account is not active");
-            }
-
-            user.lastLoginAt = now;
-
-            await user.save();
-
-            return {
-                user,
-                isNewUser: false
-            };
-        }
-
-        throw error;
-    }
+    if (user.status !== UserStatus.ACTIVE) throw new Error("Account is not active");
+    user.lastLoginAt = now;
+    await user.save();
+    return { user, isNewUser: false };
 };
+
+export const getAccount = async (userId: string) => {
+    const [user, profile] = await Promise.all([
+        User.findOne({ _id: userId, status: UserStatus.ACTIVE })
+            .select("name email avatarUrl role createdAt lastLoginAt").lean(),
+        Profile.findOne({ userId }).select("onboardingCompleted").lean()
+    ]);
+    return { ...user, onboardingCompleted: profile?.onboardingCompleted ?? false };
+};
+
+export const deleteAccount = async ({ userId, sessionId }: AuthContext) => {
+    const recent = await AuthSession.exists({
+        _id: sessionId, userId, revokedAt: null, expiresAt: { $gt: new Date() },
+        createdAt: { $gte: new Date(Date.now() - 15 * 60 * 1000) }
+    });
+    if (!recent) throw new Error("Sign in again before deleting your account");
+
+    // Fail closed even on a standalone MongoDB server without transactions.
+    const result = await User.updateOne(
+        { _id: userId, status: UserStatus.ACTIVE },
+        { $set: { status: UserStatus.PENDING_DELETION } }
+    );
+    if (!result.modifiedCount) throw new Error("Account is not active");
+    await finishDeletion(userId);
+};
+
+// A verified sign-in can finish an interrupted, already-confirmed deletion.
+async function finishDeletion(userId: string) {
+    await AuthSession.deleteMany({ userId });
+    await WorkoutSession.deleteMany({ userId });
+    await WorkoutPlan.deleteMany({ userId });
+    await BodyMeasurement.deleteMany({ userId });
+    await Profile.deleteOne({ userId });
+    await User.deleteOne({ _id: userId, status: UserStatus.PENDING_DELETION });
+}

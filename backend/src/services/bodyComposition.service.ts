@@ -14,15 +14,15 @@ import {
 
 
 // Calculate current body composition
-export const getBodyComposition = async () => {
+export const getBodyComposition = async (userId: string) => {
 
     // Fetch profile and latest measurement concurrently
     const [profile, measurement] = await Promise.all([
-        getProfile(),
-        getLatestBodyMeasurement()
+        getProfile(userId),
+        getLatestBodyMeasurement(userId)
     ]);
 
-    if (!profile || !measurement) {
+    if (!profile?.height || !measurement) {
         return null;
     }
 

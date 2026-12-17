@@ -8,7 +8,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -25,7 +25,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -56,9 +55,9 @@ describe("Workout Set API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/start")
             .send({});
 
@@ -83,7 +82,7 @@ describe("Workout Set API", () => {
 
     it("should update weight and repetitions", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${exercisePath}/sets/1`)
             .send({
                 weight: 45,
@@ -105,7 +104,7 @@ describe("Workout Set API", () => {
 
     it("should mark a set as completed", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${exercisePath}/sets/1`)
             .send({
                 weight: 45,
@@ -132,7 +131,7 @@ describe("Workout Set API", () => {
 
     it("should allow repetitions beyond recommended range", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${exercisePath}/sets/1`)
             .send({
                 weight: 40,
@@ -151,7 +150,7 @@ describe("Workout Set API", () => {
 
     it("should allow zero weight", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${exercisePath}/sets/1`)
             .send({
                 weight: 0,
@@ -195,7 +194,7 @@ describe("Workout Set API", () => {
         }
     ])("should reject $name", async ({ body }) => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${exercisePath}/sets/1`)
             .send(body);
 
@@ -207,7 +206,7 @@ describe("Workout Set API", () => {
 
     it("should reject completion without repetitions", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${exercisePath}/sets/1`)
             .send({
                 weight: 45,
@@ -229,7 +228,7 @@ describe("Workout Set API", () => {
 
     it("should reject completion with zero repetitions", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${exercisePath}/sets/1`)
             .send({
                 weight: 45,
@@ -246,7 +245,7 @@ describe("Workout Set API", () => {
         "should reject invalid set number %s",
         async (setNumber) => {
 
-            const response = await request(app)
+            const response = await client(app)
                 .patch(
                     `${exercisePath}/sets/${setNumber}`
                 )
@@ -267,7 +266,7 @@ describe("Workout Set API", () => {
 
     it("should add a new empty set", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post(`${exercisePath}/sets`);
 
         expect(response.status).toBe(200);
@@ -291,7 +290,7 @@ describe("Workout Set API", () => {
 
     it("should remove a set", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${exercisePath}/sets/3`);
 
         expect(response.status).toBe(200);
@@ -305,7 +304,7 @@ describe("Workout Set API", () => {
 
     it("should renumber sets after removing a middle set", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${exercisePath}/sets/2`);
 
         expect(response.status).toBe(200);
@@ -349,7 +348,7 @@ describe("Workout Set API", () => {
 
         await session.save();
 
-        const response = await request(app)
+        const response = await client(app)
             .post(`${exercisePath}/sets`);
 
         expect(response.status).toBe(400);
@@ -372,13 +371,13 @@ describe("Workout Set API", () => {
 
     it("should reject set updates on a cancelled workout", async () => {
 
-        const cancelled = await request(app)
+        const cancelled = await client(app)
             .patch(`/api/workouts/${sessionId}/cancel`)
             .send({});
 
         expect(cancelled.status).toBe(200);
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${exercisePath}/sets/1`)
             .send({
                 weight: 50,

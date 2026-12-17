@@ -1,5 +1,6 @@
 import WorkoutSession from "../../models/workoutSession.model.ts";
-import WorkoutPlan from "../../models/workoutPlan.model.ts";
+
+import { isObjectIdOrHexString } from "mongoose";
 
 import {
     WorkoutStatus,
@@ -8,21 +9,25 @@ import {
 
 import {
     getNextWorkoutPlan,
-    getNextWorkoutDay
+    nextPlan
 } from "../workoutPlan.service.ts";
 
 import {
     CalendarStatus,
-    getTodayWorkoutStatus,
-    isRestDay
+    getTodayWorkoutStatus
 } from "../workoutCalendar.service.ts";
 
-import { getEditableSession } from "./session.helpers.ts";
+import { getEditableSession, MAX_SETS_PER_EXERCISE } from "./session.helpers.ts";
 
 
 // Get an unfinished workout
-export const getActiveWorkout = async () => {
+export const getActiveWorkout = async (userId: string) => {
+    if (!isObjectIdOrHexString(userId)) {
+        throw new Error("Invalid user identity");
+    }
+
     return await WorkoutSession.findOne({
+        userId,
         status: WorkoutStatus.IN_PROGRESS
     })
         .sort({ startedAt: -1 })
@@ -31,18 +36,17 @@ export const getActiveWorkout = async () => {
 
 
 // Start or resume workout
-export const startWorkout = async () => {
-    const activeWorkout = await getActiveWorkout();
+export const startWorkout = async (userId: string) => {
+    const activeWorkout = await getActiveWorkout(userId);
 
     if (activeWorkout) {
         return activeWorkout;
     }
 
-    if (isRestDay()) {
+    const today = await getTodayWorkoutStatus(userId);
+    if (today.status === CalendarStatus.REST_DAY) {
         throw new Error("Today is your rest day");
     }
-
-    const today = await getTodayWorkoutStatus();
 
     if (today.status === CalendarStatus.COMPLETED) {
         throw new Error("Today's workout is already completed");
@@ -52,11 +56,16 @@ export const startWorkout = async () => {
         throw new Error("Today's workout is already skipped");
     }
 
-    const plan = await getNextWorkoutPlan();
+    const plan = await getNextWorkoutPlan(userId);
+
+    if (!plan) throw new Error("Workout plan not found");
 
     const exercises: IWorkoutSessionExercise[] =
         plan.exercises.map(slot => {
 
+            if (!Number.isInteger(slot.sets) || slot.sets < 1 || slot.sets > MAX_SETS_PER_EXERCISE) {
+                throw new Error("Invalid number of sets");
+            }
             const selectedOption = slot.options[0];
 
             if (!selectedOption) {
@@ -84,7 +93,10 @@ export const startWorkout = async () => {
 
     try {
         const session = await WorkoutSession.create({
+            userId,
             workoutPlanId: plan._id,
+            localDate: today.date,
+            planName: plan.name,
             split: plan.split,
             day: plan.day,
             status: WorkoutStatus.IN_PROGRESS,
@@ -103,7 +115,7 @@ export const startWorkout = async () => {
             "code" in error &&
             error.code === 11000
         ) {
-            const activeWorkout = await getActiveWorkout();
+            const activeWorkout = await getActiveWorkout(userId);
 
             if (activeWorkout) {
                 return activeWorkout;
@@ -116,12 +128,18 @@ export const startWorkout = async () => {
 
 
 // Manually skip today's workout
-export const skipTodayWorkout = async (reason?: string) => {
-    if (isRestDay()) {
-        throw new Error("Today is already a rest day");
+export const skipTodayWorkout = async (
+    userId: string,
+    reason?: string
+) => {
+    if (!isObjectIdOrHexString(userId)) {
+        throw new Error("Invalid user identity");
     }
 
-    const today = await getTodayWorkoutStatus();
+    const today = await getTodayWorkoutStatus(userId);
+    if (today.status === CalendarStatus.REST_DAY) {
+        throw new Error("Today is already a rest day");
+    }
 
     if (today.status === CalendarStatus.COMPLETED) {
         throw new Error("Today's workout is already completed");
@@ -131,7 +149,7 @@ export const skipTodayWorkout = async (reason?: string) => {
         return today.session;
     }
 
-    const activeWorkout = await getActiveWorkout();
+    const activeWorkout = await getActiveWorkout(userId);
 
     if (activeWorkout) {
         throw new Error(
@@ -139,16 +157,17 @@ export const skipTodayWorkout = async (reason?: string) => {
         );
     }
 
-    const day = await getNextWorkoutDay();
-
-    const plan = await WorkoutPlan.findOne({ day });
+    const plan = await nextPlan(userId);
 
     if (!plan) {
         throw new Error("Workout plan not found");
     }
 
     const session = await WorkoutSession.create({
+        userId,
         workoutPlanId: plan._id,
+        localDate: today.date,
+        planName: plan.name,
         split: plan.split,
         day: plan.day,
         status: WorkoutStatus.SKIPPED,
@@ -163,8 +182,11 @@ export const skipTodayWorkout = async (reason?: string) => {
 
 
 // Cancel an unfinished workout
-export const cancelWorkout = async (sessionId: string) => {
-    const session = await getEditableSession(sessionId);
+export const cancelWorkout = async (
+    userId: string,
+    sessionId: string
+) => {
+    const session = await getEditableSession(userId, sessionId);
 
     session.status = WorkoutStatus.CANCELLED;
 
@@ -176,10 +198,11 @@ export const cancelWorkout = async (sessionId: string) => {
 
 // Complete workout
 export const finishWorkout = async (
+    userId: string,
     sessionId: string,
     notes?: string
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     const hasCompletedSet = session.exercises.some(
         exercise => exercise.sets.some(set => set.completed)

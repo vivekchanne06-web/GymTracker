@@ -23,12 +23,13 @@ type WorkoutSetUpdate = Partial<
 
 // Update workout set
 export const updateWorkoutSet = async (
+    userId: string,
     sessionId: string,
     exerciseIndex: number,
     setNumber: number,
     data: WorkoutSetUpdate
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     const exercise = getSessionExercise(
         session.exercises,
@@ -122,10 +123,11 @@ export const updateWorkoutSet = async (
 
 // Add extra workout set
 export const addWorkoutSet = async (
+    userId: string,
     sessionId: string,
     exerciseIndex: number
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     const exercise = getSessionExercise(
         session.exercises,
@@ -154,11 +156,12 @@ export const addWorkoutSet = async (
 
 // Remove workout set
 export const removeWorkoutSet = async (
+    userId: string,
     sessionId: string,
     exerciseIndex: number,
     setNumber: number
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     const exercise = getSessionExercise(
         session.exercises,

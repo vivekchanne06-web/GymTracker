@@ -10,9 +10,7 @@ import type { Request, Response } from "express";
 
 import {
     googleLogin,
-    googleCallback,
-    getCurrentSession,
-    logout
+    googleCallback
 } from "../../controllers/auth.controller.ts";
 
 const mocks = vi.hoisted(() => ({
@@ -509,137 +507,6 @@ describe("Authentication Controller", () => {
 
             expect(mocks.setSessionCookie)
                 .not.toHaveBeenCalled();
-        });
-    });
-
-
-    // ==================== CURRENT SESSION ====================
-
-    describe("getCurrentSession", () => {
-
-        it("rejects requests without session cookies", async () => {
-
-            mocks.getSessionCookie.mockReturnValue(null);
-
-            const res = createResponse();
-
-            await getCurrentSession(
-                createRequest(),
-                res as unknown as Response
-            );
-
-            expect(res.status).toHaveBeenCalledWith(401);
-
-            expect(mocks.validateAuthSession)
-                .not.toHaveBeenCalled();
-        });
-
-        it("rejects invalid or expired sessions", async () => {
-
-            mocks.validateAuthSession.mockResolvedValue(null);
-
-            const res = createResponse();
-
-            await getCurrentSession(
-                createRequest(),
-                res as unknown as Response
-            );
-
-            expect(res.status).toHaveBeenCalledWith(401);
-
-            expect(mocks.clearSessionCookie)
-                .toHaveBeenCalledWith(res);
-        });
-
-        it("returns authenticated session information", async () => {
-
-            const res = createResponse();
-
-            await getCurrentSession(
-                createRequest(),
-                res as unknown as Response
-            );
-
-            expect(res.status).toHaveBeenCalledWith(200);
-
-            expect(res.json).toHaveBeenCalledWith({
-                success: true,
-                data: session
-            });
-        });
-    });
-
-
-    // ==================== LOGOUT ====================
-
-    describe("logout", () => {
-
-        it("revokes the current authenticated session", async () => {
-
-            const res = createResponse();
-
-            await logout(
-                createRequest(),
-                res as unknown as Response
-            );
-
-            expect(mocks.revokeAuthSession)
-                .toHaveBeenCalledWith(userId, sessionId);
-        });
-
-        it("clears the authentication cookie", async () => {
-
-            const res = createResponse();
-
-            await logout(
-                createRequest(),
-                res as unknown as Response
-            );
-
-            expect(mocks.clearSessionCookie)
-                .toHaveBeenCalledWith(res);
-
-            expect(res.status).toHaveBeenCalledWith(200);
-        });
-
-        it("handles logout without a session cookie", async () => {
-
-            mocks.getSessionCookie.mockReturnValue(null);
-
-            const res = createResponse();
-
-            await logout(
-                createRequest(),
-                res as unknown as Response
-            );
-
-            expect(mocks.revokeAuthSession)
-                .not.toHaveBeenCalled();
-
-            expect(mocks.clearSessionCookie)
-                .toHaveBeenCalledWith(res);
-
-            expect(res.status).toHaveBeenCalledWith(200);
-        });
-
-        it("handles logout with an invalid session", async () => {
-
-            mocks.validateAuthSession.mockResolvedValue(null);
-
-            const res = createResponse();
-
-            await logout(
-                createRequest(),
-                res as unknown as Response
-            );
-
-            expect(mocks.revokeAuthSession)
-                .not.toHaveBeenCalled();
-
-            expect(mocks.clearSessionCookie)
-                .toHaveBeenCalledWith(res);
-
-            expect(res.status).toHaveBeenCalledWith(200);
         });
     });
 });

@@ -1,27 +1,24 @@
 import { Router } from "express";
-
 import {
-    googleLogin,
-    googleCallback,
-    getCurrentSession,
-    logout
+    googleLogin, googleCallback, getCurrentSession, listSessions,
+    revokeSession, logout, logoutOthers, logoutAll
 } from "../controllers/auth.controller.ts";
+import { requireAuth } from "../middleware/requireAuth.middleware.ts";
+import {
+    googleLoginLimiter, googleCallbackLimiter, sessionLimiter, logoutLimiter
+} from "../middleware/rateLimit.middleware.ts";
+
 
 const router = Router();
+router.get("/google", googleLoginLimiter, googleLogin);
+router.get("/google/callback", googleCallbackLimiter, googleCallback);
 
-
-// ==================== GOOGLE AUTHENTICATION ====================
-
-router.get("/google", googleLogin);
-
-router.get("/google/callback", googleCallback);
-
-
-// ==================== SESSION MANAGEMENT ====================
-
+router.use(sessionLimiter, requireAuth);
 router.get("/session", getCurrentSession);
-
-router.post("/logout", logout);
-
+router.get("/sessions", listSessions);
+router.delete("/sessions/:id", revokeSession);
+router.post("/logout", logoutLimiter, logout);
+router.post("/logout-others", logoutLimiter, logoutOthers);
+router.post("/logout-all", logoutLimiter, logoutAll);
 
 export default router;

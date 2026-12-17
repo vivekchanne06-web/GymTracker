@@ -1,5 +1,7 @@
 # GymTracker development progress
 
+Earlier entries are dated V1 and V2 design records. The [Phase 02 verification record](#phase-02-backend-verification) gives the current development status.
+
 ## Scope
 Steps 77–94 continue the existing React and Express implementation. Production records and API contracts are preserved. Test runs use disposable databases or fixtures.
 
@@ -212,7 +214,7 @@ Date: 11 December 2026
 | API contracts | Documented |
 | Architecture decision records | Documented |
 | Development roadmap | Updated |
-| Architecture approval | Pending |
+| Architecture approval | Approved, as recorded in the Phase 01 status above |
 | Documentation verification | Pending |
 | Regression testing | Pending |
 | Git commit and integration | Pending |
@@ -244,3 +246,22 @@ Date: 11 December 2026
 ### Next Phase
 
 Phase 02 — Authentication and User Management, following architecture approval and integration into develop/v2.
+
+## Phase 02 backend verification
+
+**17 December 2026 · `feature/v2-auth-user-management` · Verified in development.** Merge and formal phase closure remain pending. V2 is not ready for public deployment.
+
+Google-only registration and login, independent device sessions and revocation are implemented. Private fitness data belongs to the authenticated account. Users can define workout days and rest days, choose a timezone, resume onboarding and request account deletion. The exercise catalog remains shared.
+
+| Check | Recorded result |
+|---|---|
+| Live authentication | Live Google registration and authentication passed. |
+| Development migration | Connected to `gymtracker_v2_dev` and applied ownership migration. All four existing workout plans were preserved. Unowned plans fell from four to zero. Profiles, workout plans, workout sessions and body measurements each had zero unowned records in the ownership check. |
+| Development backup | 107 documents across eight collections, 8,266 bytes. A SHA-256 checksum was generated. The restore dry-run passed. An actual restoration rehearsal remains outstanding. |
+| Build | Backend production build and full TypeScript type checking passed. Temporary raw startup error logging was removed. The developer reported a successful subsequent build. |
+| Automated tests | 39 Vitest files passed, comprising 389 unit tests and 205 integration/API tests. One additional Chromium E2E test passed, for **595 passing tests**. |
+| Previously recorded coverage | Lines 92.59%, branches 81.05%, functions 97.22%, statements 91.70%. |
+
+The automated OAuth integration substitutes Google network calls. The live development sign-in was verified separately. The Chromium workout regression uses an isolated session. Earlier migration tests on disposable MongoDB exercised repeat application, ID preservation and workout-plan links.
+
+Before public release, verify deletion-route authorization and in-flight write safety, validate all ownership relationships, restore the backup into an isolated database, introduce shared rate limiting, settle account export and retention policies, integrate frontend authentication and onboarding, and verify production OAuth and HTTPS. [Security release requirements](docs/v2/05-SECURITY-REQUIREMENTS.md#public-release-requirements)

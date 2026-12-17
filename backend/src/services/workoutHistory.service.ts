@@ -5,7 +5,7 @@ import { WorkoutStatus } from "../types/workoutSession.types.ts";
 
 // Get paginated workout history
 export const getWorkoutHistory = async (
-    page: number = 1,
+    userId: string, page: number = 1,
     limit: number = 10,
     status: WorkoutStatus = WorkoutStatus.COMPLETED
 ) => {
@@ -27,7 +27,7 @@ export const getWorkoutHistory = async (
         throw new Error("Invalid workout history status");
     }
 
-    const filter = { status };
+    const filter = { userId, status };
 
     const skip = (page - 1) * limit;
 
@@ -35,7 +35,7 @@ export const getWorkoutHistory = async (
     const [workouts, total] = await Promise.all([
         WorkoutSession.find(filter)
             .select(
-                "split day status startedAt completedAt notes skipReason"
+                "planName split day status startedAt completedAt notes skipReason"
             )
             .sort({ startedAt: -1, _id: -1 })
             .skip(skip)
@@ -62,11 +62,9 @@ export const getWorkoutHistory = async (
 
 // Get complete details of an individual workout
 export const getWorkoutById = async (
-    sessionId: string
+    userId: string, sessionId: string
 ) => {
-    const session = await WorkoutSession.findById(
-        sessionId
-    ).lean();
+    const session = await WorkoutSession.findOne({ _id: sessionId, userId }).lean();
 
     if (!session) {
         throw new Error("Workout session not found");

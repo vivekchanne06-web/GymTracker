@@ -9,10 +9,11 @@ import { getEditableSession } from "./session.helpers.ts";
 
 // Add cardio segment
 export const addCardio = async (
+    userId: string,
     sessionId: string,
     data: ICardioSession
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     validateCardio(data);
 
@@ -28,11 +29,12 @@ export const addCardio = async (
 
 // Update cardio segment
 export const updateCardio = async (
+    userId: string,
     sessionId: string,
     cardioIndex: number,
     data: Partial<ICardioSession>
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     if (!Number.isInteger(cardioIndex) || cardioIndex < 0) {
         throw new Error("Invalid cardio index");
@@ -80,10 +82,11 @@ export const updateCardio = async (
 
 // Remove cardio segment
 export const removeCardio = async (
+    userId: string,
     sessionId: string,
     cardioIndex: number
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     if (!Number.isInteger(cardioIndex) || cardioIndex < 0) {
         throw new Error("Invalid cardio index");

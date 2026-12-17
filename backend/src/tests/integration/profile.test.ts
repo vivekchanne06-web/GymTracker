@@ -6,7 +6,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client } from "../fixtures/session.fixture.ts";
 
 import Profile from "../../models/profile.model.ts";
 
@@ -18,7 +18,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -56,7 +55,7 @@ describe("Profile API", () => {
     // Helper to save profile
     const saveTestProfile = async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .put(profilePath)
             .send(validProfile);
 
@@ -74,7 +73,7 @@ describe("Profile API", () => {
 
     it("should return null when no profile exists", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(profilePath);
 
         expect(response.status).toBe(200);
@@ -129,7 +128,7 @@ describe("Profile API", () => {
 
         const savedProfile = await saveTestProfile();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(profilePath);
 
         expect(response.status).toBe(200);
@@ -151,7 +150,7 @@ describe("Profile API", () => {
 
         const originalProfile = await saveTestProfile();
 
-        const response = await request(app)
+        const response = await client(app)
             .put(profilePath)
             .send({
                 ...validProfile,
@@ -185,7 +184,7 @@ describe("Profile API", () => {
 
         for (const targetWeight of [72, 71, 70]) {
 
-            const response = await request(app)
+            const response = await client(app)
                 .put(profilePath)
                 .send({
                     ...validProfile,
@@ -211,7 +210,7 @@ describe("Profile API", () => {
 
     it("should trim whitespace from the profile name", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .put(profilePath)
             .send({
                 ...validProfile,
@@ -287,7 +286,7 @@ describe("Profile API", () => {
         }
     ])("should reject $name", async ({ changes }) => {
 
-        const response = await request(app)
+        const response = await client(app)
             .put(profilePath)
             .send({
                 ...validProfile,
@@ -313,7 +312,7 @@ describe("Profile API", () => {
 
         const originalProfile = await saveTestProfile();
 
-        const response = await request(app)
+        const response = await client(app)
             .put(profilePath)
             .send({
                 ...validProfile,

@@ -1,6 +1,5 @@
 import mongoose, { Schema } from "mongoose";
 import {
-    WorkoutSplit,
     CardioType,
     CardioIntensity,
     type IWorkoutExerciseOption,
@@ -56,6 +55,7 @@ const workoutExerciseSchema = new Schema<IWorkoutExercise>(
         },
         sets: {
             type: Number,
+            max: 30,
             required: true,
             min: 1,
             validate: Number.isInteger
@@ -119,8 +119,17 @@ const cardioRoutineSchema = new Schema<ICardioRoutine>(
     { _id: false }
 );
 
+
+
 const workoutPlanSchema = new Schema<IWorkoutPlan>(
     {
+        archived: Boolean,
+        userId: {
+            type: Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+            immutable: true
+        },
         name: {
             type: String,
             required: true,
@@ -128,16 +137,14 @@ const workoutPlanSchema = new Schema<IWorkoutPlan>(
         },
         split: {
             type: String,
-            enum: Object.values(WorkoutSplit),
-            required: true,
-            unique: true
+            trim: true,
+            maxlength: 100,
+            required: true
         },
         day: {
             type: Number,
             required: true,
-            unique: true,
             min: 1,
-            max: 4,
             validate: Number.isInteger
         },
         exercises: {
@@ -156,6 +163,14 @@ const workoutPlanSchema = new Schema<IWorkoutPlan>(
     },
     {
         timestamps: true
+    }
+);
+
+workoutPlanSchema.index(
+    { userId: 1, day: 1 },
+    {
+        unique: true,
+        name: "unique_user_workout_day"
     }
 );
 

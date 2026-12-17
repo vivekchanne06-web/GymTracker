@@ -3,9 +3,6 @@ import { createHash } from "node:crypto";
 
 import {
     generateSecureToken,
-    generateOAuthState,
-    generateOAuthNonce,
-    generateCodeVerifier,
     generateCodeChallenge,
     secureCompare,
     hashToken
@@ -35,47 +32,17 @@ describe("OAuth Security Utilities", () => {
         });
     });
 
-    describe("OAuth state", () => {
-
-        it("generates a valid state token", () => {
-            expect(generateOAuthState()).toMatch(
-                /^[A-Za-z0-9_-]{43}$/
-            );
-        });
-
-        it("generates different state tokens", () => {
-            expect(generateOAuthState()).not.toBe(
-                generateOAuthState()
-            );
-        });
-    });
-
-    describe("OAuth nonce", () => {
-
-        it("generates a valid nonce", () => {
-            expect(generateOAuthNonce()).toMatch(
-                /^[A-Za-z0-9_-]{43}$/
-            );
-        });
-
-        it("generates different nonces", () => {
-            expect(generateOAuthNonce()).not.toBe(
-                generateOAuthNonce()
-            );
-        });
-    });
-
     describe("PKCE", () => {
 
         it("generates a valid code verifier", () => {
-            expect(generateCodeVerifier()).toMatch(
+            expect(generateSecureToken()).toMatch(
                 /^[A-Za-z0-9_-]{43}$/
             );
         });
 
         it("generates a SHA-256 code challenge", () => {
 
-            const verifier = generateCodeVerifier();
+            const verifier = generateSecureToken();
 
             const expected = createHash("sha256")
                 .update(verifier)
@@ -87,7 +54,7 @@ describe("OAuth Security Utilities", () => {
 
         it("produces consistent challenges", () => {
 
-            const verifier = generateCodeVerifier();
+            const verifier = generateSecureToken();
 
             expect(generateCodeChallenge(verifier))
                 .toBe(generateCodeChallenge(verifier));

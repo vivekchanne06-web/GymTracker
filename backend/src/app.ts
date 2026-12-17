@@ -1,5 +1,10 @@
 import express from "express";
-import cors from "cors";
+import { getTrustedOrigins } from "./config/origins.ts";
+import { createCorsMiddleware } from "./middleware/cors.middleware.ts";
+import { createCsrfMiddleware } from "./middleware/csrf.middleware.ts";
+import { apiLimiter } from "./middleware/rateLimit.middleware.ts";
+import { requireAuth } from "./middleware/requireAuth.middleware.ts";
+import authRoutes from "./routes/auth.routes.ts";
 
 import path from "node:path";
 import { existsSync } from "node:fs";
@@ -19,14 +24,7 @@ import bodyMeasurementRoutes from "./routes/bodyMeasurement.routes.ts";
 import bodyAnalyticsRoutes from "./routes/bodyAnalytics.routes.ts";
 import dashboardRoutes from "./routes/dashboard.routes.ts";
 
-import {
-    createAuthMiddleware
-} from "./middleware/auth.middleware.ts";
-
-
 const app = express();
-
-const isProduction = process.env.NODE_ENV === "production";
 
 const serveFrontend = process.env.SERVE_FRONTEND === "true";
 
@@ -48,15 +46,8 @@ app.use((_req, res, next) => {
 
 // ==================== CORS ====================
 
-const allowedOrigins = process.env.FRONTEND_ORIGINS
-    ?.split(",")
-    .map(origin => origin.trim())
-    .filter(Boolean);
-
-app.use(cors({
-    origin: allowedOrigins ?? !isProduction
-}));
-
+const origins = getTrustedOrigins();
+app.use(createCorsMiddleware(origins));
 
 // ==================== API CACHE CONTROL ====================
 
@@ -71,9 +62,7 @@ app.use("/api", (_req, res, next) => {
 
 // ==================== REQUEST PARSING ====================
 
-app.use(express.json());
-
-app.use(express.urlencoded({ extended: true }));
+app.use("/api", apiLimiter, createCsrfMiddleware(origins), express.json());
 
 
 // ==================== HEALTH CHECK ====================
@@ -103,32 +92,39 @@ if (!serveFrontend) {
 
 // ==================== AUTHENTICATION ====================
 
-app.use("/api", createAuthMiddleware());
+app.use("/api/v1/auth", authRoutes);
 
+const api = express.Router();
+api.use(requireAuth);
+api.use((_req, res, next) => {
+    if (app.locals.ownershipPending) {
+        res.status(503).json({ success: false, message: "Personal data temporarily unavailable" });
+        return;
+    }
+    next();
+});
+api.use("/", profileRoutes);
+api.use("/exercises", exerciseRoutes);
 
-// ==================== API ROUTES ====================
+api.use("/workout-plans", workoutPlanRoutes);
 
-app.use("/api/exercises", exerciseRoutes);
+api.use("/workouts", workoutSessionRoutes);
 
-app.use("/api/workout-plans", workoutPlanRoutes);
+api.use("/calendar", workoutCalendarRoutes);
 
-app.use("/api/workouts", workoutSessionRoutes);
+api.use("/workout-history", workoutHistoryRoutes);
 
-app.use("/api/calendar", workoutCalendarRoutes);
+api.use("/body-measurements", bodyMeasurementRoutes);
 
-app.use("/api/workout-history", workoutHistoryRoutes);
+api.use("/body-analytics", bodyAnalyticsRoutes);
 
-app.use("/api/profile", profileRoutes);
+api.use("/dashboard", dashboardRoutes);
 
-app.use("/api/body-measurements", bodyMeasurementRoutes);
-
-app.use("/api/body-analytics", bodyAnalyticsRoutes);
-
-app.use("/api/dashboard", dashboardRoutes);
 
 
 // Unknown API routes must never return React HTML
 
+app.use(["/api/v1", "/api"], api);
 app.use("/api", notFound);
 
 

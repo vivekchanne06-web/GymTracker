@@ -85,8 +85,8 @@ export const verifyGoogleIdentity = async (
 
     // Verify required identity fields
     if (
-        !payload.sub ||
-        !payload.email ||
+        typeof payload.sub !== "string" || !payload.sub.trim() ||
+        typeof payload.email !== "string" || !payload.email.trim() ||
         payload.email_verified !== true
     ) {
         throw new Error("Google identity verification failed");

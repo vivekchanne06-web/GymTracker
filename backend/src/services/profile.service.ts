@@ -1,59 +1,100 @@
 import Profile from "../models/profile.model.ts";
+import { getLatestBodyMeasurement } from "./bodyMeasurement.service.ts";
 
-import type { IProfile } from "../types/profile.types.ts";
+export const getProfile = async (userId: string) =>
+    (await Profile.findOne({ userId }))?.toObject() ?? null;
 
+export const getPreferences = async (userId: string) =>
+    (await getProfile(userId) ?? new Profile().toObject()).preferences;
 
-type ProfileInput = Pick<
-    IProfile,
-    "name" |
-    "dateOfBirth" |
-    "height" |
-    "fitnessGoals"
-> & Partial<
-    Pick<
-        IProfile,
-        "gender" |
-        "targetWeight" |
-        "targetWaist" |
-        "trainingDaysPerWeek"
-    >
->;
-
-
-// Get personal fitness profile
-export const getProfile = async () => {
-    return await Profile.findOne().lean();
+export const getOnboarding = async (userId: string) => {
+    const [profile, measurement] = await Promise.all([
+        getProfile(userId), getLatestBodyMeasurement(userId)
+    ]);
+    return { profile, measurement, onboardingCompleted: profile?.onboardingCompleted ?? false };
 };
 
+function text(value: unknown) {
+    return typeof value === "string" && value.trim().length > 0;
+}
 
-// Create or update personal profile
+function textList(value: unknown) {
+    return Array.isArray(value) && value.length <= 50 &&
+        value.every(item => text(item) && item.length <= 100);
+}
+
+function pastDate(value: unknown) {
+    if (typeof value !== "string" || !/^\d{4}-\d\d-\d\d(?:T.*Z)?$/.test(value)) return false;
+    const date = new Date(value);
+    return date.getTime() < Date.now() && date.toISOString().slice(0, 10) === value.slice(0, 10);
+}
+
+const profileFields = {
+    name: text, gender: text, lifestyle: text, activityLevel: text, trainingExperience: text,
+    trainingPreferences: text, existingRoutine: text, previousStrength: text,
+    dateOfBirth: pastDate, trainingStartedAt: pastDate,
+    fitnessGoals: (value: unknown) => textList(value) && Array.isArray(value) && value.length > 0,
+    height: Number.isFinite, targetWeight: Number.isFinite, targetWaist: Number.isFinite,
+    trainingDaysPerWeek: Number.isInteger, availableEquipment: textList
+};
+
+const preferenceFields = {
+    timezone(value: unknown) {
+        if (typeof value !== "string" || !/^[A-Za-z][A-Za-z0-9_+\-/]*$/.test(value)) return false;
+        try {
+            new Intl.DateTimeFormat("en", { timeZone: value });
+            return true;
+        } catch { return false; }
+    },
+    restDays: (value: unknown) => Array.isArray(value) && value.length < 7 &&
+        value.length === new Set(value).size &&
+        value.every(day => Number.isInteger(day) && day >= 0 && day <= 6),
+    units: text, preferredSplit: text, defaultRestSeconds: Number.isInteger,
+    preferAiSplit: (value: unknown) => typeof value === "boolean",
+    cardio: textList
+};
+
+// Check JSON types before Mongoose casting. Schema validators enforce ranges and enums.
+function changesFor(input: unknown, preferences = false) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+        throw new Error("Invalid profile data");
+    }
+    const changes: Record<string, unknown> = {};
+    const fields = preferences ? preferenceFields : profileFields;
+    for (const [key, valid] of Object.entries(fields)) {
+        if (!Object.hasOwn(input, key)) continue;
+        const value = (input as Record<string, unknown>)[key];
+        if (!valid(value)) throw new Error("Invalid " + key);
+        changes[preferences ? "preferences." + key : key] = value;
+    }
+    return changes;
+}
+
 export const saveProfile = async (
-    data: ProfileInput
+    userId: string, input: unknown, mode: "put" | "patch" | "preferences" | "onboarding"
 ) => {
-    const profileData = {
-        name: data.name.trim(),
-        dateOfBirth: data.dateOfBirth,
-        gender: data.gender,
-        height: data.height,
-        fitnessGoals: data.fitnessGoals,
-        targetWeight: data.targetWeight,
-        targetWaist: data.targetWaist,
-        trainingDaysPerWeek: data.trainingDaysPerWeek ?? 6
-    };
-
-    const existingProfile = await Profile.findOne();
-
-    // Create profile for the first time
-    if (!existingProfile) {
-        const profile = await Profile.create(profileData);
-
-        return profile.toObject();
+    const changes = changesFor(input, mode === "preferences");
+    if (mode === "onboarding" && input && typeof input === "object" && "preferences" in input) {
+        Object.assign(changes, changesFor(input.preferences, true));
+    }
+    const required = ["name", "height", "dateOfBirth", "fitnessGoals"];
+    if (!Object.keys(changes).length ||
+        (mode === "put" && required.some(key => !(key in changes)))) {
+        throw new Error("Invalid or incomplete profile");
     }
 
-    // Update existing profile
-    existingProfile.set(profileData);
+    const profile = await Profile.findOneAndUpdate(
+        { userId }, { $set: changes },
+        { upsert: true, returnDocument: "after", runValidators: true }
+    );
+    return profile.toObject();
+};
 
-    await existingProfile.save();
-
-    return existingProfile.toObject();
+export const completeOnboarding = async (userId: string) => {
+    const profile = await Profile.findOneAndUpdate({
+        userId, name: { $exists: true, $nin: [null, ""] }, height: { $gt: 0 },
+        dateOfBirth: { $lt: new Date() }, "fitnessGoals.0": { $exists: true }
+    }, { $set: { onboardingCompleted: true } }, { returnDocument: "after" });
+    if (!profile) throw new Error("Invalid or incomplete profile");
+    return profile;
 };

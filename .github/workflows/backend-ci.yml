@@ -22,7 +22,6 @@ jobs:
 
     env:
       NODE_ENV: test
-      GYM_AUTH_DISABLED: "true"
 
     defaults:
       run:

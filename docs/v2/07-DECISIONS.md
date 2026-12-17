@@ -73,6 +73,8 @@ Document important architectural decisions, their reasoning, alternatives and co
 
 **Trade-off:** Authentication requires a database lookup.
 
+**Phase 02 implementation.** Google-only OpenID Connect replaced the initial email/password proposal. Login matches the verified Google subject and creates the account on first use. Each device receives an opaque session backed by MongoDB. Users can revoke one session, other devices or all sessions. The single-owner PIN and signed cookie belong to V1.
+
 ### ADR-005 — Embedded User Preferences
 
 **Decision:** Store preferences inside profile documents.
@@ -266,10 +268,8 @@ Architecture decisions may be revised when supported by:
 
 Superseded decisions must remain documented with references to their replacements.
 
-## 5. Implementation Status
+## 5. Decision status on 17 December 2026
 
-These decisions define the approved GymTracker V2 architecture.
+Phase 02 implements the modular backend, document-level ownership, MongoDB sessions, embedded preferences and onboarding state, and the per-user active-workout index. A workout plan document represents a named, numbered day with exercise slots. Users can define their own split, timezone and rest days. Session exercises, sets and cardio inherit the parent workout owner. Historical measurements retain their original fields and units.
 
-Acceptance of an architecture decision does not indicate that the corresponding feature has been implemented.
-
-No additional infrastructure, application code or database modifications are introduced by this document.
+The isolated development ownership migration was applied. Custom exercises, shared workout templates, AI tools, external health integrations, queues and distributed caching remain future or conditional decisions. Production migration requires separate approval. [Development verification](../../DEVELOPMENT_PROGRESS.md#phase-02-backend-verification) · [Release requirements](05-SECURITY-REQUIREMENTS.md#public-release-requirements)

@@ -14,11 +14,12 @@ import {
 
 // Replace exercise
 export const replaceExercise = async (
+    userId: string,
     sessionId: string,
     exerciseIndex: number,
     newExerciseSlug: string
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     const currentExercise = getSessionExercise(
         session.exercises,
@@ -31,9 +32,10 @@ export const replaceExercise = async (
         return session.toObject();
     }
 
-    const plan = await WorkoutPlan.findById(
-        session.workoutPlanId
-    ).lean();
+    const plan = await WorkoutPlan.findOne({
+        _id: session.workoutPlanId,
+        userId
+    }).lean();
 
     if (!plan) {
         throw new Error("Workout plan not found");
@@ -124,15 +126,22 @@ export const replaceExercise = async (
 
 // Add extra exercise
 export const addExercise = async (
+    userId: string,
     sessionId: string,
     exerciseSlug: string,
     sets: number = 3,
     perSide: boolean = false
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
-    if (!Number.isInteger(sets) || sets < 1) {
-        throw new Error("Invalid number of sets");
+    if (
+        !Number.isInteger(sets) ||
+        sets < 1 ||
+        sets > MAX_SETS_PER_EXERCISE
+    ) {
+        throw new Error(
+            `Invalid number of sets. Allowed range: 1-${MAX_SETS_PER_EXERCISE}`
+        );
     }
 
     const exercise = await Exercise.findOne({
@@ -141,14 +150,6 @@ export const addExercise = async (
 
     if (!exercise) {
         throw new Error("Exercise not found");
-    }
-    if (!Number.isInteger(sets) ||
-        sets < 1 ||
-        sets > MAX_SETS_PER_EXERCISE
-    ) {
-        throw new Error(
-            `Invalid number of sets. Allowed range: 1-${MAX_SETS_PER_EXERCISE}`
-        );
     }
 
     const newExercise: IWorkoutSessionExercise = {
@@ -178,10 +179,11 @@ export const addExercise = async (
 
 // Skip exercise
 export const skipExercise = async (
+    userId: string,
     sessionId: string,
     exerciseIndex: number
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     const exercise = getSessionExercise(
         session.exercises,
@@ -200,10 +202,11 @@ export const skipExercise = async (
 
 // Restore skipped exercise
 export const unskipExercise = async (
+    userId: string,
     sessionId: string,
     exerciseIndex: number
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     if (!Number.isInteger(exerciseIndex) || exerciseIndex < 0) {
         throw new Error("Invalid exercise index");
@@ -227,10 +230,11 @@ export const unskipExercise = async (
 
 // Remove extra exercise
 export const removeExercise = async (
+    userId: string,
     sessionId: string,
     exerciseIndex: number
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     if (!Number.isInteger(exerciseIndex) || exerciseIndex < 0) {
         throw new Error("Invalid exercise index");
@@ -266,11 +270,12 @@ export const removeExercise = async (
 
 // Reorder exercises
 export const reorderExercises = async (
+    userId: string,
     sessionId: string,
     fromIndex: number,
     toIndex: number
 ) => {
-    const session = await getEditableSession(sessionId);
+    const session = await getEditableSession(userId, sessionId);
 
     const exercises = session.exercises;
 

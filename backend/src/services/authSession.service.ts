@@ -92,6 +92,7 @@ export const validateAuthSession = async (
         await AuthSession.updateOne(
             {
                 _id: session._id,
+                userId: session.userId,
                 revokedAt: null,
                 expiresAt: { $gt: now },
                 lastSeenAt: { $lt: activityThreshold }
@@ -149,68 +150,21 @@ export const revokeAuthSession = async (
 
 // ==================== REVOKE ALL SESSIONS ====================
 
-export const revokeAllAuthSessions = async (
-    userId: string
-): Promise<number> => {
+export const listAuthSessions = (userId: string) =>
+    AuthSession.find({ userId, revokedAt: null, expiresAt: { $gt: new Date() } })
+        .select("userAgent lastSeenAt createdAt expiresAt")
+        .sort({ lastSeenAt: -1 }).lean();
 
-    if (!isObjectIdOrHexString(userId)) {
-        return 0;
-    }
-
+export const revokeAllAuthSessions = async (userId: string, exceptId?: string) => {
     const now = new Date();
-
-    const result = await AuthSession.updateMany(
-        {
-            userId,
-            revokedAt: null,
-            expiresAt: { $gt: now }
-        },
-        {
-            $set: {
-                revokedAt: now
-            }
-        }
-    );
-
+    const result = await AuthSession.updateMany({
+        userId,
+        ...(exceptId && { _id: { $ne: exceptId } }),
+        revokedAt: null,
+        expiresAt: { $gt: now }
+    }, { $set: { revokedAt: now } });
     return result.modifiedCount;
 };
-
-
-// ==================== REVOKE OTHER SESSIONS ====================
-
-export const revokeOtherAuthSessions = async (
-    userId: string,
-    currentSessionId: string
-): Promise<number> => {
-
-    if (
-        !isObjectIdOrHexString(userId) ||
-        !isObjectIdOrHexString(currentSessionId)
-    ) {
-        return 0;
-    }
-
-    const now = new Date();
-
-    const result = await AuthSession.updateMany(
-        {
-            userId,
-            _id: { $ne: currentSessionId },
-            revokedAt: null,
-            expiresAt: { $gt: now }
-        },
-        {
-            $set: {
-                revokedAt: now
-            }
-        }
-    );
-
-    return result.modifiedCount;
-};
-
-
-// ==================== ROTATE SESSION ====================
 
 export const rotateAuthSession = async (
     userId: Types.ObjectId,
@@ -236,6 +190,7 @@ export const rotateAuthSession = async (
 
         await AuthSession.updateOne(
             {
+                userId,
                 tokenHash: hashToken(previousToken),
                 revokedAt: null,
                 expiresAt: { $gt: new Date() }

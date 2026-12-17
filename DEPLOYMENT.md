@@ -1,4 +1,8 @@
-# GymTracker — Deployment and Release Guide
+# GymTracker V1 — Deployment and Release Guide
+
+**V1 only.** All PIN, signing-secret, cookie rotation, Render and rollback instructions below apply to the historical single-user application.
+
+**V2 is not ready for public deployment.** Development OAuth and migration verification passed on 17 December 2026. Production OAuth, HTTPS and the other release requirements remain open. Use the V2 development setup for this branch. [V2 setup](docs/v2/02-DEVELOPMENT-SETUP.md) · [V2 public-release requirements](docs/v2/05-SECURITY-REQUIREMENTS.md#public-release-requirements)
 
 This guide describes the single-origin GymTracker release: one Node.js web service serves the React PWA and Express API, backed by MongoDB. It covers preparation, local verification, Render configuration, release checks, Android installation, and rollback. Deployment is not implied by this document.
 

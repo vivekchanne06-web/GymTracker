@@ -1,6 +1,6 @@
 # GymTracker
 
-**A personal, mobile-first fitness journal built around a rotating four-day workout split.**
+**A mobile-first fitness journal for strength, cardio and body measurements.**
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
@@ -10,11 +10,13 @@
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![PWA](https://img.shields.io/badge/Android-PWA-5A0FC8)
 
-GymTracker helps a single athlete plan, perform and review strength training, cardio and body measurements. Instead of assigning a fixed workout to each weekday, the application automatically selects the next workout in a repeating split based on completed training sessions.
+## V2 development status
 
-Built for everyday gym use, GymTracker supports exercise alternatives, flexible set logging, optional cardio, automatic attendance classification, progress analytics and an installable Progressive Web App (PWA). The frontend and API share a single origin in production, and MongoDB stores the training journal.
+The Phase 02 backend on `feature/v2-auth-user-management` uses Google sign-in, MongoDB-backed sessions per device, and account-scoped workout and measurement records. It supports custom workout days, optional rest days, timezone preferences, resumable onboarding and account deletion. Live development login and the ownership migration passed on 17 December 2026. Merge, formal closure and public release are pending. [Verification record](DEVELOPMENT_PROGRESS.md#phase-02-backend-verification) · [V2 setup](docs/v2/02-DEVELOPMENT-SETUP.md) · [V2 API](docs/v2/06-API-CONTRACTS.md)
 
-> **Project scope:** Personal-use application, not a multi-user fitness platform. Local frontend and backend builds, frontend unit tests and browser E2E tests have passed. Hosted deployment and physical Android device verification are pending.
+## V1 application reference
+
+The rest of this README documents the historical single-athlete application and its PWA. Its four-day split, Sunday rest rule, PIN screen, stateless cookie, environment variables and deployment steps apply to V1 only. V2 frontend authentication and onboarding integration remain outstanding.
 
 ## Table of Contents
 
@@ -586,7 +588,7 @@ Consult the controllers, validators and integration tests for the exact request/
 
 ## Authentication and Security
 
-The current access mechanism is designed for a single owner. It exchanges a four-digit PIN for a stateless HMAC-signed session cookie.
+The V1 access mechanism is designed for a single owner. It exchanges a four-digit PIN for a stateless HMAC-signed session cookie.
 
 | Mechanism | Current behavior |
 | --- | --- |
@@ -611,6 +613,8 @@ The current stateless session has no server-side revocation list. Logout removes
 HttpOnly protects the session cookie from ordinary JavaScript reads; it does not encrypt the browser's local draft storage. Avoid using an untrusted or shared device.
 
 ## Local Setup
+
+**V1 only.** For the V2 branch, follow the [V2 development setup](docs/v2/02-DEVELOPMENT-SETUP.md).
 
 ### Prerequisites
 
@@ -890,6 +894,8 @@ The JSON report is generated at `frontend/dist-e2e/audit/lighthouse.json`. Set `
 | Hosted release / Android device | Not yet verified |
 
 ## CI/CD and Deployment
+
+**V1 only.** The PIN-based Render instructions below describe the V1 release configuration.
 
 The repository includes GitHub Actions workflows for backend and frontend verification.
 

@@ -10,93 +10,78 @@ import {
 // Update weight, repetitions, duration and completion status
 export const updateWorkoutSetController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const sessionId = String(req.params.sessionId);
-        const exerciseIndex = Number(req.params.exerciseIndex);
-        const setNumber = Number(req.params.setNumber);
+    const sessionId = String(req.params.sessionId);
+    const exerciseIndex = Number(req.params.exerciseIndex);
+    const setNumber = Number(req.params.setNumber);
 
-        const {
+    const {
+        weight,
+        reps,
+        durationSeconds,
+        completed
+    } = req.body ?? {};
+
+    const session = await updateWorkoutSet(
+        req.auth!.userId,
+        sessionId,
+        exerciseIndex,
+        setNumber,
+        {
             weight,
             reps,
             durationSeconds,
             completed
-        } = req.body ?? {};
+        }
+    );
 
-        const session = await updateWorkoutSet(
-            sessionId,
-            exerciseIndex,
-            setNumber,
-            {
-                weight,
-                reps,
-                durationSeconds,
-                completed
-            }
-        );
-
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
 
 
 // Add an extra workout set
 export const addWorkoutSetController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const sessionId = String(req.params.sessionId);
-        const exerciseIndex = Number(req.params.exerciseIndex);
+    const sessionId = String(req.params.sessionId);
+    const exerciseIndex = Number(req.params.exerciseIndex);
 
-        const session = await addWorkoutSet(
-            sessionId,
-            exerciseIndex
-        );
+    const session = await addWorkoutSet(
+        req.auth!.userId,
+        sessionId,
+        exerciseIndex
+    );
 
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
 
 
 // Remove a workout set
 export const removeWorkoutSetController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const sessionId = String(req.params.sessionId);
-        const exerciseIndex = Number(req.params.exerciseIndex);
-        const setNumber = Number(req.params.setNumber);
+    const sessionId = String(req.params.sessionId);
+    const exerciseIndex = Number(req.params.exerciseIndex);
+    const setNumber = Number(req.params.setNumber);
 
-        const session = await removeWorkoutSet(
-            sessionId,
-            exerciseIndex,
-            setNumber
-        );
+    const session = await removeWorkoutSet(
+        req.auth!.userId,
+        sessionId,
+        exerciseIndex,
+        setNumber
+    );
 
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };

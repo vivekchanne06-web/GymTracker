@@ -1,16 +1,8 @@
-import WorkoutSession from "../models/workoutSession.model.ts";
-
+import { getWorkoutById } from "./workoutHistory.service.ts";
 import { WorkoutStatus } from "../types/workoutSession.types.ts";
 
-
-// Get statistics for a completed workout
-export const getWorkoutSummary = async (sessionId: string) => {
-
-    const session = await WorkoutSession.findById(sessionId).lean();
-
-    if (!session) {
-        throw new Error("Workout session not found");
-    }
+export const getWorkoutSummary = async (userId: string, sessionId: string) => {
+    const session = await getWorkoutById(userId, sessionId);
 
     if (session.status !== WorkoutStatus.COMPLETED) {
         throw new Error("Workout is not completed");

@@ -8,18 +8,12 @@ import {
 // Get complete dashboard information
 export const getDashboardController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const dashboard = await getDashboard();
+    const dashboard = await getDashboard(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: dashboard
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: dashboard
+    });
 };

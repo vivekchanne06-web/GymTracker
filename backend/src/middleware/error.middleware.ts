@@ -37,9 +37,7 @@ export const errorHandler: ErrorRequestHandler = (
 
         statusCode = 400;
 
-        message = Object.values(error.errors)
-            .map(item => item.message)
-            .join(", ");
+        message = "Invalid request data";
 
     }
 
@@ -79,11 +77,18 @@ export const errorHandler: ErrorRequestHandler = (
 
     }
 
+    else if (error?.type === "entity.too.large") {
+        statusCode = 413;
+        message = "Request body too large";
+    }
+
     // Handle existing service errors
     else if (error instanceof Error) {
 
         const notFoundErrors = [
+            "Session not found",
             "Workout session not found",
+            "Workout plan not found",
             "Exercise not found",
             "Set not found",
             "Cardio session not found",
@@ -102,7 +107,11 @@ export const errorHandler: ErrorRequestHandler = (
             "Workout is not completed"
         ];
 
-        if (notFoundErrors.includes(error.message)) {
+        if (error.message === "Sign in again before deleting your account" ||
+            error.message === "Account is not active") {
+            statusCode = 403;
+            message = error.message;
+        } else if (notFoundErrors.includes(error.message)) {
 
             statusCode = 404;
             message = error.message;
@@ -130,7 +139,7 @@ export const errorHandler: ErrorRequestHandler = (
 
     // Log unexpected server errors
     if (statusCode === 500) {
-        console.error(error);
+        console.error("Unexpected API error", req.method);
     }
 
     // Send consistent error response

@@ -18,7 +18,8 @@ import {
 
 import {
     rotateAuthSession,
-    validateAuthSession,
+    listAuthSessions,
+    revokeAllAuthSessions,
     revokeAuthSession
 } from "../services/authSession.service.ts";
 
@@ -144,70 +145,40 @@ export const googleCallback = async (
 
 // ==================== GET CURRENT SESSION ====================
 
-export const getCurrentSession = async (
-    req: Request,
-    res: Response
-): Promise<void> => {
-
-    const token = getSessionCookie(req);
-
-    if (!token) {
-
-        res.status(401).json({
-            success: false,
-            message: "Authentication required"
-        });
-
-        return;
-    }
-
-    const session = await validateAuthSession(token);
-
-    if (!session) {
-
-        clearSessionCookie(res);
-
-        res.status(401).json({
-            success: false,
-            message: "Invalid or expired session"
-        });
-
-        return;
-    }
-
-    res.status(200).json({
-        success: true,
-        data: session
-    });
+export const getCurrentSession = (req: Request, res: Response) => {
+    res.json({ success: true, data: req.auth });
 };
 
+export const listSessions = async (req: Request, res: Response) => {
+    const sessions = await listAuthSessions(req.auth!.userId);
+    res.json({ success: true, data: sessions });
+};
 
-// ==================== LOGOUT ====================
-
-export const logout = async (
-    req: Request,
-    res: Response
-): Promise<void> => {
-
-    const token = getSessionCookie(req);
-
-    if (token) {
-
-        const session = await validateAuthSession(token);
-
-        if (session) {
-
-            await revokeAuthSession(
-                session.userId,
-                session.sessionId
-            );
-        }
+export const revokeSession = async (req: Request, res: Response) => {
+    const { userId, sessionId } = req.auth!;
+    const target = String(req.params.id);
+    if (!await revokeAuthSession(userId, target)) {
+        throw new Error("Session not found");
     }
+    if (target.toLowerCase() === sessionId) clearSessionCookie(res);
+    res.json({ success: true });
+};
 
+export const logout = async (req: Request, res: Response) => {
+    const { userId, sessionId } = req.auth!;
+    await revokeAuthSession(userId, sessionId);
     clearSessionCookie(res);
+    res.json({ success: true });
+};
 
-    res.status(200).json({
-        success: true,
-        message: "Logged out successfully"
-    });
+export const logoutOthers = async (req: Request, res: Response) => {
+    const { userId, sessionId } = req.auth!;
+    await revokeAllAuthSessions(userId, sessionId);
+    res.json({ success: true });
+};
+
+export const logoutAll = async (req: Request, res: Response) => {
+    await revokeAllAuthSessions(req.auth!.userId);
+    clearSessionCookie(res);
+    res.json({ success: true });
 };

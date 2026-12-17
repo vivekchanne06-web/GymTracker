@@ -4,14 +4,14 @@ import { getProfile } from "./profile.service.ts";
 
 
 // Get historical body measurement progress
-export const getBodyMeasurementProgress = async () => {
+export const getBodyMeasurementProgress = async (userId: string) => {
 
     const [measurements, profile] = await Promise.all([
-        BodyMeasurement.find()
+        BodyMeasurement.find({ userId })
             .sort({ date: 1, _id: 1 })
             .lean(),
 
-        getProfile()
+        getProfile(userId)
     ]);
 
     // No measurements recorded

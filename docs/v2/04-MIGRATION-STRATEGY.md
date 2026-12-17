@@ -1,5 +1,29 @@
 # GymTracker V2 — Database Migration Strategy
 
+## Phase 02 development migration
+
+Run commands from `backend`. Stop application writes and take a restorable V2 backup before applying. The connection and migration both check for `gymtracker_v2_dev`. The following commands use the configured V2 URI.
+
+1. Run `npm run migrate:ownership` for a read-only count of owned and unowned records.
+2. Verify the legacy owner's identity and records independently. Set LEGACY_OWNER_ID to their MongoDB account ID and LEGACY_GOOGLE_SUB to their verified Google subject. Rerun the preview to check ownership, uniqueness and workout-plan links. A matching email alone cannot establish legacy ownership.
+3. Set MIGRATION_HOST to the verified V2 hostname (include the port if present in the URI). Run `npm run migrate:ownership -- --apply` only after verifying the owner. An empty database can initialize its indexes without a legacy owner.
+4. Repeat the preview and confirm the original counts and zero unowned records. Restart the server after verifying indexes. Applying again preserves IDs. Investigate conflicts before retrying.
+
+The migration updates unowned documents in place, preserves existing owners and builds replacement indexes before removing the legacy global day, split and active-workout indexes. The legacy profile keeps Sunday rest if it has no rest-day preference. New profiles default to no fixed rest day. The architecture sections below describe future migration phases.
+
+## Development result, 17 December 2026
+
+The MongoDB connection to `gymtracker_v2_dev` passed and the ownership migration applied successfully. The four existing workout plans were preserved. Unowned plans fell from four to zero. The checks found zero unowned records in `profiles`, `workoutplans`, `workoutsessions` and `bodymeasurements`.
+
+The script checks that each projected owner exists, that sessions reference plans belonging to that owner, and that profile, workout-day and active-session uniqueness constraints hold. It repeats its checks after assignment, creates replacement indexes and checks for missing indexes before dropping the known obsolete global indexes. Full relationship validation across private data remains a public-release gate.
+
+The development backup contained **107 documents across eight collections (8,266 bytes)**. A SHA-256 checksum was generated and the restore dry-run passed. An actual restore into an isolated database and validation of the restored data remain outstanding. Production migration requires separate approval.
+
+<details>
+<summary>Historical Phase 01 migration design and future production rollout</summary>
+
+The proposed runner, execution modes and schema transformations below were design options. The implemented Phase 02 command is `migrate:ownership`, backed by `backend/src/migrations/ownership.ts`.
+
 ## 1. Objective
 
 Migrate GymTracker from a single-user application to a multi-user platform without losing historical records or disrupting V1 production.
@@ -256,17 +280,4 @@ Production migration requires:
 - Tested rollback procedure.
 - Explicit owner approval.
 
-## 18. Current Status
-
-| Task | Status |
-|---|---|
-| V1 checkpoint | Completed |
-| Production backup | Reported completed |
-| V2 environment isolation | Completed |
-| Migration architecture | Documented |
-| Detailed restoration evidence | Pending verification |
-| Migration scripts | Not implemented |
-| Migration rehearsal | Pending |
-| Production migration | Not authorized |
-
-No database migrations or destructive operations are performed during Phase 01.
+</details>

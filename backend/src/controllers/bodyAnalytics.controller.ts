@@ -12,38 +12,26 @@ import {
 // Get current body composition
 export const getBodyCompositionController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const composition = await getBodyComposition();
+    const composition = await getBodyComposition(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: composition
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: composition
+    });
 };
 
 
 // Get historical body measurement progress
 export const getBodyMeasurementProgressController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const progress = await getBodyMeasurementProgress();
+    const progress = await getBodyMeasurementProgress(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: progress
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: progress
+    });
 };

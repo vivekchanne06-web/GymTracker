@@ -79,7 +79,7 @@ const cardio = (
 // DAY 1 - CHEST + SHOULDERS
 // ============================================================
 
-const chestShoulders: IWorkoutPlan = {
+const chestShoulders: Omit<IWorkoutPlan, "userId"> = {
     name: "Chest + Shoulders",
     split: S.CHEST_SHOULDERS,
     day: 1,
@@ -137,7 +137,7 @@ const chestShoulders: IWorkoutPlan = {
 // DAY 2 - BACK + REAR DELTS
 // ============================================================
 
-const back: IWorkoutPlan = {
+const back: Omit<IWorkoutPlan, "userId"> = {
     name: "Back + Rear Delts",
     split: S.BACK,
     day: 2,
@@ -198,7 +198,7 @@ const back: IWorkoutPlan = {
 // DAY 3 - LEGS + ABS
 // ============================================================
 
-const legsAbs: IWorkoutPlan = {
+const legsAbs: Omit<IWorkoutPlan, "userId"> = {
     name: "Legs + Abs",
     split: S.LEGS_ABS,
     day: 3,
@@ -273,7 +273,7 @@ const legsAbs: IWorkoutPlan = {
 // DAY 4 - BICEPS + TRICEPS + FOREARMS
 // ============================================================
 
-const arms: IWorkoutPlan = {
+const arms: Omit<IWorkoutPlan, "userId"> = {
     name: "Biceps + Triceps + Forearms",
     split: S.ARMS,
     day: 4,
@@ -340,7 +340,7 @@ const arms: IWorkoutPlan = {
 // COMBINE WORKOUT PLANS
 // ============================================================
 
-export const workoutPlanSeed: IWorkoutPlan[] = [
+export const workoutPlanSeed: Omit<IWorkoutPlan, "userId">[] = [
     chestShoulders,
     back,
     legsAbs,
@@ -361,7 +361,7 @@ const exerciseMap = new Map(
 const validateWorkoutPlans = (): void => {
 
     const days = new Set<number>();
-    const splits = new Set<S>();
+    const splits = new Set<string>();
 
     for (const plan of workoutPlanSeed) {
 

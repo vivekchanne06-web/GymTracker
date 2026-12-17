@@ -1,5 +1,9 @@
 # GymTracker V2 — System Architecture
 
+**Phase 02 development architecture, 17 December 2026.** One Express backend authenticates Google users, stores revocable per-device sessions in MongoDB, and scopes private fitness records to the authenticated account. Live registration and login passed on `gymtracker_v2_dev`. The frontend integration and public-release reviews remain open.
+
+The diagrams and module layout below also describe the longer-term design. Templates, AI, health integrations, workers, distributed caches and offline synchronization are planned or conditional. [Implemented routes](06-API-CONTRACTS.md) · [Release gates](05-SECURITY-REQUIREMENTS.md#public-release-requirements)
+
 ## 1. Objective
 
 Transform GymTracker into a secure, scalable, multi-user, AI-powered fitness platform while preserving the existing V1 application and historical data.
@@ -20,9 +24,9 @@ Microservices, distributed systems and additional infrastructure will be introdu
 | Styling | Tailwind CSS | Existing |
 | Backend | Node.js, Express.js, TypeScript | Existing |
 | Primary database | MongoDB, Mongoose | Existing |
-| Authentication | Server-side cookie sessions | Planned |
-| Session storage | MongoDB | Planned |
-| API | Versioned REST API | Planned |
+| Authentication | Google OpenID Connect and opaque cookie sessions | Implemented in development |
+| Session storage | MongoDB | Implemented |
+| API | Express REST API under `/api/v1` | Implemented |
 | Caching | Redis | Deferred |
 | Background jobs | BullMQ | Deferred |
 | Vector search | MongoDB Atlas Vector Search | Planned for RAG |
@@ -33,7 +37,7 @@ Microservices, distributed systems and additional infrastructure will be introdu
 | AI evaluation | Evals | Planned |
 | Testing | Unit, integration, E2E | Existing |
 | CI/CD | GitHub Actions | Existing |
-| Deployment | Render | Existing |
+| Deployment | Render | Historical V1 configuration |
 | Monitoring | Structured logs and metrics | Planned |
 
 ## 4. High-Level System Design
@@ -212,7 +216,7 @@ Detailed endpoint definitions will be maintained in the API contracts document.
 
 GymTracker will use shared database collections with document-level ownership.
 
-Every private resource must contain an authenticated `userId`.
+Profiles, workout days, workout sessions and measurements carry an immutable `userId`. Embedded preferences, exercises, sets and cardio inherit the parent owner.
 
 Shared resources:
 
@@ -236,24 +240,9 @@ Client-provided user identity must never be trusted.
 
 ## 10. Authentication and Authorization
 
-The initial authentication design will use:
+The backend implements Google-only login and automatic registration. The callback consumes a browser-bound state transaction, exchanges the code with S256 PKCE, verifies the ID token and nonce, and identifies the account by Google's immutable subject. Only a verified email is accepted. Google tokens are discarded after verification.
 
-- Email and password authentication.
-- Argon2id password hashing.
-- Opaque session tokens.
-- Hashed session tokens stored in MongoDB.
-- HttpOnly and Secure cookies.
-- Appropriate SameSite and CSRF protections.
-- Session expiration and revocation.
-- Login rate limiting.
-- Resource-level authorization.
-- Role-based access where necessary.
-
-MongoDB-backed sessions reduce initial infrastructure requirements.
-
-Redis-backed sessions may be evaluated when performance or operational requirements justify them.
-
-Authentication and data isolation must both be completed before public registration is enabled.
+An opaque session cookie identifies one device. The server checks its hash, expiry, revocation and account status before constructing the request identity. A user can list active sessions and revoke one, the other devices, or every device. Private routes derive ownership from this identity.
 
 ## 11. Background Processing
 
@@ -451,8 +440,6 @@ The following decisions will be finalized during their respective implementation
 - Production capacity requirements.
 - Detailed data retention policies.
 
-## 21. Implementation Status
+## 21. Implementation status
 
-System architecture is proposed for GymTracker V2.
-
-Authentication, database migration, AI integration, background processing and additional infrastructure are not implemented as part of this architecture documentation phase.
+Phase 01 recorded the architecture proposal. Phase 02 implemented the authentication, ownership, profile, onboarding, scheduling and account-management backend. The development migration is applied. Production release, merge and formal phase closure remain pending. [Development verification](../../DEVELOPMENT_PROGRESS.md#phase-02-backend-verification)

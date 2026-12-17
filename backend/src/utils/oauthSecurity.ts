@@ -14,24 +14,6 @@ export const generateSecureToken = (): string => {
 
 // ==================== OAUTH STATE ====================
 
-export const generateOAuthState = (): string => {
-    return generateSecureToken();
-};
-
-
-// ==================== OAUTH NONCE ====================
-
-export const generateOAuthNonce = (): string => {
-    return generateSecureToken();
-};
-
-
-// ==================== PKCE ====================
-
-export const generateCodeVerifier = (): string => {
-    return generateSecureToken();
-};
-
 export const generateCodeChallenge = (
     verifier: string
 ): string => {

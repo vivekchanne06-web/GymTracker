@@ -2,9 +2,6 @@ import OAuthTransaction from "../models/oauthTransaction.model.ts";
 
 import {
     generateSecureToken,
-    generateOAuthState,
-    generateOAuthNonce,
-    generateCodeVerifier,
     generateCodeChallenge,
     hashToken
 } from "../utils/oauthSecurity.ts";
@@ -18,9 +15,9 @@ import {
 
 export const createOAuthTransaction = async () => {
 
-    const state = generateOAuthState();
-    const nonce = generateOAuthNonce();
-    const codeVerifier = generateCodeVerifier();
+    const state = generateSecureToken();
+    const nonce = generateSecureToken();
+    const codeVerifier = generateSecureToken();
     const browserBinding = generateSecureToken();
 
     const codeChallenge = generateCodeChallenge(codeVerifier);

@@ -10,19 +10,11 @@
 
 ## 2. Authentication
 
-- Email and password authentication.
-- Argon2id password hashing.
-- Email verification and secure password reset.
-- Cryptographically random opaque session tokens.
-- Hashed session tokens stored in MongoDB.
-- HttpOnly, Secure and appropriate SameSite cookie attributes.
-- Session expiration and server-side revocation.
-- Session rotation after authentication and privilege changes.
-- Login attempt limiting.
-- Account suspension and session invalidation.
-- Generic authentication errors to prevent account enumeration.
+Google authorization-code login uses S256 PKCE, a nonce and a short-lived transaction bound to an HttpOnly browser cookie. The callback consumes the transaction once, checks the Google ID token and verified email, and looks up the immutable Google subject. Google tokens are discarded after verification.
 
-Authentication credentials must never be stored in localStorage or sessionStorage.
+Each device receives a random 32-byte opaque cookie with a 30-day expiry, HttpOnly and SameSite=Lax. Production cookies require HTTPS. MongoDB stores the SHA-256 hash and a TTL index. Each request checks expiry, revocation and active account status. A successful callback replaces the prior browser session. Client account IDs have no authority.
+
+Keep the frontend and API on the same site. CORS permits credentialed requests from configured frontend origins. Every unsafe API method requires an exact trusted Origin. Process-local limiters cover sign-in, callback, session, logout and general API traffic.
 
 ## 3. Authorization
 
@@ -30,7 +22,9 @@ Every authenticated request must receive a server-controlled identity:
 
 ```typescript
 interface AuthContext {
-    userId: Types.ObjectId;
+    userId: string;
+    sessionId: string;
+    expiresAt: Date;
     role: "user" | "admin";
 }
 ```
@@ -68,7 +62,9 @@ Requirements:
 - Prevent unauthorized ownership transfers.
 - Restrict administrative access through dedicated authorization policies.
 
-## 5. Resource Access Matrix
+## 5. Target resource access matrix
+
+This policy includes future resources and administrative powers. Phase 02 exposes the exercise library for authenticated reads and uses the authenticated owner for private operations.
 
 | Resource | Owner | Other users | Administrator |
 |---|---|---|---|
@@ -85,7 +81,7 @@ Requirements:
 
 Administrative access to private information must require an explicit permission and legitimate operational purpose.
 
-## 6. API Security
+## 6. API security requirements
 
 - Validate request bodies, parameters and query strings.
 - Use field allowlists to prevent mass assignment.
@@ -107,8 +103,7 @@ Rate limiting must protect:
 
 - Login.
 - Registration.
-- Password reset.
-- Email verification.
+- Google authorization and callback requests.
 - AI requests.
 - Data exports.
 - Resource-intensive endpoints.
@@ -212,7 +207,7 @@ Authorization must be enforced by application services, independently of the AI 
 - Require appropriate consent for AI personalization.
 - Review privacy and regulatory requirements before public release.
 
-## 15. Account Export
+## 15. Account export (deferred)
 
 Users must be able to export their own application data.
 
@@ -228,18 +223,9 @@ Export files must have restricted access and limited availability.
 
 ## 16. Account Deletion
 
-Account deletion requires:
+The authenticated `DELETE /api/v1/account` handler requires a trusted write origin, `{"confirmation":"DELETE"}`, and a session created within the last 15 minutes. It derives the target account from the session. The service marks the user `pendingDeletion`, removes their authentication sessions, workouts, plans, measurements and profile, then removes their account. A verified Google callback for that subject can resume interrupted cleanup.
 
-1. Reauthentication and confirmation.
-2. Marking the account as pending deletion.
-3. Revoking all authentication sessions.
-4. Blocking new writes and background operations.
-5. Removing owned records and external files.
-6. Invalidating private caches.
-7. Removing account identity.
-8. Applying documented backup retention and restoration policies.
-
-Deletion operations must be recoverable from partial execution and safe to retry.
+A pending account fails subsequent session validation. Cleanup uses sequential database operations. Requests that passed authentication before deletion began need a concurrency and in-flight write safety review. Independent deletion-route authorization verification remains open, including both mounted private API prefixes, recent-session enforcement and owner-only effects.
 
 ## 17. Audit Logging
 
@@ -247,7 +233,6 @@ Security events to record:
 
 - Successful and failed authentication.
 - Session revocation.
-- Password changes.
 - Account suspension.
 - Administrative actions.
 - Suspicious access attempts.
@@ -278,22 +263,19 @@ Audit logs must exclude passwords, session tokens, unnecessary health informatio
 
 Cross-user tests must use at least two independent user accounts.
 
-## 19. Public Release Requirements
+## Public release requirements
 
-- Authentication and authorization completed.
-- Cross-user isolation tests passing.
-- Secure session management verified.
-- Distributed or shared abuse protection configured.
-- Dependency vulnerabilities reviewed.
-- Account deletion and export verified.
-- Backup restoration verified.
-- Privacy and data retention policies reviewed.
-- Production security configuration verified.
+Phase 02 is verified in development. V2 is not ready for public deployment.
 
-## 20. Implementation Status
+| Outstanding work | Release evidence needed |
+|---|---|
+| Account deletion concurrency | Show that simultaneous requests, already-authorized writes and interrupted cleanup cannot leave private records behind. |
+| Deletion-route authorization | Verify the authenticated owner, recent session, trusted origin and confirmation on each mounted deletion route. |
+| Ownership relationships | Validate owner references and cross-collection links throughout private data, including the relationship between workouts and plans. |
+| Backup restoration | Perform an actual restore into an isolated database and verify counts, links and ownership. The recorded dry-run passed. |
+| Rate limiting | Verify shared enforcement across application instances. Current limiters are process-local. |
+| Export and retention | Deliver owner-only account export and define retention, including deletion and backup handling. |
+| V2 frontend | Integrate Google sign-in, callback handling, session expiry, logout and resumable onboarding. |
+| Production authentication and transport | Verify the production Google client and callback, allowed origins, HTTPS and Secure cookie behavior end to end. |
 
-This document defines the proposed security architecture.
-
-Authentication, authorization, account management and security infrastructure will be implemented during their respective development phases.
-
-No security implementation or database modification is performed during Phase 01.
+Live Google registration and login passed in development on 17 December 2026. Merge, formal closure and public deployment remain pending. [Development verification](../../DEVELOPMENT_PROGRESS.md#phase-02-backend-verification)
