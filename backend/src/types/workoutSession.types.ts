@@ -1,7 +1,6 @@
 import type { Types } from "mongoose";
 import type { TrackingType } from "./exercise.types.ts";
 import type {
-    WorkoutSplit,
     CardioType,
     CardioIntensity
 } from "./workoutPlan.types.ts";
@@ -43,8 +42,11 @@ export interface ICardioSession {
 }
 
 export interface IWorkoutSession {
+    userId: Types.ObjectId;
+    localDate?: string;
+    planName?: string;
     workoutPlanId: Types.ObjectId;
-    split: WorkoutSplit;
+    split: string;
     day: number;
     status: WorkoutStatus;
     exercises: IWorkoutSessionExercise[];

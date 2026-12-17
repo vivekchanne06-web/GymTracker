@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { OAuth2Client } from "google-auth-library";
+import { CertificateFormat } from "google-auth-library/build/src/auth/oauth2client.js";
+import request from "supertest";
+import "../setup.ts";
+import app from "../../app.ts";
+import User from "../../models/user.model.ts";
+import AuthSession from "../../models/authSession.model.ts";
+import OAuthTransaction from "../../models/oauthTransaction.model.ts";
+import { generateCodeChallenge, hashToken } from "../../utils/oauthSecurity.ts";
+import { SESSION_CONFIG } from "../../config/session.ts";
+
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const login = "/api/v1/auth/google";
+const callback = login + "/callback";
+const failed = "http://localhost:5173/login?error=authentication_failed";
+
+beforeEach(() => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "local-client");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "local-secret");
+    vi.stubEnv("GOOGLE_CALLBACK_URL", "http://localhost:3000" + callback);
+    vi.stubEnv("FRONTEND_URL", "http://localhost:5173");
+    vi.spyOn(OAuth2Client.prototype, "getFederatedSignonCertsAsync").mockResolvedValue({
+        format: CertificateFormat.PEM,
+        certs: { local: publicKey.export({ format: "pem", type: "spki" }).toString() }
+    });
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+});
+
+// Only the two network calls are stubbed. Google's library verifies the test signature and claims.
+async function begin(claims = {}) {
+    const start = await request(app).get(login).expect(302);
+    const params = new URL(start.headers.location).searchParams;
+    const state = params.get("state")!;
+    const binding = start.headers["set-cookie"][0].split(";")[0];
+    const now = Math.floor(Date.now() / 1000);
+    const header = { alg: "RS256", kid: "local" };
+    const payload = {
+        iss: "https://accounts.google.com", sub: "subject", aud: "local-client",
+        iat: now, exp: now + 1800, nonce: params.get("nonce"),
+        email: "verified@example.org", email_verified: true, ...claims
+    };
+    const body = [header, payload].map(item => Buffer.from(JSON.stringify(item)).toString("base64url")).join(".");
+    const id_token = body + "." + sign("sha256", Buffer.from(body), privateKey).toString("base64url");
+    const exchange = vi.spyOn(OAuth2Client.prototype, "getToken").mockImplementation(async () => ({
+        tokens: { id_token, access_token: "discard-me" }, res: null
+    }));
+    const finish = (cookie = binding) => request(app).get(callback)
+        .set("Cookie", cookie).query({ code: "one-use", state }).expect(302);
+    return { params, state, binding, finish, exchange };
+}
+
+it("binds state to one browser, consumes it once and replaces a returning user's session", async () => {
+    const { params, state, finish, exchange } = await begin();
+    expect(params.get("code_challenge_method")).toBe("S256");
+    const tx = await OAuthTransaction.findOne({ stateHash: hashToken(state) }).select("+codeVerifier").orFail();
+    expect(generateCodeChallenge(tx.codeVerifier)).toBe(params.get("code_challenge"));
+    expect((await finish("unrelated=value")).headers.location).toBe(failed);
+    expect(exchange).not.toHaveBeenCalled();
+
+    const response = await finish();
+    expect(exchange).toHaveBeenCalledWith(expect.objectContaining({ codeVerifier: tx.codeVerifier }));
+    expect(response.headers.location).toBe("http://localhost:5173/auth/success");
+    const cookies = response.get("Set-Cookie")!;
+    const cookie = cookies.find(value => value.startsWith(SESSION_CONFIG.cookieName + "="))!.split(";")[0];
+    const token = cookie.split("=")[1];
+    const saved = await AuthSession.findOne().select("+tokenHash").lean().orFail();
+    expect(saved.tokenHash).toBe(hashToken(token));
+    expect(JSON.stringify(saved)).not.toContain(token);
+    expect((await finish()).headers.location).toBe(failed);
+    await request(app).get("/api/v1/users/me").set("Cookie", cookie).expect(200);
+
+    const second = await begin({ email: "updated@example.org" });
+    const result = await second.finish(second.binding + "; " + cookie);
+    expect(result.headers.location).toContain("/auth/success");
+    expect(await User.countDocuments()).toBe(1);
+    await request(app).get("/api/v1/users/me").set("Cookie", cookie).expect(401);
+});
+
+it.each([{ nonce: "wrong" }, { email_verified: false }, { aud: "another-client" }, { iss: "other" }])(
+    "rejects invalid claims %o without creating an account or session", async claims => {
+        const { finish } = await begin(claims);
+        expect((await finish()).headers.location).toBe(failed);
+        expect(await User.countDocuments()).toBe(0);
+        expect(await AuthSession.countDocuments()).toBe(0);
+    }
+);

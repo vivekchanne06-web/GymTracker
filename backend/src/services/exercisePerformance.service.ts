@@ -5,13 +5,13 @@ import { WorkoutStatus } from "../types/workoutSession.types.ts";
 
 // Get the most recent performance of a specific exercise
 export const getPreviousExercisePerformance = async (
-    exerciseSlug: string
+    userId: string, exerciseSlug: string
 ) => {
     const slug = exerciseSlug.trim().toLowerCase();
 
     // Find the latest completed workout containing this exercise
     const session = await WorkoutSession.findOne({
-        status: WorkoutStatus.COMPLETED,
+        userId, status: WorkoutStatus.COMPLETED,
 
         exercises: {
             $elemMatch: {
@@ -94,13 +94,13 @@ export const getPreviousExercisePerformance = async (
 
 // Get exercise progress history and personal records
 export const getExerciseProgress = async (
-    exerciseSlug: string
+    userId: string, exerciseSlug: string
 ) => {
     const slug = exerciseSlug.trim().toLowerCase();
 
     // Find all completed workouts containing this exercise
     const sessions = await WorkoutSession.find({
-        status: WorkoutStatus.COMPLETED,
+        userId, status: WorkoutStatus.COMPLETED,
 
         exercises: {
             $elemMatch: {

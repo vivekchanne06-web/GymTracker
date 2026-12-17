@@ -12,116 +12,93 @@ import {
 // Get currently active workout
 export const getActiveWorkoutController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const session = await getActiveWorkout();
+    const session = await getActiveWorkout(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
 
 
 // Start or resume workout
 export const startWorkoutController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const session = await startWorkout();
+    const session = await startWorkout(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
 
 
 // Skip today's workout
 export const skipTodayWorkoutController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const reason = req.body?.reason;
+    const reason = req.body?.reason;
 
-        if (reason !== undefined && typeof reason !== "string") {
-            throw new Error("Invalid skip reason");
-        }
-
-        const session = await skipTodayWorkout(reason);
-
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
+    if (reason !== undefined && typeof reason !== "string") {
+        throw new Error("Invalid skip reason");
     }
+
+    const session = await skipTodayWorkout(
+        req.auth!.userId,
+        reason
+    );
+
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
 
 
 // Cancel active workout
 export const cancelWorkoutController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const sessionId = String(req.params.sessionId);
+    const sessionId = String(req.params.sessionId);
 
-        const session = await cancelWorkout(sessionId);
+    const session = await cancelWorkout(
+        req.auth!.userId,
+        sessionId
+    );
 
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
 
 
 // Complete active workout
 export const finishWorkoutController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const sessionId = String(req.params.sessionId);
-        const notes = req.body?.notes;
+    const sessionId = String(req.params.sessionId);
+    const notes = req.body?.notes;
 
-        if (notes !== undefined && typeof notes !== "string") {
-            throw new Error("Invalid workout notes");
-        }
-
-        const session = await finishWorkout(
-            sessionId,
-            notes
-        );
-
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
+    if (notes !== undefined && typeof notes !== "string") {
+        throw new Error("Invalid workout notes");
     }
+
+    const session = await finishWorkout(
+        req.auth!.userId,
+        sessionId,
+        notes
+    );
+
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };

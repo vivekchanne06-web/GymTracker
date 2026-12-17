@@ -1,371 +1,117 @@
-import {
-    describe,
-    it,
-    expect,
-    afterEach,
-    vi
-} from "vitest";
-
-import express from "express";
+import { describe, expect, it } from "vitest";
 import request from "supertest";
-
-import BodyMeasurement from "../../models/bodyMeasurement.model.ts";
-
-import {
-    createAuthMiddleware
-} from "../../middleware/auth.middleware.ts";
-
+import { Types } from "mongoose";
 import "../setup.ts";
+import { client, deviceCookie, signIn, userId } from "../fixtures/session.fixture.ts";
+import app from "../../app.ts";
+import User from "../../models/user.model.ts";
+import { findOrCreateGoogleUser } from "../../services/authUser.service.ts";
+import AuthSession from "../../models/authSession.model.ts";
+import WorkoutPlan from "../../models/workoutPlan.model.ts";
+import Exercise from "../../models/exercise.model.ts";
+import { testWorkoutPlans } from "../fixtures/workoutPlan.fixture.ts";
+import { testWorkoutExercises } from "../fixtures/workoutExercise.fixture.ts";
 
-
-// ==================== TEST CONFIGURATION ====================
-
-const TEST_PIN = "4827";
-const TEST_SECRET = "a".repeat(64);
-const TEST_ORIGIN = "http://localhost:5173";
-
-vi.stubEnv("NODE_ENV", "test");
-vi.stubEnv("SERVE_FRONTEND", "false");
-vi.stubEnv("GYM_AUTH_DISABLED", "false");
-vi.stubEnv("GYM_ACCESS_TOKEN", TEST_PIN);
-vi.stubEnv("GYM_SESSION_SECRET", TEST_SECRET);
-
-const { default: app } = await import("../../app.ts");
-
-vi.unstubAllEnvs();
-
-afterEach(() => {
-    vi.unstubAllEnvs();
-});
-
-
-// ==================== AUTHENTICATION API ====================
-
-describe("Authentication API", () => {
-
-    it("should allow access to the health endpoint", async () => {
-
-        const response = await request(app)
-            .get("/health");
-
-        expect(response.status).toBe(200);
-        expect(response.body.success).toBe(true);
-
+const auth = "/api/v1/auth";
+describe("Authenticated API", () => {
+    it("registers by Google subject and preserves an existing account", async () => {
+        await User.init();
+        const identity = { googleId: "verified-sub", email: "A@example.org", name: "Athlete" };
+        const logins = await Promise.all([findOrCreateGoogleUser(identity), findOrCreateGoogleUser(identity)]);
+        expect(logins.filter(login => login.isNewUser)).toHaveLength(1);
+        expect(String(logins[0]!.user._id)).toBe(String(logins[1]!.user._id));
+        await expect(findOrCreateGoogleUser({ ...identity, googleId: "different-sub" })).rejects.toThrow();
+        await User.updateOne({ googleId: identity.googleId }, { status: "suspended" });
+        await expect(findOrCreateGoogleUser(identity)).rejects.toThrow();
     });
 
-
-    it("should reject unauthenticated read requests", async () => {
-
-        const response = await request(app)
-            .get("/api/exercises");
-
-        expect(response.status).toBe(401);
-
-    });
-
-
-    it("should reject unauthorized write requests", async () => {
-
-        const response = await request(app)
-            .post("/api/body-measurements")
-            .send({ weight: 75 });
-
-        expect(response.status).toBe(401);
-
-        expect(await BodyMeasurement.countDocuments())
-            .toBe(0);
-
-    });
-
-
-    it("should reject an incorrect PIN", async () => {
-
-        const response = await request(app)
-            .post("/api/auth/login")
-            .set("Origin", TEST_ORIGIN)
-            .send({ pin: "0000" });
-
-        expect(response.status).toBe(401);
-
-    });
-
-
-    it("should reject an invalid origin", async () => {
-
-        const response = await request(app)
-            .post("/api/auth/login")
-            .set("Origin", "https://untrusted.example")
-            .send({ pin: TEST_PIN });
-
-        expect(response.status).toBe(403);
-
-    });
-
-
-    it("should accept a correct PIN and create a session", async () => {
-
-        const agent = request.agent(app);
-
-        const response = await agent
-            .post("/api/auth/login")
-            .set("Origin", TEST_ORIGIN)
-            .send({ pin: TEST_PIN });
-
-        expect(response.status).toBe(200);
-
-        const cookie = response.headers["set-cookie"][0];
-
-        expect(cookie).toContain("gym_session=");
-        expect(cookie).toContain("HttpOnly");
-        expect(cookie).toContain("SameSite=Strict");
-        expect(cookie).toContain("Max-Age=2592000");
-
-        const session = await agent
-            .get("/api/auth/session");
-
-        expect(session.status).toBe(200);
-
-    });
-
-
-    it("should allow authenticated API requests", async () => {
-
-        const agent = request.agent(app);
-
-        await agent
-            .post("/api/auth/login")
-            .set("Origin", TEST_ORIGIN)
-            .send({ pin: TEST_PIN })
-            .expect(200);
-
-        const response = await agent
-            .get("/api/exercises");
-
-        expect(response.status).toBe(200);
-        expect(response.body.success).toBe(true);
-
-    });
-
-
-    it("should reject an invalid session cookie", async () => {
-
-        const response = await request(app)
-            .get("/api/auth/session")
-            .set("Cookie", "gym_session=invalid-session");
-
-        expect(response.status).toBe(401);
-
-    });
-
-
-    it("should reject bearer PIN authentication", async () => {
-
-        const response = await request(app)
-            .get("/api/exercises")
-            .set("Authorization", `Bearer ${TEST_PIN}`);
-
-        expect(response.status).toBe(401);
-
-    });
-
-
-    it("should clear the session after logout", async () => {
-
-        const agent = request.agent(app);
-
-        await agent
-            .post("/api/auth/login")
-            .set("Origin", TEST_ORIGIN)
-            .send({ pin: TEST_PIN })
-            .expect(200);
-
-        await agent
-            .post("/api/auth/logout")
-            .set("Origin", TEST_ORIGIN)
-            .expect(200);
-
-        await agent
-            .get("/api/auth/session")
-            .expect(401);
-
-    });
-
-    it("should reject expired sessions", async () => {
-
-    const response = await request(app)
-        .post("/api/auth/login")
-        .set("Origin", TEST_ORIGIN)
-        .send({ pin: TEST_PIN })
-        .expect(200);
-
-    const cookie = response.headers["set-cookie"][0]
-        .split(";")[0];
-
-    const futureTime =
-        Date.now() + (31 * 24 * 60 * 60 * 1000);
-
-    const clock = vi.spyOn(Date, "now")
-        .mockReturnValue(futureTime);
-
-    try {
-
-        await request(app)
-            .get("/api/auth/session")
-            .set("Cookie", cookie)
-            .expect(401);
-
-    } finally {
-
-        clock.mockRestore();
-
-    }
-
-});
-
-});
-
-
-// ==================== LOGIN PROTECTION ====================
-
-describe("Login protection", () => {
-
-    it("should block repeated incorrect PIN attempts", async () => {
-
-        vi.stubEnv("NODE_ENV", "test");
-        vi.stubEnv("GYM_AUTH_DISABLED", "false");
-        vi.stubEnv("GYM_ACCESS_TOKEN", TEST_PIN);
-        vi.stubEnv("GYM_SESSION_SECRET", TEST_SECRET);
-
-        const testApp = express();
-
-        testApp.use(express.json());
-        testApp.use("/api", createAuthMiddleware());
-
-        for (let i = 0; i < 20; i++) {
-
-            await request(testApp)
-                .post("/api/auth/login")
-                .set("Origin", TEST_ORIGIN)
-                .send({ pin: "0000" })
-                .expect(401);
-
-        }
-
-        // Even the correct PIN must be blocked during lockout
-
-        const response = await request(testApp)
-            .post("/api/auth/login")
-            .set("Origin", TEST_ORIGIN)
-            .send({ pin: TEST_PIN });
-
-        expect(response.status).toBe(429);
-        expect(response.headers["retry-after"]).toBeDefined();
-
-    });
-
-});
-
-
-// ==================== CONFIGURATION TESTS ====================
-
-describe("Authentication Configuration", () => {
-
-    it("should reject disabled authentication in production", () => {
-
-        vi.stubEnv("NODE_ENV", "production");
-        vi.stubEnv("GYM_AUTH_DISABLED", "true");
-
-        expect(() => createAuthMiddleware())
-            .toThrow(
-                "Authentication cannot be disabled in production"
-            );
-
-    });
-
-
-    it.each([
-        undefined,
-        "123",
-        "12345",
-        "abcd"
-    ])("should reject invalid PIN configuration: %s", pin => {
-
-        vi.stubEnv("NODE_ENV", "production");
-        vi.stubEnv("GYM_AUTH_DISABLED", "false");
-        vi.stubEnv("GYM_ACCESS_TOKEN", pin);
-        vi.stubEnv("GYM_SESSION_SECRET", TEST_SECRET);
-
-        expect(() => createAuthMiddleware())
-            .toThrow(
-                "GYM_ACCESS_TOKEN must be a 4-digit PIN"
-            );
-
-    });
-
-
-    it("should reject an invalid session secret", () => {
-
-        vi.stubEnv("NODE_ENV", "production");
-        vi.stubEnv("GYM_AUTH_DISABLED", "false");
-        vi.stubEnv("GYM_ACCESS_TOKEN", TEST_PIN);
-        vi.stubEnv("GYM_SESSION_SECRET", "invalid");
-
-        expect(() => createAuthMiddleware())
-            .toThrow(
-                "GYM_SESSION_SECRET must contain 64 hexadecimal characters"
-            );
-
-    });
-
-
-    it("should create secure cookies in production", async () => {
-
-        vi.stubEnv("NODE_ENV", "production");
-        vi.stubEnv("GYM_AUTH_DISABLED", "false");
-        vi.stubEnv("GYM_ACCESS_TOKEN", TEST_PIN);
-        vi.stubEnv("GYM_SESSION_SECRET", TEST_SECRET);
-
-        const testApp = express();
-
-        testApp.use(express.json());
-        testApp.use("/api", createAuthMiddleware());
-
-        const response = await request(testApp)
-            .post("/api/auth/login")
-            .set("Host", "gymtracker.example")
-            .set("Origin", "https://gymtracker.example")
-            .send({ pin: TEST_PIN });
-
-        expect(response.status).toBe(200);
-
-        const cookie = response.headers["set-cookie"][0];
-
-        expect(cookie).toContain("Secure");
-        expect(cookie).toContain("HttpOnly");
-        expect(cookie).toContain("SameSite=Strict");
-
-    });
-
-
-    it("should allow disabled authentication in development", async () => {
-
-        vi.stubEnv("NODE_ENV", "development");
-        vi.stubEnv("GYM_AUTH_DISABLED", "true");
-
-        const testApp = express();
-
-        testApp.use("/api", createAuthMiddleware());
-
-        testApp.get("/api/test", (_req, res) => {
-
-            res.json({ success: true });
-
+    it("persists onboarding, custom plans and preferences and deletes only the confirmed account", async () => {
+        const a = client(app);
+        const b = client(app, await signIn());
+        expect((await a.get("/api/onboarding")).body.data.onboardingCompleted).toBe(false);
+        await a.post("/api/onboarding/complete").expect(400);
+        await a.patch("/api/onboarding").send({ name: "Runner", existingRoutine: "Intervals", preferences: {
+            timezone: "America/New_York", restDays: [], preferAiSplit: true
+        }}).expect(200);
+        await a.patch("/api/profile").send({ height: 170, dateOfBirth: "1995-01-01", fitnessGoals: ["Strength"] }).expect(200);
+        await a.patch("/api/preferences").send({ units: "imperial", defaultRestSeconds: 60 }).expect(200);
+        await a.post("/api/body-measurements").send({ weight: 70 }).expect(201);
+        await a.post("/api/onboarding/complete").expect(200);
+        expect((await a.get("/api/onboarding")).body.data).toMatchObject({
+            onboardingCompleted: true, measurement: { weight: 70 }, profile: { existingRoutine: "Intervals",
+            preferences: { restDays: [], timezone: "America/New_York", units: "imperial" } }
         });
-
-        await request(testApp)
-            .get("/api/test")
-            .expect(200);
-
+        expect((await b.get("/api/onboarding")).body.data.profile).toBeNull();
+        await Exercise.insertMany(testWorkoutExercises);
+        await a.put("/api/workout-plans/8").send({ ...testWorkoutPlans[0], split: "Full body", name: "Saturday" }).expect(200);
+        expect((await b.get("/api/workout-plans")).body.data).toEqual([]);
+        const other = await b.post("/api/body-measurements").send({ weight: 62 }).expect(201);
+        await a.delete("/api/account").expect(400);
+        await a.delete("/api/account").send({ confirmation: "DELETE" }).expect(200);
+        await a.get("/api/profile").expect(401);
+        await b.get("/api/body-measurements/" + other.body.data._id).expect(200);
+        expect(await WorkoutPlan.countDocuments({ userId })).toBe(0);
+        expect(await AuthSession.countDocuments({ userId })).toBe(0);
     });
 
+    it("checks session, account status and origin before private operations", async () => {
+        await request(app).get("/api/profile").expect(401);
+        await request(app).patch("/api/profile").set("Cookie", await deviceCookie(userId)).expect(403);
+        const expired = await deviceCookie(userId);
+        await AuthSession.updateMany({ userId }, { $set: { expiresAt: new Date(0) } });
+        await client(app, expired).get(auth + "/session").expect(401);
+        const fresh = await deviceCookie(userId);
+        await User.updateOne({ _id: userId }, { $set: { status: "suspended" } });
+        await client(app, fresh).get("/api/profile").expect(401);
+    });
+
+    it("isolates device lists and enforces all three logout scopes", async () => {
+        const otherDevice = client(app, await deviceCookie(userId));
+        const stranger = client(app, await signIn());
+        const listing = await client(app).get(auth + "/sessions").expect(200);
+        expect(listing.body.data).toHaveLength(2);
+        expect(listing.body.data[0]).not.toHaveProperty("tokenHash");
+        await stranger.delete(auth + "/sessions/" + listing.body.data[0]._id).expect(404);
+        await client(app).post(auth + "/logout-others").expect(200);
+        await otherDevice.get(auth + "/session").expect(401);
+        await client(app).get(auth + "/session").expect(200);
+        const current = client(app, await deviceCookie(userId));
+        await current.post(auth + "/logout").expect(200);
+        await current.get(auth + "/session").expect(401);
+        await client(app).post(auth + "/logout-all").expect(200);
+        await client(app).get(auth + "/session").expect(401);
+        await stranger.get(auth + "/session").expect(200);
+    });
+
+    it("keeps private workouts, measurements and analytics with their owner", async () => {
+        const other = new Types.ObjectId();
+        const b = client(app, await signIn(other));
+        const a = client(app);
+        const record = await a.post("/api/body-measurements").send({ weight: 73 }).expect(201);
+        const measurement = "/api/body-measurements/" + record.body.data._id;
+        await b.get(measurement).query({ userId }).expect(404);
+        await b.patch(measurement).send({ weight: 90 }).expect(404);
+        await b.delete(measurement).expect(404);
+        expect((await b.get("/api/body-analytics/progress")).body.data).toBeNull();
+        await Exercise.insertMany(testWorkoutExercises);
+        await WorkoutPlan.insertMany([userId, other].map(id => ({ ...testWorkoutPlans[0], userId: id, day: 7, split: "Full body" })));
+        const [first, second] = await Promise.all([
+            a.post("/api/workouts/start").send({ userId: other }).expect(200),
+            b.post("/api/workouts/start").expect(200)
+        ]);
+        expect(first.body.data.userId).toBe(String(userId));
+        expect(second.body.data.userId).toBe(String(other));
+        const workout = first.body.data._id;
+        await b.patch("/api/workouts/" + workout + "/cancel").expect(404);
+        await b.post("/api/workouts/" + workout + "/exercises/0/sets").expect(404);
+        await b.delete("/api/workouts/" + workout + "/cardio/0").expect(404);
+        await b.get("/api/workout-history/" + workout).expect(404);
+        await b.get("/api/workout-history/" + workout + "/summary").expect(404);
+        await a.patch("/api/workouts/" + workout + "/exercises/0/sets/1").send({ weight: 40, reps: 5, completed: true }).expect(200);
+        await a.patch("/api/workouts/" + workout + "/finish").expect(200);
+        expect((await b.get("/api/dashboard")).body.data.recentWorkouts).toEqual([]);
+        expect((await b.get("/api/workout-history")).body.data.pagination.total).toBe(0);
+        expect((await b.get("/api/exercises/barbell-bench-press/previous")).body.data).toBeNull();
+        expect((await b.get("/api/calendar/today")).body.data.status).toBe("In Progress");
+    });
 });

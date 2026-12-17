@@ -1,5 +1,33 @@
 # GymTracker V2 — Database Architecture
 
+## Implemented storage in Phase 02
+
+The development backend uses eight Mongoose collections. The migration operates on `gymtracker_v2_dev`. The four private fitness collections carry an immutable `userId`. History, summaries, calendars and analytics query these records with the session owner. Embedded fields inherit their parent document's ownership.
+
+| Collection | Stored data and declared indexes |
+|---|---|
+| `users` | `googleId` (unique, immutable), `name`, `email`, `normalizedEmail` (unique), `avatarUrl`, `role`, `status`, `emailVerifiedAt`, `lastLoginAt`. |
+| `oauthtransactions` | Unique `stateHash`, `browserBindingHash`, `nonce`, `codeVerifier`, `expiresAt`. Single-use lookup and expiry TTL. |
+| `authsessions` | `userId`, unique `tokenHash`, optional `userAgent` and `deviceName`, `lastSeenAt`, `expiresAt`, `revokedAt`. TTL on `expiresAt` and compound index on `(userId, revokedAt, expiresAt)`. |
+| `profiles` | Unique `userId`; one partial or complete profile, including preferences and onboarding status. |
+| `exercises` | Shared exercise library with a unique `slug`, name, primary and secondary muscles, equipment, exercise type, tracking type and alternative slugs. Read-only through the API. |
+| `workoutplans` | One numbered day with `name`, `split`, `day`, `exercises`, optional `cardio` and `archived`. Unique `(userId, day)`. Archiving retains workout references. |
+| `workoutsessions` | `workoutPlanId`, `split`, `day`, `status`, `startedAt`, optional `completedAt`, `planName`, `localDate`, `notes`, `skipReason`, and embedded exercises, sets and cardio. One active workout per user. |
+| `bodymeasurements` | `date`, `weight`, optional circumference fields, `bodyFatPercentage` and `notes`. History index on `(userId ASC, date DESC)`. The latest measurement supplies current values to profile and onboarding views. |
+
+**Workout session indexes.** A partial unique index on `userId` covers status `In Progress`. A second partial unique index on `(userId, localDate)` covers string dates with status `In Progress`, `Completed` or `Skipped`. History indexes cover `(userId ASC, startedAt DESC)` and `(userId ASC, status ASC, completedAt DESC)`.
+
+**Profile and schedule.** Fields include `name`, `dateOfBirth`, `gender`, `height`, `fitnessGoals`, `targetWeight`, `targetWaist`, `lifestyle`, `activityLevel`, `trainingExperience`, `trainingStartedAt`, `trainingDaysPerWeek`, `availableEquipment`, `trainingPreferences`, `existingRoutine` and `previousStrength`. A partial profile persists between requests. `onboardingCompleted` defaults to false. Embedded `preferences` holds `timezone`, `units`, `restDays`, `defaultRestSeconds`, `preferredSplit`, `preferAiSplit` and `cardio`. New profiles default to Asia/Kolkata, metric display, three training days per week, 90 seconds' rest and no fixed rest day.
+
+**Measurement units.** `weight` and `targetWeight` are kilograms, `height` is centimetres, and `targetWaist`, `waist`, `neck`, `hip`, `chest`, `shoulders`, `arms`, `thighs` and `calves` are inches. `bodyFatPercentage` is a percentage. Changing `preferences.units` records a display preference. Existing values and units were preserved during the ownership migration.
+
+On 17 December 2026 all four existing workout plans were preserved and the four checked private collections had zero unowned records. Full validation of ownership relationships remains a release requirement. [Models](../../backend/src/models) · [Migration record](04-MIGRATION-STRATEGY.md)
+
+<details>
+<summary>Historical Phase 01 database design and future schema proposals</summary>
+
+The following design record includes proposed field names, indexes and collections for later phases. Use the Phase 02 tables above for the current storage contract.
+
 ## 1. Database Strategy
 
 MongoDB Atlas remains the primary persistent database, with Mongoose as the ODM.
@@ -40,7 +68,8 @@ MongoDB remains the authoritative source of application data.
 | Collection | Ownership | Action |
 |---|---|---|
 | users | Private | Create |
-| authsessions | Private | Create |
+| authsessions | Private | Hashed token, expiry TTL, revocation and device activity |
+| oauthtransactions | Temporary | Single-use, expiring state, browser binding, nonce and PKCE verifier |
 | profiles | Private | Modify |
 | exercises | Shared | Reuse |
 | customexercises | Private | Create later |
@@ -107,8 +136,8 @@ Additional rules:
 
 - Store timestamps in UTC.
 - Store user timezones using IANA timezone identifiers.
-- Use kilograms and centimetres as canonical measurement units.
-- Convert display units on the frontend.
+- Phase 02 preserves V1 inputs: weight in kilograms, height in centimetres and circumferences in inches.
+- The profile units preference controls future display formatting.
 - Validate all client input.
 - Use stable identifiers for nested workout records.
 - Prevent unbounded embedded arrays.
@@ -123,17 +152,17 @@ Purpose: Account identity and authentication.
 | name | String | Required |
 | email | String | Required |
 | normalizedEmail | String | Unique |
-| passwordHash | String | Excluded from ordinary queries |
+| googleId | String | Required, unique, immutable Google subject |
 | role | Enum | user, admin |
 | status | Enum | active, suspended, pendingDeletion |
-| emailVerifiedAt | Date | Optional |
+| emailVerifiedAt | Date | Required |
 | lastLoginAt | Date | Optional |
 
 Indexes:
 
 - Unique normalizedEmail.
 
-Passwords will be hashed using Argon2id.
+Phase 02 adds a unique Google subject index. Each profile stores onboarding status and preferences. Each workout plan document represents one numbered day for one owner. Archiving a day preserves workout references. Workout exercises, sets and cardio inherit ownership from their session. Measurements retain their existing units and IDs.
 
 Fitness and health information must not be stored in the authentication model.
 
@@ -640,8 +669,4 @@ Database sharding and additional database engines are not currently required.
 - Migration scripts are safe and repeatable.
 - Existing V1 production data remains untouched.
 
-## 26. Implementation Status
-
-This document defines the proposed V2 database architecture.
-
-No schemas, indexes, migrations or additional database infrastructure are implemented during the architecture documentation phase.
+</details>

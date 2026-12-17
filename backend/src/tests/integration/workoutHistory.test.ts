@@ -7,7 +7,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId } from "../fixtures/session.fixture.ts";
 import mongoose from "mongoose";
 
 import Exercise from "../../models/exercise.model.ts";
@@ -33,7 +33,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -64,6 +63,7 @@ const createHistorySession = async (
     const startedAt = new Date(date);
 
     return WorkoutSession.create({
+        userId,
         workoutPlanId: plan._id,
         split: plan.split,
         day: plan.day,
@@ -115,7 +115,7 @@ describe("Workout History API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
     });
 
@@ -141,7 +141,7 @@ describe("Workout History API", () => {
 
     it("should return empty workout history", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(historyPath);
 
         expect(response.status).toBe(200);
@@ -179,7 +179,7 @@ describe("Workout History API", () => {
             WorkoutStatus.CANCELLED
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get(historyPath);
 
         expect(response.status).toBe(200);
@@ -201,7 +201,7 @@ describe("Workout History API", () => {
 
         await createCompletedHistory();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(historyPath);
 
         expect(response.status).toBe(200);
@@ -234,7 +234,7 @@ describe("Workout History API", () => {
 
         await createCompletedHistory();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(historyPath)
             .query({
                 page: 1,
@@ -267,7 +267,7 @@ describe("Workout History API", () => {
 
         await createCompletedHistory();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(historyPath)
             .query({
                 page: 2,
@@ -305,7 +305,7 @@ describe("Workout History API", () => {
 
         await createCompletedHistory();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(historyPath)
             .query({
                 page: 3,
@@ -336,7 +336,7 @@ describe("Workout History API", () => {
 
         await createCompletedHistory();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(historyPath)
             .query({
                 page: 10,
@@ -376,7 +376,7 @@ describe("Workout History API", () => {
                 status
             );
 
-            const response = await request(app)
+            const response = await client(app)
                 .get(historyPath)
                 .query({ status });
 
@@ -408,7 +408,7 @@ describe("Workout History API", () => {
         "should reject invalid pagination %j",
         async (query) => {
 
-            const response = await request(app)
+            const response = await client(app)
                 .get(historyPath)
                 .query(query);
 
@@ -430,7 +430,7 @@ describe("Workout History API", () => {
         "should reject unsupported history status %s",
         async (status) => {
 
-            const response = await request(app)
+            const response = await client(app)
                 .get(historyPath)
                 .query({ status });
 
@@ -452,7 +452,7 @@ describe("Workout History API", () => {
             "2026-12-01T06:00:00Z"
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`${historyPath}/${session._id}`);
 
         expect(response.status).toBe(200);
@@ -485,7 +485,7 @@ describe("Workout History API", () => {
 
         const unknownId = new mongoose.Types.ObjectId();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`${historyPath}/${unknownId}`);
 
         expect(response.status).toBe(404);
@@ -500,7 +500,7 @@ describe("Workout History API", () => {
 
     it("should return 400 for an invalid workout ID", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`${historyPath}/invalid-id`);
 
         expect(response.status).toBe(400);

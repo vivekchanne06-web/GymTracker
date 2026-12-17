@@ -1,17 +1,47 @@
 import "dotenv/config";
+
+import { ownershipReady } from "./src/migrations/ownership.ts";
 import app from "./src/app.ts";
 import connectDB from "./src/config/db.ts";
-import WorkoutSession from "./src/models/workoutSession.model.ts";
 
-
-await connectDB();
-
-// Ensure workout session indexes exist before accepting requests
-await WorkoutSession.createIndexes();
-
+import User from "./src/models/user.model.ts";
+import AuthSession from "./src/models/authSession.model.ts";
+import OAuthTransaction from "./src/models/oauthTransaction.model.ts";
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-});
+const startServer = async (): Promise<void> => {
+    try {
+        console.log("Connecting to MongoDB...");
+        await connectDB();
+
+        console.log("Creating authentication indexes...");
+        await Promise.all([
+            User.createIndexes(),
+            AuthSession.createIndexes(),
+            OAuthTransaction.createIndexes()
+        ]);
+
+        console.log("Checking database ownership...");
+        app.locals.ownershipPending = !await ownershipReady();
+
+        if (app.locals.ownershipPending) {
+            console.warn(
+                "Personal APIs unavailable until ownership migration and restart"
+            );
+        }
+
+        app.listen(PORT, () => {
+            console.log(`Server is running on port ${PORT}`);
+        });
+
+    } catch (error) {
+    console.error(
+        "Server startup failed:",
+        error instanceof Error ? error.name : "Unknown error"
+    );
+    process.exit(1);
+}
+};
+
+await startServer();

@@ -19,116 +19,86 @@ import {
 // Get all exercises with validated filters
 export const getAllExercisesController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const filters = validateExerciseFilters(req.query);
+    const filters = validateExerciseFilters(req.query);
 
-        const exercises = await getAllExercises(filters);
+    const exercises = await getAllExercises(filters);
 
-        res.status(200).json({
-            success: true,
-            data: exercises
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: exercises
+    });
 };
 
 
 // Get exercise by slug
 export const getExerciseBySlugController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const slug = String(req.params.slug);
+    const slug = String(req.params.slug);
 
-        const exercise = await getExerciseBySlug(slug);
+    const exercise = await getExerciseBySlug(slug);
 
-        if (!exercise) {
-            throw new Error("Exercise not found");
-        }
-
-        res.status(200).json({
-            success: true,
-            data: exercise
-        });
-
-    } catch (error) {
-        next(error);
+    if (!exercise) {
+        throw new Error("Exercise not found");
     }
+
+    res.status(200).json({
+        success: true,
+        data: exercise
+    });
 };
 
 
 // Get alternative exercises
 export const getExerciseAlternativesController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const slug = String(req.params.slug);
+    const slug = String(req.params.slug);
 
-        const alternatives = await getExerciseAlternatives(slug);
+    const alternatives = await getExerciseAlternatives(slug);
 
-        if (alternatives === null) {
-            throw new Error("Exercise not found");
-        }
-
-        res.status(200).json({
-            success: true,
-            data: alternatives
-        });
-
-    } catch (error) {
-        next(error);
+    if (alternatives === null) {
+        throw new Error("Exercise not found");
     }
+
+    res.status(200).json({
+        success: true,
+        data: alternatives
+    });
 };
 
 
 // Get previous exercise performance
 export const getPreviousExercisePerformanceController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const slug = String(req.params.slug);
+    const slug = String(req.params.slug);
 
-        const performance = await getPreviousExercisePerformance(slug);
+    const performance = await getPreviousExercisePerformance(req.auth!.userId, slug);
 
-        res.status(200).json({
-            success: true,
-            data: performance
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: performance
+    });
 };
 
 
 // Get exercise progress and personal records
 export const getExerciseProgressController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const slug = String(req.params.slug);
+    const slug = String(req.params.slug);
 
-        const progress = await getExerciseProgress(slug);
+    const progress = await getExerciseProgress(req.auth!.userId, slug);
 
-        res.status(200).json({
-            success: true,
-            data: progress
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: progress
+    });
 };

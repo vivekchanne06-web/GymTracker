@@ -1,4 +1,5 @@
 import WorkoutSession from "../../models/workoutSession.model.ts";
+import { isObjectIdOrHexString } from "mongoose";
 
 import {
     WorkoutStatus,
@@ -8,9 +9,21 @@ import {
 export const MAX_SETS_PER_EXERCISE = 30;
 
 export const getEditableSession = async (
+    userId: string,
     sessionId: string
 ) => {
-    const session = await WorkoutSession.findById(sessionId);
+    if (!isObjectIdOrHexString(userId)) {
+        throw new Error("Invalid user identity");
+    }
+
+    if (!isObjectIdOrHexString(sessionId)) {
+        throw new Error("Invalid workout session ID");
+    }
+
+    const session = await WorkoutSession.findOne({
+        _id: sessionId,
+        userId
+    });
 
     if (!session) {
         throw new Error("Workout session not found");
@@ -22,7 +35,6 @@ export const getEditableSession = async (
 
     return session;
 };
-
 
 export const getSessionExercise = (
     exercises: IWorkoutSessionExercise[],

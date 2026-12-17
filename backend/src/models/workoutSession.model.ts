@@ -3,7 +3,6 @@ import mongoose, { Schema } from "mongoose";
 import { TrackingType } from "../types/exercise.types.ts";
 
 import {
-    WorkoutSplit,
     CardioType,
     CardioIntensity
 } from "../types/workoutPlan.types.ts";
@@ -129,6 +128,14 @@ const cardioSessionSchema = new Schema<ICardioSession>(
 
 const workoutSessionSchema = new Schema<IWorkoutSession>(
     {
+        userId: {
+            type: Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+            immutable: true
+        },
+        localDate: String,
+        planName: String,
         workoutPlanId: {
             type: Schema.Types.ObjectId,
             ref: "WorkoutPlan",
@@ -136,14 +143,14 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
         },
         split: {
             type: String,
-            enum: Object.values(WorkoutSplit),
+            trim: true,
+            maxlength: 100,
             required: true
         },
         day: {
             type: Number,
             required: true,
             min: 1,
-            max: 4,
             validate: Number.isInteger
         },
         status: {
@@ -182,15 +189,39 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
 );
 
 workoutSessionSchema.index(
-    { status: 1 },
+    { userId: 1 },
     {
         unique: true,
         partialFilterExpression: {
             status: WorkoutStatus.IN_PROGRESS
         },
-        name: "unique_active_workout"
+        name: "unique_user_active_workout"
     }
 );
+
+workoutSessionSchema.index(
+    { userId: 1, startedAt: -1 },
+    {
+        name: "user_workout_history"
+    }
+);
+
+workoutSessionSchema.index(
+    { userId: 1, status: 1, completedAt: -1 },
+    {
+        name: "user_workout_status_history"
+    }
+);
+
+// Keep simultaneous starts and skips from recording the same day twice.
+workoutSessionSchema.index({ userId: 1, localDate: 1 }, {
+    name: "unique_user_training_date",
+    unique: true,
+    partialFilterExpression: {
+        localDate: { $type: "string" },
+        status: { $in: [WorkoutStatus.IN_PROGRESS, WorkoutStatus.COMPLETED, WorkoutStatus.SKIPPED] }
+    }
+});
 
 const WorkoutSession = mongoose.model<IWorkoutSession>(
     "WorkoutSession",

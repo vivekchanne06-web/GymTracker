@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { randomBytes } from "node:crypto";
+import { createAuthSession } from "../src/services/authSession.service.ts";
+import { setSessionCookie } from "../src/utils/authCookies.ts";
+import { findOrCreateGoogleUser } from "../src/services/authUser.service.ts";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import express from "express";
@@ -18,24 +20,24 @@ test("production shell, private API and training journal in Chromium", { timeout
     t.after(async () => { await mongoose.disconnect(); await mongo.stop(); });
     await mongoose.connect(mongo.getUri("GymTracker_Browser_Test"));
     await Exercise.insertMany(exerciseSeed);
-    await WorkoutPlan.insertMany(workoutPlanSeed);
+    const { user } = await findOrCreateGoogleUser({
+        googleId: "browser-fixture", name: "Test athlete", email: "athlete@example.org"
+    });
+    await WorkoutPlan.insertMany(workoutPlanSeed.map(plan => ({ ...plan, userId: user._id })));
     process.env.NODE_ENV = "test";
     process.env.SERVE_FRONTEND = "false";
-    process.env.GYM_AUTH_DISABLED = "false";
-
-    const pin = "4827";
-
-    process.env.GYM_ACCESS_TOKEN = pin;
-    process.env.GYM_SESSION_SECRET = randomBytes(32).toString("hex");
-    // Use a training day for the API, including on Sunday CI runs.
-    if (new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "Asia/Kolkata" }).format(new Date()) === "Sunday") {
-        t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T08:00:00Z") });
-    }
-    const { default: api } = await import("../src/app.ts");
     const host = express();
+    let api;
+    // Issue a real session on this ephemeral loopback fixture in place of Google's consent UI.
+    host.post("/test-session", async (req, res) => {
+        if (req.get("origin") !== process.env.FRONTEND_ORIGINS) return res.sendStatus(403);
+        const session = await createAuthSession(user._id);
+        setSessionCookie(res, session.token, session.expiresAt);
+        res.sendStatus(204);
+    });
 
     const dist = resolve("../frontend/dist-e2e");
-    host.use("/api", (req, res, next) => { req.url = "/api" + req.url; api(req, res, next); });
+    host.use("/api", (req, res, next) => { req.url = "/api/v1" + req.url; api(req, res, next); });
     host.use((_req, res, next) => { res.set("Content-Security-Policy", "connect-src 'self'"); next(); });
     let nextRelease = false;
     const workerSource = await readFile(resolve(dist, "sw.js"), "utf8");
@@ -54,6 +56,8 @@ test("production shell, private API and training journal in Chromium", { timeout
     t.after(() => { server.closeAllConnections(); server.close(); });
     await once(server, "listening");
     const url = "http://127.0.0.1:" + server.address().port;
+    process.env.FRONTEND_ORIGINS = url;
+    api = (await import("../src/app.ts")).default;
     assert.equal((await fetch(url, { signal: AbortSignal.timeout(5000) })).status, 200);
     const browser = await openBrowser(url);
     t.after(browser.close);
@@ -122,23 +126,20 @@ test("production shell, private API and training journal in Chromium", { timeout
         await send("Emulation.setTouchEmulationEnabled", { enabled: false });
     }
     async function unlock() {
-        await fill("input[name=pin]", pin);
-        await button("Unlock");
+        assert.equal(await evaluate("fetch('/test-session', {method:'POST'}).then(r => r.status)"), 204);
+        await send("Page.reload");
     }
     t.diagnostic("Temporary database and Chromium ready");
     await fill("input[name=pin]", "0000");
     await verifyWidth("Unlock");
-    // Installation may be offered before the dashboard mounts. Exercise that timing with a test event.
+    await button("Unlock");
+    await wait("!!document.querySelector('input[name=pin]') && !document.querySelector('button[type=submit]').disabled");
+    assert.equal(await evaluate("fetch('/api/auth/session').then(r=>r.status)"), 401);
+    await unlock();
+    await has("Training overview");
     await evaluate(`window.installOffered = new Event("beforeinstallprompt", {cancelable:true});
         window.installOffered.prompt = async () => { window.installPromptCalls = (window.installPromptCalls || 0) + 1 };
         window.dispatchEvent(window.installOffered)`);
-
-    await button("Unlock");
-    await has("Invalid PIN");
-
-    await unlock();
-
-    await has("Training overview");
     await button("Install GymTracker");
     assert.equal(await evaluate("window.installPromptCalls"), 1);
     await verifyWidth("Dashboard");
@@ -225,14 +226,14 @@ test("production shell, private API and training journal in Chromium", { timeout
     });
 
     const sessionCookie = cookies.find(
-        cookie => cookie.name === "gym_session"
+        cookie => cookie.name === "gymtracker_v2_session"
     );
 
     assert.ok(sessionCookie);
     assert.equal(sessionCookie.httpOnly, true);
 
     assert.ok(
-        !await evaluate("document.cookie.includes('gym_session=')")
+        !await evaluate("document.cookie.includes('gymtracker_v2_session=')")
     );
 
     assert.ok(

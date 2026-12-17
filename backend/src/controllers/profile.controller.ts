@@ -1,142 +1,48 @@
 import type { RequestHandler } from "express";
-
 import {
-    getProfile,
-    saveProfile
+    getOnboarding, getPreferences, saveProfile, completeOnboarding
 } from "../services/profile.service.ts";
+import { getAccount, deleteAccount } from "../services/authUser.service.ts";
+import { clearSessionCookie } from "../utils/authCookies.ts";
 
-import {
-    FitnessGoal,
-    Gender
-} from "../types/profile.types.ts";
-
-
-// Get personal fitness profile
-export const getProfileController: RequestHandler = async (
-    req,
-    res,
-    next
-) => {
-    try {
-        const profile = await getProfile();
-
-        res.status(200).json({
-            success: true,
-            data: profile
-        });
-
-    } catch (error) {
-        next(error);
-    }
+export const getProfileController: RequestHandler = async (req, res) => {
+    const { profile, measurement } = await getOnboarding(req.auth!.userId);
+    res.json({ success: true, data: profile && { ...profile, measurement } });
 };
 
+export const saveProfileController: RequestHandler = async (req, res) => {
+    const data = await saveProfile(req.auth!.userId, req.body, req.method === "PUT" ? "put" : "patch");
+    res.json({ success: true, data });
+};
 
-// Create or update personal fitness profile
-export const saveProfileController: RequestHandler = async (
-    req,
-    res,
-    next
-) => {
-    try {
-        const {
-            name,
-            dateOfBirth,
-            gender,
-            height,
-            fitnessGoals,
-            targetWeight,
-            targetWaist,
-            trainingDaysPerWeek
-        } = req.body ?? {};
+export const preferences: RequestHandler = async (req, res) => {
+    const { userId } = req.auth!;
+    const data = req.method === "PATCH"
+        ? (await saveProfile(userId, req.body, "preferences")).preferences
+        : await getPreferences(userId);
+    res.json({ success: true, data });
+};
 
-        // Validate name
-        if (typeof name !== "string" || !name.trim()) {
-            throw new Error("Invalid name");
-        }
+export const onboarding: RequestHandler = async (req, res) => {
+    const { userId } = req.auth!;
+    if (req.method === "PATCH") await saveProfile(userId, req.body, "onboarding");
+    res.json({ success: true, data: await getOnboarding(userId) });
+};
 
-        // Validate date of birth
-        if (typeof dateOfBirth !== "string") {
-            throw new Error("Invalid date of birth");
-        }
+export const finishOnboarding: RequestHandler = async (req, res) => {
+    const data = await completeOnboarding(req.auth!.userId);
+    res.json({ success: true, data });
+};
 
-        const birthDate = new Date(dateOfBirth);
+export const account: RequestHandler = async (req, res) => {
+    res.json({ success: true, data: await getAccount(req.auth!.userId) });
+};
 
-        if (
-            Number.isNaN(birthDate.getTime()) ||
-            birthDate >= new Date()
-        ) {
-            throw new Error("Invalid date of birth");
-        }
-
-        // Validate gender
-        if (
-            gender !== undefined &&
-            !Object.values(Gender).includes(gender)
-        ) {
-            throw new Error("Invalid gender");
-        }
-
-        // Validate height
-        if (!Number.isFinite(height) || height <= 0) {
-            throw new Error("Invalid height");
-        }
-
-        // Validate fitness goals
-        if (
-            !Array.isArray(fitnessGoals) ||
-            fitnessGoals.length === 0 ||
-            !fitnessGoals.every(goal =>
-                Object.values(FitnessGoal).includes(goal)
-            )
-        ) {
-            throw new Error("Invalid fitness goals");
-        }
-
-        // Validate optional target weight
-        if (
-            targetWeight !== undefined &&
-            (!Number.isFinite(targetWeight) || targetWeight <= 0)
-        ) {
-            throw new Error("Invalid target weight");
-        }
-
-        // Validate optional target waist
-        if (
-            targetWaist !== undefined &&
-            (!Number.isFinite(targetWaist) || targetWaist <= 0)
-        ) {
-            throw new Error("Invalid target waist");
-        }
-
-        // Validate training frequency
-        if (
-            trainingDaysPerWeek !== undefined &&
-            (
-                !Number.isInteger(trainingDaysPerWeek) ||
-                trainingDaysPerWeek < 1 ||
-                trainingDaysPerWeek > 7
-            )
-        ) {
-            throw new Error("Invalid training days per week");
-        }
-
-        const profile = await saveProfile({
-            name,
-            dateOfBirth: birthDate,
-            gender,
-            height,
-            fitnessGoals,
-            targetWeight,
-            targetWaist,
-            trainingDaysPerWeek
-        });
-
-        res.status(200).json({
-            success: true,
-            data: profile
-        });
-
-    } catch (error) {
-        next(error);
+export const removeAccount: RequestHandler = async (req, res) => {
+    if (req.body?.confirmation !== "DELETE") {
+        throw new Error("Invalid account deletion confirmation");
     }
+    await deleteAccount(req.auth!);
+    clearSessionCookie(res);
+    res.json({ success: true });
 };

@@ -34,7 +34,7 @@ import {
 
 
 // Get complete dashboard information
-export const getDashboard = async () => {
+export const getDashboard = async (userId: string) => {
 
     // Fetch independent dashboard data concurrently
     const [
@@ -46,35 +46,25 @@ export const getDashboard = async () => {
         bodyComposition,
         bodyProgress
     ] = await Promise.all([
-        getProfile(),
-        getTodayWorkoutStatus(),
-        getActiveWorkout(),
-        getWorkoutCalendar(),
-        getWorkoutHistory(1, 5),
-        getBodyComposition(),
-        getBodyMeasurementProgress()
+        getProfile(userId),
+        getTodayWorkoutStatus(userId),
+        getActiveWorkout(userId),
+        getWorkoutCalendar(userId),
+        getWorkoutHistory(userId, 1, 5),
+        getBodyComposition(userId),
+        getBodyMeasurementProgress(userId)
     ]);
 
     // Determine whether a new workout can be started
-    const canStartWorkout =
-        !activeWorkout &&
-        today.status === CalendarStatus.READY;
-
-    // Determine whether today's workout can be skipped
+    const nextWorkoutPlan = activeWorkout ? null : await getNextWorkoutPlan(userId);
+    const canStartWorkout = Boolean(nextWorkoutPlan) && today.status === CalendarStatus.READY;
     const canSkipWorkout = canStartWorkout;
-
-    // Load the upcoming workout plan
-    const nextWorkoutPlan = !activeWorkout
-        ? await getNextWorkoutPlan()
-        : null;
 
     // Get latest completed workout
     const latestWorkout = workoutHistory.workouts[0];
 
     const latestWorkoutSummary = latestWorkout
-        ? await getWorkoutSummary(
-            latestWorkout._id.toString()
-        )
+        ? await getWorkoutSummary(userId, latestWorkout._id.toString())
         : null;
 
     // Calculate attendance statistics

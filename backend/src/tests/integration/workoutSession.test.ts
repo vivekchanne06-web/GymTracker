@@ -8,7 +8,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId, restOnSunday } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -29,7 +29,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -46,7 +45,7 @@ afterAll(() => {
 // Start a workout and return the session
 const startTestWorkout = async () => {
 
-    const response = await request(app)
+    const response = await client(app)
         .post("/api/workouts/start")
         .send({});
 
@@ -60,7 +59,7 @@ const startTestWorkout = async () => {
 // Complete the first set of a workout
 const completeFirstSet = async (sessionId: string) => {
 
-    const response = await request(app)
+    const response = await client(app)
         .patch(
             `/api/workouts/${sessionId}/exercises/0/sets/1`
         )
@@ -84,7 +83,7 @@ describe("Workout Session API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
         // Fixed Thursday in Indian Standard Time
         vi.useFakeTimers({ toFake: ["Date"] });
@@ -109,7 +108,7 @@ describe("Workout Session API", () => {
 
     it("should return null when no active workout exists", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/workouts/active");
 
         expect(response.status).toBe(200);
@@ -185,7 +184,7 @@ describe("Workout Session API", () => {
 
         const session = await startTestWorkout();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`/api/workouts/${session._id}/cancel`)
             .send({});
 
@@ -194,12 +193,12 @@ describe("Workout Session API", () => {
         expect(response.body.data.status)
             .toBe(WorkoutStatus.CANCELLED);
 
-        const activeResponse = await request(app)
+        const activeResponse = await client(app)
             .get("/api/workouts/active");
 
         expect(activeResponse.body.data).toBeNull();
 
-        const nextWorkout = await request(app)
+        const nextWorkout = await client(app)
             .get("/api/workout-plans/next");
 
         expect(nextWorkout.status).toBe(200);
@@ -224,7 +223,7 @@ describe("Workout Session API", () => {
 
         const session = await startTestWorkout();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`/api/workouts/${session._id}/finish`)
             .send({});
 
@@ -252,7 +251,7 @@ describe("Workout Session API", () => {
 
         await completeFirstSet(session._id);
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`/api/workouts/${session._id}/finish`)
             .send({
                 notes: "Test workout completed"
@@ -266,12 +265,12 @@ describe("Workout Session API", () => {
         expect(response.body.data.completedAt)
             .toBeDefined();
 
-        const activeResponse = await request(app)
+        const activeResponse = await client(app)
             .get("/api/workouts/active");
 
         expect(activeResponse.body.data).toBeNull();
 
-        const nextWorkout = await request(app)
+        const nextWorkout = await client(app)
             .get("/api/workout-plans/next");
 
         expect(nextWorkout.status).toBe(200);
@@ -290,13 +289,13 @@ describe("Workout Session API", () => {
 
         await completeFirstSet(session._id);
 
-        const finished = await request(app)
+        const finished = await client(app)
             .patch(`/api/workouts/${session._id}/finish`)
             .send({});
 
         expect(finished.status).toBe(200);
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/start")
             .send({});
 
@@ -315,7 +314,7 @@ describe("Workout Session API", () => {
 
     it("should skip a workout without advancing rotation", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/skip")
             .send({
                 reason: "Personal commitment"
@@ -332,7 +331,7 @@ describe("Workout Session API", () => {
 
         expect(skippedSession?.day).toBe(1);
 
-        const nextWorkout = await request(app)
+        const nextWorkout = await client(app)
             .get("/api/workout-plans/next");
 
         expect(nextWorkout.status).toBe(200);
@@ -346,12 +345,13 @@ describe("Workout Session API", () => {
     // ==========================================
 
     it("should reject starting a workout on Sunday", async () => {
+        await restOnSunday();
 
         vi.setSystemTime(
             new Date("2026-12-13T06:00:00Z")
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/start")
             .send({});
 

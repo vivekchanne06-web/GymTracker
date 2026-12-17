@@ -2,7 +2,7 @@
 
 ## 1. API Architecture
 
-GymTracker V2 will use a versioned REST API.
+The Phase 02 backend serves a versioned REST API.
 
 - Base path: `/api/v1`
 - Data format: JSON
@@ -13,36 +13,63 @@ GymTracker V2 will use a versioned REST API.
 
 Existing V1 endpoints will remain unchanged in production.
 
-## 2. Authentication Endpoints
+## Phase 02 backend contract
 
-| Method | Endpoint | Access |
+Use `/api/v1` as the base URL. The authenticated account, profile and fitness router also accepts the `/api` prefix. Authentication endpoints are mounted only under `/api/v1/auth`. `GET /health` is public. Send the session cookie on private requests and a trusted `Origin` on mutations. Reads normally return `{ success: true, data }`. Some mutations return `{ success: true }`. Errors use `{ success: false, message }`. The Google flow uses browser redirects.
+
+| Method | Path | Behavior |
 |---|---|---|
-| POST | /auth/register | Public |
-| POST | /auth/login | Public |
-| POST | /auth/logout | Authenticated |
-| GET | /auth/session | Authenticated |
-| POST | /auth/verify-email | Verification token |
-| POST | /auth/resend-verification | Restricted |
-| POST | /auth/forgot-password | Public |
-| POST | /auth/reset-password | Reset token |
-| POST | /auth/change-password | Authenticated |
-| GET | /auth/sessions | Authenticated |
-| DELETE | /auth/sessions/:id | Session owner |
+| GET | /auth/google | Redirect the browser to Google |
+| GET | /auth/google/callback | Consume the bound transaction and set the session cookie on success. Redirect to `/auth/success` or `/login?error=authentication_failed` at `FRONTEND_URL`. |
+| GET | /auth/session | Current user ID, role, session ID and expiry |
+| GET | /auth/sessions | Active devices and their session IDs |
+| DELETE | /auth/sessions/:id | Revoke one owned session |
+| POST | /auth/logout, /auth/logout-others, /auth/logout-all | Revoke the current, other or all devices |
+| GET | /users/me | Account details and onboarding status |
+| GET, PUT, PATCH | /profile | Read profile and latest measurement, save core profile, or update individual fields |
+| GET, PATCH | /preferences | Read or update timezone, units, restDays, defaultRestSeconds, preferredSplit, preferAiSplit and cardio |
+| GET, PATCH | /onboarding | Read progress or save partial profile fields and nested preferences |
+| POST | /onboarding/complete | Complete after saving name, dateOfBirth, height and fitnessGoals |
+| POST | /body-measurements | Append a measurement shared by the profile, onboarding and analytics views |
+| PUT, DELETE | /workout-plans/:day | Save or archive a numbered day. PUT accepts name, split, exercises and optional cardio |
+| DELETE | /account | Send `{"confirmation":"DELETE"}` within 15 minutes of sign-in |
 
-Authentication endpoints must enforce rate limits, secure session management and appropriate CSRF protection.
+Use ISO date strings, a timezone such as `Asia/Kolkata`, and `metric` or `imperial` display units. `restDays` accepts weekday numbers starting at Sunday (0), including an empty list. Send `lifestyle`, `activityLevel`, `trainingExperience`, `trainingStartedAt`, `availableEquipment`, `trainingPreferences`, `trainingDaysPerWeek`, `existingRoutine` and `previousStrength` as profile or onboarding fields. Preferences do not convert historical measurement values.
 
-## 3. User and Profile Endpoints
+The latest measurement is returned under `measurement` in the profile/onboarding view. Send `weight` in kg, profile `height` in cm, and waist and other circumferences in inches. The API accepts `restDays: []` for no fixed rest days. The completion flag persists on the profile. The AI split preference records intent for a future feature.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /users/me | Current account |
-| PATCH | /users/me | Update account |
-| GET | /profile | Fitness profile |
-| PUT | /profile | Create or update profile |
-| GET | /preferences | User preferences |
-| PATCH | /preferences | Update preferences |
+### Implemented fitness routes
 
-Preferences are stored within the profile document but may have independent API endpoints.
+Paths below are relative to `/api/v1`. Route parameters beginning with a colon are placeholders. The exercise library is shared. Performance results, plans, workouts and derived views are private to the authenticated user.
+
+| Method | Path |
+|---|---|
+| GET | `/exercises`, `/exercises/:slug`, `/exercises/:slug/alternatives` |
+| GET | `/exercises/:slug/previous`, `/exercises/:slug/progress` |
+| GET | `/workout-plans`, `/workout-plans/next` |
+| GET | `/workouts/active` |
+| POST | `/workouts/start`, `/workouts/skip` |
+| PATCH | `/workouts/:sessionId/cancel`, `/workouts/:sessionId/finish` |
+| POST | `/workouts/:sessionId/exercises` |
+| PATCH | `/workouts/:sessionId/exercises/reorder` |
+| PATCH | `/workouts/:sessionId/exercises/:exerciseIndex/replace`, `/workouts/:sessionId/exercises/:exerciseIndex/skip`, `/workouts/:sessionId/exercises/:exerciseIndex/unskip` |
+| DELETE | `/workouts/:sessionId/exercises/:exerciseIndex` |
+| POST | `/workouts/:sessionId/exercises/:exerciseIndex/sets` |
+| PATCH, DELETE | `/workouts/:sessionId/exercises/:exerciseIndex/sets/:setNumber` |
+| POST | `/workouts/:sessionId/cardio` |
+| PATCH, DELETE | `/workouts/:sessionId/cardio/:cardioIndex` |
+| GET | `/calendar`, `/calendar/today` |
+| GET | `/workout-history`, `/workout-history/:sessionId`, `/workout-history/:sessionId/summary` |
+| GET | `/body-measurements`, `/body-measurements/latest` |
+| GET, PATCH, DELETE | `/body-measurements/:measurementId` |
+| GET | `/body-analytics/composition`, `/body-analytics/progress`, `/dashboard` |
+
+Workout history accepts `page`, `limit` and `status`. Defaults are page 1, limit 10 and status `Completed`. The maximum limit is 50. The response contains `data.workouts` and `data.pagination`. Plans rotate through the user's unarchived numbered days after the last completed day. Calendar classification uses their timezone and selected rest days.
+
+<details>
+<summary>Historical Phase 01 API proposals and deferred endpoints</summary>
+
+The tables and payloads below are the original design record. In particular, custom exercises, templates, account export, asynchronous jobs and the proposed error envelope are outside the Phase 02 contract. Use the tables above for frontend integration.
 
 ## 4. Exercise Endpoints
 
@@ -327,8 +354,4 @@ OpenAPI documentation may be introduced alongside implementation.
 
 Request schemas, response schemas, validation rules and authentication requirements must be documented for each implemented endpoint.
 
-## 24. Implementation Status
-
-These endpoints represent proposed API contracts.
-
-No API routes, controllers, authentication services or application code are implemented during Phase 01.
+</details>

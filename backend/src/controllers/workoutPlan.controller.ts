@@ -1,46 +1,44 @@
 import type { RequestHandler } from "express";
 
 import {
+    savePlan, archivePlan,
     getAllWorkoutPlans,
     getNextWorkoutPlan
 } from "../services/workoutPlan.service.ts";
 
 
-// Get all predefined workout plans
+// Get authenticated user's workout plans
 export const getAllWorkoutPlansController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const plans = await getAllWorkoutPlans();
+    const plans = await getAllWorkoutPlans(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: plans
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: plans
+    });
 };
 
 
-// Get the next recommended workout plan
+// Get authenticated user's next workout plan
 export const getNextWorkoutPlanController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const plan = await getNextWorkoutPlan();
+    const plan = await getNextWorkoutPlan(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: plan
-        });
+    res.status(200).json({
+        success: true,
+        data: plan
+    });
+};
+export const saveDay: RequestHandler = async (req, res) => {
+    const data = await savePlan(req.auth!.userId, Number(req.params.day), req.body);
+    res.json({ success: true, data });
+};
 
-    } catch (error) {
-        next(error);
-    }
+export const removeDay: RequestHandler = async (req, res) => {
+    await archivePlan(req.auth!.userId, Number(req.params.day));
+    res.json({ success: true });
 };

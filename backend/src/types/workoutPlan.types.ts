@@ -1,3 +1,5 @@
+import type { Types } from "mongoose";
+
 export enum WorkoutSplit {
     CHEST_SHOULDERS = "Chest + Shoulders",
     BACK = "Back + Rear Delts",
@@ -52,8 +54,10 @@ export interface ICardioRoutine {
 }
 
 export interface IWorkoutPlan {
+    archived?: boolean;
+    userId: Types.ObjectId;
     name: string;
-    split: WorkoutSplit;
+    split: string;
     day: number;
     exercises: IWorkoutExercise[];
     cardio?: ICardioRoutine;

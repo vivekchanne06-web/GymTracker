@@ -1,4 +1,6 @@
+import type { Types } from "mongoose";
 export interface IBodyMeasurement {
+    userId: Types.ObjectId;
     date: Date;
     weight: number;
     waist?: number;

@@ -7,7 +7,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -32,7 +32,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -56,6 +55,7 @@ const createTestSession = async (
     const isCompleted = status === WorkoutStatus.COMPLETED;
 
     return WorkoutSession.create({
+        userId,
         workoutPlanId: plan._id,
         split: plan.split,
         day: plan.day,
@@ -99,7 +99,7 @@ describe("Workout Plan API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
     });
 
@@ -107,7 +107,7 @@ describe("Workout Plan API", () => {
     // Get all workout plans
     it("should return all four workout plans", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/workout-plans");
 
         expect(response.status).toBe(200);
@@ -128,7 +128,7 @@ describe("Workout Plan API", () => {
     // First workout
     it("should return day 1 when no workout history exists", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/workout-plans/next");
 
         expect(response.status).toBe(200);
@@ -141,7 +141,7 @@ describe("Workout Plan API", () => {
     // Default exercise selection
     it("should select the first exercise option by default", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/workout-plans/next");
 
         expect(response.status).toBe(200);
@@ -168,7 +168,7 @@ describe("Workout Plan API", () => {
 
             await createTestSession(completedDay);
 
-            const response = await request(app)
+            const response = await client(app)
                 .get("/api/workout-plans/next");
 
             expect(response.status).toBe(200);
@@ -191,7 +191,7 @@ describe("Workout Plan API", () => {
 
             await createTestSession(1, status);
 
-            const response = await request(app)
+            const response = await client(app)
                 .get("/api/workout-plans/next");
 
             expect(response.status).toBe(200);

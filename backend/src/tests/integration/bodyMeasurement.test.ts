@@ -6,7 +6,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client } from "../fixtures/session.fixture.ts";
 import mongoose from "mongoose";
 
 import BodyMeasurement from "../../models/bodyMeasurement.model.ts";
@@ -14,7 +14,6 @@ import BodyMeasurement from "../../models/bodyMeasurement.model.ts";
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -48,7 +47,7 @@ describe("Body Measurement API", () => {
         changes: Partial<typeof validMeasurement> = {}
     ) => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post(measurementPath)
             .send({
                 ...validMeasurement,
@@ -69,7 +68,7 @@ describe("Body Measurement API", () => {
 
     it("should return empty measurement history", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(measurementPath);
 
         expect(response.status).toBe(200);
@@ -81,7 +80,7 @@ describe("Body Measurement API", () => {
 
     it("should return null when no latest measurement exists", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`${measurementPath}/latest`);
 
         expect(response.status).toBe(200);
@@ -127,7 +126,7 @@ describe("Body Measurement API", () => {
 
         const measurement = await createTestMeasurement();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`${measurementPath}/${measurement._id}`);
 
         expect(response.status).toBe(200);
@@ -162,7 +161,7 @@ describe("Body Measurement API", () => {
             weight: 74.5
         });
 
-        const response = await request(app)
+        const response = await client(app)
             .get(measurementPath);
 
         expect(response.status).toBe(200);
@@ -195,7 +194,7 @@ describe("Body Measurement API", () => {
             weight: 75
         });
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`${measurementPath}/latest`);
 
         expect(response.status).toBe(200);
@@ -217,7 +216,7 @@ describe("Body Measurement API", () => {
 
         const measurement = await createTestMeasurement();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${measurementPath}/${measurement._id}`)
             .send({
                 weight: 74,
@@ -263,7 +262,7 @@ describe("Body Measurement API", () => {
         }
     ])("should reject $name", async ({ changes }) => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post(measurementPath)
             .send({
                 ...validMeasurement,
@@ -287,7 +286,7 @@ describe("Body Measurement API", () => {
 
         const measurement = await createTestMeasurement();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${measurementPath}/${measurement._id}`)
             .send({
                 weight: -75
@@ -312,7 +311,7 @@ describe("Body Measurement API", () => {
 
         const measurement = await createTestMeasurement();
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${measurementPath}/${measurement._id}`);
 
         expect(response.status).toBe(200);
@@ -337,7 +336,7 @@ describe("Body Measurement API", () => {
 
         const unknownId = new mongoose.Types.ObjectId();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`${measurementPath}/${unknownId}`);
 
         expect(response.status).toBe(404);
@@ -350,7 +349,7 @@ describe("Body Measurement API", () => {
 
         const unknownId = new mongoose.Types.ObjectId();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${measurementPath}/${unknownId}`)
             .send({
                 weight: 74
@@ -366,7 +365,7 @@ describe("Body Measurement API", () => {
 
         const unknownId = new mongoose.Types.ObjectId();
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${measurementPath}/${unknownId}`);
 
         expect(response.status).toBe(404);
@@ -381,7 +380,7 @@ describe("Body Measurement API", () => {
 
     it("should return 400 for an invalid measurement ID", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`${measurementPath}/invalid-id`);
 
         expect(response.status).toBe(400);

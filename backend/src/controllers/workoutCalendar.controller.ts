@@ -9,38 +9,26 @@ import {
 // Get today's workout status
 export const getTodayWorkoutStatusController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const today = await getTodayWorkoutStatus();
+    const today = await getTodayWorkoutStatus(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: today
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: today
+    });
 };
 
 
 // Get workout attendance calendar
 export const getWorkoutCalendarController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const calendar = await getWorkoutCalendar();
+    const calendar = await getWorkoutCalendar(req.auth!.userId);
 
-        res.status(200).json({
-            success: true,
-            data: calendar
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: calendar
+    });
 };

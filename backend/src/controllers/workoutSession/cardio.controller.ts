@@ -10,60 +10,75 @@ import {
 // Add a new cardio segment
 export const addCardioController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const sessionId = String(req.params.sessionId);
+    const sessionId = String(req.params.sessionId);
 
-        const {
-            type,
-            intensity,
-            durationMinutes,
-            speed,
-            incline,
-            resistance,
-            distance,
-            notes
-        } = req.body ?? {};
+    const {
+        type,
+        intensity,
+        durationMinutes,
+        speed,
+        incline,
+        resistance,
+        distance,
+        notes
+    } = req.body ?? {};
 
-        if (notes !== undefined && typeof notes !== "string") {
-            throw new Error("Invalid cardio notes");
-        }
-
-        const session = await addCardio(sessionId, {
-            type,
-            intensity,
-            durationMinutes,
-            speed,
-            incline,
-            resistance,
-            distance,
-            notes
-        });
-
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
+    if (notes !== undefined && typeof notes !== "string") {
+        throw new Error("Invalid cardio notes");
     }
+
+    const session = await addCardio(
+        req.auth!.userId,
+        sessionId,
+        {
+            type,
+            intensity,
+            durationMinutes,
+            speed,
+            incline,
+            resistance,
+            distance,
+            notes
+        }
+    );
+
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
 
 
 // Update an existing cardio segment
 export const updateCardioController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const sessionId = String(req.params.sessionId);
-        const cardioIndex = Number(req.params.cardioIndex);
+    const sessionId = String(req.params.sessionId);
+    const cardioIndex = Number(req.params.cardioIndex);
 
-        const {
+    const {
+        type,
+        intensity,
+        durationMinutes,
+        speed,
+        incline,
+        resistance,
+        distance,
+        notes
+    } = req.body ?? {};
+
+    if (notes !== undefined && typeof notes !== "string") {
+        throw new Error("Invalid cardio notes");
+    }
+
+    const session = await updateCardio(
+        req.auth!.userId,
+        sessionId,
+        cardioIndex,
+        {
             type,
             intensity,
             durationMinutes,
@@ -72,59 +87,32 @@ export const updateCardioController: RequestHandler = async (
             resistance,
             distance,
             notes
-        } = req.body ?? {};
-
-        if (notes !== undefined && typeof notes !== "string") {
-            throw new Error("Invalid cardio notes");
         }
+    );
 
-        const session = await updateCardio(
-            sessionId,
-            cardioIndex,
-            {
-                type,
-                intensity,
-                durationMinutes,
-                speed,
-                incline,
-                resistance,
-                distance,
-                notes
-            }
-        );
-
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
 
 
 // Remove a cardio segment
 export const removeCardioController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const sessionId = String(req.params.sessionId);
-        const cardioIndex = Number(req.params.cardioIndex);
+    const sessionId = String(req.params.sessionId);
+    const cardioIndex = Number(req.params.cardioIndex);
 
-        const session = await removeCardio(
-            sessionId,
-            cardioIndex
-        );
+    const session = await removeCardio(
+        req.auth!.userId,
+        sessionId,
+        cardioIndex
+    );
 
-        res.status(200).json({
-            success: true,
-            data: session
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: session
+    });
 };
