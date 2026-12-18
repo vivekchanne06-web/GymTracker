@@ -281,3 +281,8 @@ Production migration requires:
 - Explicit owner approval.
 
 </details>
+
+
+## Phase 03 additive catalog upgrade
+
+No relationship rewrite, collection drop or production migration is required. Take a verified V2 development backup before applying `npm run seed` from `backend` with the existing development-only connection. The command reuses the existing shared exercise slugs, enriching matching documents in place and inserting only missing entries. It is safe to rerun on the intended development database; it does not touch workout plans, session history or V1. Private exercise indexes are created at backend startup. Confirm the shared count is at least the 138 seed entries, preserve all pre-existing IDs, and verify both original and new exercise routes. On 18 December 2026 the developer took a 107-document, 8,441-byte backup of `gymtracker_v2_dev`, generated its SHA-256 digest, and completed a restore dry run. The seed then succeeded with 138 exercises (101 existing and 37 new); all 101 original IDs were preserved. Four workout plans and zero workout sessions remained unchanged in count. Backend startup created the custom exercise indexes and passed the ownership check. No actual isolated restoration rehearsal or field-by-field plan verification was performed; production migration remains separately gated.

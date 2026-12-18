@@ -2,7 +2,7 @@ import { getPreferences } from "./profile.service.ts";
 import type { IWorkoutPlan } from "../types/workoutPlan.types.ts";
 import WorkoutPlan from "../models/workoutPlan.model.ts";
 import WorkoutSession from "../models/workoutSession.model.ts";
-import Exercise from "../models/exercise.model.ts";
+import { getExercisesBySlugs } from "./exercise.service.ts";
 
 import { WorkoutStatus } from "../types/workoutSession.types.ts";
 
@@ -59,8 +59,16 @@ export async function savePlan(userId: string, day: number, input: IWorkoutPlan 
         });
         return { name: slot.name, sets: slot.sets, options };
     });
-    if (await Exercise.countDocuments({ slug: { $in: [...slugs] } }) !== slugs.size) {
+    const available = await getExercisesBySlugs(userId, [...slugs]);
+    if (available.length !== slugs.size) {
         throw new Error("Invalid exercise slug");
+    }
+
+    const perSideBySlug = new Map(available.map(exercise => [exercise.slug, exercise.perSide ?? false]));
+    for (const slot of exercises) {
+        for (const option of slot.options) {
+            option.perSide ??= perSideBySlug.get(option.exerciseSlug) ?? false;
+        }
     }
 
     const { name, split, cardio } = input;
@@ -86,9 +94,7 @@ export const getNextWorkoutPlan = async (userId: string) => {
         slot.options.map(option => option.exerciseSlug)
     );
 
-    const exercises = await Exercise.find({
-        slug: { $in: exerciseSlugs }
-    }).lean();
+    const exercises = await getExercisesBySlugs(userId, exerciseSlugs, true);
 
     const exerciseMap = new Map(
         exercises.map(exercise => [

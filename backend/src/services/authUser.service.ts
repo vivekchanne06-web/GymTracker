@@ -1,3 +1,4 @@
+import CustomExercise from "../models/customExercise.model.ts";
 import AuthSession from "../models/authSession.model.ts";
 import Profile from "../models/profile.model.ts";
 import BodyMeasurement from "../models/bodyMeasurement.model.ts";
@@ -72,6 +73,7 @@ async function finishDeletion(userId: string) {
     await AuthSession.deleteMany({ userId });
     await WorkoutSession.deleteMany({ userId });
     await WorkoutPlan.deleteMany({ userId });
+    await CustomExercise.deleteMany({ userId });
     await BodyMeasurement.deleteMany({ userId });
     await Profile.deleteOne({ userId });
     await User.deleteOne({ _id: userId, status: UserStatus.PENDING_DELETION });

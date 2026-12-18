@@ -6,6 +6,8 @@ import {
     type IExercise
 } from "../types/exercise.types.ts";
 
+import { exerciseMetadata } from "./exerciseMetadata.seed.ts";
+
 // ============================================================
 // Helpers
 // ============================================================
@@ -461,6 +463,47 @@ const abs: ExerciseDefinition[] = [
         [M.ABS], [], E.BODYWEIGHT, T.CALISTHENICS, R.DURATION)
 ];
 
+// Additional equipment, cardio, calisthenics and mobility.
+const expanded: ExerciseDefinition[] = [
+    exercise("Kettlebell Goblet Squat", "kettlebell-goblet-squat", [M.QUADS, M.GLUTES], [M.ABS], E.KETTLEBELL, T.COMPOUND),
+    exercise("Kettlebell Deadlift", "kettlebell-deadlift", [M.GLUTES, M.HAMSTRINGS], [M.BACK], E.KETTLEBELL, T.COMPOUND),
+    exercise("Kettlebell Swing", "kettlebell-swing", [M.GLUTES, M.HAMSTRINGS], [M.ABS], E.KETTLEBELL, T.COMPOUND),
+    exercise("Kettlebell Press", "kettlebell-press", [M.SHOULDERS], [M.TRICEPS, M.ABS], E.KETTLEBELL, T.COMPOUND),
+    exercise("Band Row", "band-row", [M.BACK], [M.BICEPS], E.RESISTANCE_BAND, T.COMPOUND, R.RESISTANCE_REPS),
+    exercise("Band Pulldown", "band-pulldown", [M.BACK], [M.BICEPS], E.RESISTANCE_BAND, T.COMPOUND, R.RESISTANCE_REPS),
+    exercise("Band Curl", "band-curl", [M.BICEPS], [M.FOREARMS], E.RESISTANCE_BAND, T.ISOLATION, R.RESISTANCE_REPS),
+    exercise("Band Overhead Press", "band-overhead-press", [M.SHOULDERS], [M.TRICEPS], E.RESISTANCE_BAND, T.COMPOUND, R.RESISTANCE_REPS),
+    exercise("Band Triceps Extension", "band-triceps-extension", [M.TRICEPS], [], E.RESISTANCE_BAND, T.ISOLATION, R.RESISTANCE_REPS),
+    exercise("Band Pull Apart", "band-pull-apart", [M.SHOULDERS], [M.BACK], E.RESISTANCE_BAND, T.ISOLATION, R.RESISTANCE_REPS),
+    exercise("Band Lateral Walk", "band-lateral-walk", [M.GLUTES], [M.QUADS], E.RESISTANCE_BAND, T.ISOLATION, R.RESISTANCE_REPS),
+    exercise("Hip Adduction Machine", "hip-adduction-machine", [M.ADDUCTORS], [], E.MACHINE, T.ISOLATION),
+    exercise("Bodyweight Squat", "bodyweight-squat", [M.QUADS, M.GLUTES], [M.ABS], E.BODYWEIGHT, T.CALISTHENICS, R.REPS),
+    exercise("Bodyweight Reverse Lunge", "bodyweight-reverse-lunge", [M.QUADS, M.GLUTES], [M.HAMSTRINGS], E.BODYWEIGHT, T.CALISTHENICS, R.REPS),
+    exercise("Single Leg Calf Raise", "single-leg-calf-raise", [M.CALVES], [], E.BODYWEIGHT, T.CALISTHENICS, R.REPS),
+    exercise("Incline Push Ups", "incline-push-ups", [M.CHEST], [M.TRICEPS, M.SHOULDERS], E.BODYWEIGHT, T.CALISTHENICS, R.REPS),
+    exercise("Assisted Pull Ups", "assisted-pull-ups", [M.BACK], [M.BICEPS], E.MACHINE, T.CALISTHENICS, R.RESISTANCE_REPS),
+    exercise("Inverted Row", "inverted-row", [M.BACK], [M.BICEPS, M.ABS], E.BODYWEIGHT, T.CALISTHENICS, R.REPS),
+    exercise("Step Ups", "step-ups", [M.QUADS, M.GLUTES], [M.HAMSTRINGS], E.BODYWEIGHT, T.CALISTHENICS, R.REPS),
+    exercise("Dead Bug", "dead-bug", [M.ABS], [M.HIP_FLEXORS], E.BODYWEIGHT, T.CALISTHENICS, R.REPS),
+    exercise("Treadmill Walk", "treadmill-walk", [M.QUADS, M.CALVES], [M.GLUTES, M.HAMSTRINGS], E.TREADMILL, T.CARDIO, R.DURATION_DISTANCE),
+    exercise("Treadmill Run", "treadmill-run", [M.QUADS, M.CALVES], [M.GLUTES, M.HAMSTRINGS], E.TREADMILL, T.CARDIO, R.DURATION_DISTANCE),
+    exercise("Outdoor Walk", "outdoor-walk", [M.QUADS, M.CALVES], [M.GLUTES, M.HAMSTRINGS], E.BODYWEIGHT, T.CARDIO, R.DURATION_DISTANCE),
+    exercise("Outdoor Run", "outdoor-run", [M.QUADS, M.CALVES], [M.GLUTES, M.HAMSTRINGS], E.BODYWEIGHT, T.CARDIO, R.DURATION_DISTANCE),
+    exercise("Stationary Bike", "stationary-bike", [M.QUADS], [M.GLUTES, M.HAMSTRINGS], E.STATIONARY_BIKE, T.CARDIO, R.DURATION_RESISTANCE),
+    exercise("Rowing Ergometer", "rowing-ergometer", [M.BACK, M.QUADS], [M.GLUTES, M.BICEPS], E.ROWING_MACHINE, T.CARDIO, R.DURATION_DISTANCE),
+    exercise("Elliptical", "elliptical", [M.QUADS, M.GLUTES], [M.CALVES], E.ELLIPTICAL, T.CARDIO, R.DURATION_RESISTANCE),
+    exercise("Stair Climber", "stair-climber", [M.GLUTES, M.QUADS], [M.CALVES], E.STAIR_CLIMBER, T.CARDIO, R.DURATION),
+    exercise("Jump Rope", "jump-rope", [M.CALVES], [M.SHOULDERS, M.FOREARMS], E.JUMP_ROPE, T.CARDIO, R.DURATION),
+    exercise("Standing Hamstring Stretch", "standing-hamstring-stretch", [M.HAMSTRINGS], [], E.BODYWEIGHT, T.MOBILITY, R.DURATION),
+    exercise("Hip Flexor Stretch", "hip-flexor-stretch", [M.HIP_FLEXORS], [M.QUADS], E.BODYWEIGHT, T.MOBILITY, R.DURATION),
+    exercise("Wall Calf Stretch", "wall-calf-stretch", [M.CALVES], [], E.BODYWEIGHT, T.MOBILITY, R.DURATION),
+    exercise("Thoracic Rotation", "thoracic-rotation", [M.BACK], [M.ABS], E.BODYWEIGHT, T.MOBILITY, R.REPS),
+    exercise("Cat Cow", "cat-cow", [M.BACK], [M.ABS], E.BODYWEIGHT, T.MOBILITY, R.REPS),
+    exercise("Shoulder Wall Slide", "shoulder-wall-slide", [M.SHOULDERS], [M.BACK], E.BODYWEIGHT, T.MOBILITY, R.REPS),
+    exercise("Hip 90-90 Switch", "hip-90-90-switch", [M.GLUTES, M.HIP_FLEXORS], [M.ADDUCTORS], E.BODYWEIGHT, T.MOBILITY, R.REPS),
+    exercise("Doorway Chest Stretch", "doorway-chest-stretch", [M.CHEST], [M.SHOULDERS], E.BODYWEIGHT, T.MOBILITY, R.DURATION)
+];
+
 // ============================================================
 // ALTERNATIVE GROUPS
 // ============================================================
@@ -471,6 +514,21 @@ const abs: ExerciseDefinition[] = [
 // Multiple groups are supported without duplicate alternatives.
 
 const alternativeGroups: readonly (readonly Slug[])[] = [
+    ["treadmill-walk", "outdoor-walk"],
+    ["treadmill-run", "outdoor-run"],
+    ["push-ups", "incline-push-ups"],
+    ["pull-ups", "assisted-pull-ups", "band-pulldown"],
+    ["bodyweight-squat", "goblet-squat", "kettlebell-goblet-squat"],
+    ["reverse-lunges", "bodyweight-reverse-lunge"],
+    ["single-leg-calf-raise", "standing-calf-raise"],
+    ["bird-dog", "dead-bug"],
+    ["band-row", "inverted-row", "seated-cable-row"],
+    ["band-curl", "dumbbell-curl"],
+    ["band-overhead-press", "kettlebell-press", "dumbbell-shoulder-press"],
+    ["band-triceps-extension", "overhead-dumbbell-extension"],
+    ["band-pull-apart", "cable-rear-delt-fly"],
+    ["band-lateral-walk", "hip-abduction-machine"],
+    ["kettlebell-deadlift", "conventional-deadlift"],
     // Chest
     [
         "barbell-bench-press",
@@ -703,6 +761,7 @@ const withAlternatives = (
 
     return definitions.map(definition => ({
         ...definition,
+        ...exerciseMetadata(definition),
         alternatives: [
             ...(alternativesBySlug.get(definition.slug) ?? [])
         ]
@@ -724,7 +783,8 @@ const definitions: ExerciseDefinition[] = [
     ...hamstrings,
     ...glutes,
     ...calves,
-    ...abs
+    ...abs,
+    ...expanded
 ];
 
 // Validate before generating seed data

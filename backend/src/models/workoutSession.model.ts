@@ -37,6 +37,8 @@ const workoutSetSchema = new Schema<IWorkoutSet>(
             type: Number,
             min: 0
         },
+        distance: { type: Number, min: 0 },
+        resistance: { type: Number, min: 0 },
         completed: {
             type: Boolean,
             default: false
@@ -54,6 +56,7 @@ const sessionExerciseSchema = new Schema<IWorkoutSessionExercise>(
             trim: true,
             lowercase: true
         },
+        exerciseName: { type: String, trim: true, maxlength: 120 },
         slotName: {
             type: String,
             trim: true

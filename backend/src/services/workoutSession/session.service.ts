@@ -76,6 +76,7 @@ export const startWorkout = async (userId: string) => {
 
             return {
                 exerciseSlug: selectedOption.exerciseSlug,
+                exerciseName: selectedOption.exercise.name,
                 slotName: slot.name,
                 trackingType: selectedOption.exercise.trackingType,
                 perSide: selectedOption.perSide,

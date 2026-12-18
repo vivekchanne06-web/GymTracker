@@ -20,6 +20,8 @@ export const updateWorkoutSetController: RequestHandler = async (
         weight,
         reps,
         durationSeconds,
+        distance,
+        resistance,
         completed
     } = req.body ?? {};
 
@@ -32,6 +34,8 @@ export const updateWorkoutSetController: RequestHandler = async (
             weight,
             reps,
             durationSeconds,
+            distance,
+            resistance,
             completed
         }
     );
