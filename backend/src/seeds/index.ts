@@ -2,31 +2,13 @@ import mongoose from "mongoose";
 import Exercise from "../models/exercise.model.ts";
 
 import { exerciseSeed } from "./exercise.seed.ts";
+import { upsertExerciseCatalog } from "./upsertExercises.ts";
 
 import "dotenv/config";
 import connectDB from "../config/db.ts";
 
 
-// Seed exercise library
-const seedExercises = async () => {
-    for (const exercise of exerciseSeed) {
-        await Exercise.updateOne(
-            { slug: exercise.slug },
-            { $set: exercise },
-            {
-                upsert: true,
-                runValidators: true
-            }
-        );
-    }
-
-    console.log(
-        `Successfully seeded ${exerciseSeed.length} exercises`
-    );
-};
-
-
-// Seed workout plans
+// Seed shared exercise catalog
 const seedDatabase = async () => {
     try {
         await connectDB();
@@ -38,7 +20,8 @@ const seedDatabase = async () => {
 
         console.log("Seeding database:", mongoose.connection.name);
 
-        await seedExercises();
+        await upsertExerciseCatalog();
+        console.log(`Successfully seeded ${exerciseSeed.length} exercises`);
 
         // Verify inserted records
         const exerciseCount = await Exercise.countDocuments();

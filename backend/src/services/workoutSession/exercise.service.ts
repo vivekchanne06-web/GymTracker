@@ -1,4 +1,4 @@
-import Exercise from "../../models/exercise.model.ts";
+import { getExerciseBySlug } from "../exercise.service.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
 
 import type {
@@ -57,12 +57,10 @@ export const replaceExercise = async (
         throw new Error("Invalid exercise alternative");
     }
 
-    const newExercise = await Exercise.findOne({
-        slug
-    }).lean();
+    const newExercise = await getExerciseBySlug(userId, slug, true);
 
     if (!newExercise) {
-        throw new Error("Replacement exercise not found");
+        throw new Error("Exercise not found");
     }
 
     const completedSets = currentExercise.sets.filter(
@@ -79,6 +77,7 @@ export const replaceExercise = async (
 
     const replacement: IWorkoutSessionExercise = {
         exerciseSlug: newExercise.slug,
+        exerciseName: newExercise.name,
         slotName: slot.name,
         trackingType: newExercise.trackingType,
         perSide: selectedOption.perSide,
@@ -130,7 +129,7 @@ export const addExercise = async (
     sessionId: string,
     exerciseSlug: string,
     sets: number = 3,
-    perSide: boolean = false
+    perSide?: boolean
 ) => {
     const session = await getEditableSession(userId, sessionId);
 
@@ -144,9 +143,7 @@ export const addExercise = async (
         );
     }
 
-    const exercise = await Exercise.findOne({
-        slug: exerciseSlug.trim().toLowerCase()
-    }).lean();
+    const exercise = await getExerciseBySlug(userId, exerciseSlug);
 
     if (!exercise) {
         throw new Error("Exercise not found");
@@ -154,8 +151,9 @@ export const addExercise = async (
 
     const newExercise: IWorkoutSessionExercise = {
         exerciseSlug: exercise.slug,
+        exerciseName: exercise.name,
         trackingType: exercise.trackingType,
-        perSide,
+        perSide: perSide ?? exercise.perSide ?? false,
         skipped: false,
 
         sets: Array.from(

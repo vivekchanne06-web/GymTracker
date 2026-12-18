@@ -51,7 +51,7 @@ export const addExerciseController: RequestHandler = async (
     const {
         exerciseSlug,
         sets = 3,
-        perSide = false
+        perSide
     } = req.body ?? {};
 
     if (
@@ -61,7 +61,7 @@ export const addExerciseController: RequestHandler = async (
         throw new Error("Invalid exercise slug");
     }
 
-    if (typeof perSide !== "boolean") {
+    if (perSide !== undefined && typeof perSide !== "boolean") {
         throw new Error("Invalid perSide value");
     }
 

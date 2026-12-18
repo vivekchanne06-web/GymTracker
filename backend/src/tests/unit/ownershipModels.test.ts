@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Types, type Model } from "mongoose";
 
+import CustomExercise from "../../models/customExercise.model.ts";
 import Profile from "../../models/profile.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
 import WorkoutSession from "../../models/workoutSession.model.ts";
@@ -12,7 +13,8 @@ const models: Model<any>[] = [
     Profile,
     WorkoutPlan,
     WorkoutSession,
-    BodyMeasurement
+    BodyMeasurement,
+    CustomExercise
 ];
 
 describe("User Ownership Models", () => {

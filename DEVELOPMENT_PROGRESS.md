@@ -265,3 +265,26 @@ Google-only registration and login, independent device sessions and revocation a
 The automated OAuth integration substitutes Google network calls. The live development sign-in was verified separately. The Chromium workout regression uses an isolated session. Earlier migration tests on disposable MongoDB exercised repeat application, ID preservation and workout-plan links.
 
 Before public release, verify deletion-route authorization and in-flight write safety, validate all ownership relationships, restore the backup into an isolated database, introduce shared rate limiting, settle account export and retention policies, integrate frontend authentication and onboarding, and verify production OAuth and HTTPS. [Security release requirements](docs/v2/05-SECURITY-REQUIREMENTS.md#public-release-requirements)
+
+
+## Phase 03 — Exercise Library
+
+**18 December 2026 · `feature/v2-exercise-library` · Backend implementation; verification pending.**
+
+Base: `develop/v2` at `5b3ddef` (Phase 02 merged). Reviewed the shared exercise schema, 101-entry seed, existing filters, workout plan/session lookups, performance history and approved separate custom exercise collection.
+
+- Expanded the seed to 138 exercises with categories, movement patterns, difficulty, instructions, muscles and per-side defaults.
+- Added authenticated private exercise creation, partial updates and archive, plus bounded search/filter/pagination across visible exercises.
+- Retained shared slugs and existing IDs; added owner-scoped custom lookup to workout plans, replacements, extra exercises, alternatives and progress. Account deletion cleans up private exercises.
+- Added distance and resistance set fields and new tracking modes, and exercise name snapshots for newly logged exercises.
+- Added focused catalog, validation, ownership, ID preservation, archive, tracking and API isolation tests.
+
+| Verification | Result |
+|---|---|
+| TypeScript backend build | Passed |
+| Unit tests | 396 passed in 20 files |
+| Full Vitest run | 410 passed; 197 integration tests skipped because MongoMemoryServer exited with SIGABRT during setup (19 suites blocked) |
+| Actual development database reseed | Not run |
+| GitHub Actions / final phase closure | Pending |
+
+No change to V1, frontend, external services or AI infrastructure. See [API contract](docs/v2/06-API-CONTRACTS.md#phase-03-exercise-catalog), [database design](docs/v2/03-DATABASE-DESIGN.md#phase-03--exercise-library-backend) and [migration strategy](docs/v2/04-MIGRATION-STRATEGY.md#phase-03-additive-catalog-upgrade).

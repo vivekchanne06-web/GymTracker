@@ -23,10 +23,20 @@ The development backend uses eight Mongoose collections. The migration operates 
 
 On 17 December 2026 all four existing workout plans were preserved and the four checked private collections had zero unowned records. Full validation of ownership relationships remains a release requirement. [Models](../../backend/src/models) · [Migration record](04-MIGRATION-STRATEGY.md)
 
+## Phase 03 — Exercise library (backend)
+
+The existing `exercises` collection remains shared and read-only through ordinary-user APIs. The additive catalog seed expands 101 existing definitions to 138; all original slugs and existing MongoDB IDs are preserved by upserting on slug. Legacy records remain readable before reseeding.
+
+Both shared and custom exercises reuse the exercise fields: name, permanent slug, primary/secondary muscles, equipment, exercise type, category, movement pattern, difficulty, instruction steps, tracking type, alternative slugs, per-side capability/default and active status. Private exercises live in the separate `customexercises` collection with immutable `userId`, normalized name and `isArchived`. They have a unique slug, a partial unique index for active `(userId, normalizedName)`, and an owner/archive/name lookup index. Server startup explicitly creates the private indexes because automatic indexing is disabled.
+
+Private slugs are `custom-<ObjectId>`, allocated by the server, never user-selected or rewritten when renamed. Keeping existing slug references avoids a workout-history migration; migrating all relationships to ObjectIds is deferred. New plan and workout lookups enforce ownership across both catalogs. Archiving excludes records from catalog results and new plan/extra-exercise selections, but owners can resolve them by slug for history and existing saved plans; those plans can still run until edited. Confirmed account deletion removes the owner's custom records.
+
+Existing set fields are unchanged; optional `distance` (km) and `resistance` (equipment-specific numeric level) support the added tracking modes. New session exercise entries snapshot `exerciseName`, tracking type, slug and per-side configuration. Existing historical sets are not rewritten. The metadata supports later strength assessment and recommendation work, but no AI is implemented.
+
 <details>
 <summary>Historical Phase 01 database design and future schema proposals</summary>
 
-The following design record includes proposed field names, indexes and collections for later phases. Use the Phase 02 tables above for the current storage contract.
+The following design record includes proposed field names, indexes and collections for later phases. Use the implemented Phase 02 and Phase 03 sections above for the current storage contract.
 
 ## 1. Database Strategy
 

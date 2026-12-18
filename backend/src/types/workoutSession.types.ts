@@ -17,11 +17,14 @@ export interface IWorkoutSet {
     weight?: number;
     reps?: number;
     durationSeconds?: number;
+    distance?: number; // kilometers
+    resistance?: number; // equipment resistance level
     completed: boolean;
 }
 
 export interface IWorkoutSessionExercise {
     exerciseSlug: string;
+    exerciseName?: string;
     slotName?: string;
     trackingType: TrackingType;
     perSide: boolean;

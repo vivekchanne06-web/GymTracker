@@ -6,14 +6,16 @@ Transform GymTracker from a personal workout tracker into a secure, multi-user, 
 
 ## Development Phases
 
+The original phase numbering below is the Phase 01 design roadmap. In the active implementation sequence, development ownership migration and onboarding backend were delivered in Phase 02; the Exercise Library is now execution Phase 03 (the original roadmap's item 05). Later phases remain unchanged and out of scope.
+
 | Phase | Module | Status |
 |---|---|---|
 | 00 | Codebase Audit and V2 Setup | Completed |
 | 01 | System Design and Database Architecture | Design complete |
-| 02 | Authentication and User Management | Backend verified in development, merge and formal closure pending |
+| 02 | Authentication and User Management | Completed; merged into develop/v2 at 5b3ddef |
 | 03 | Database Migration and User Data Isolation | Development ownership migration applied in Phase 02; full relationship validation and production migration outstanding |
 | 04 | User Profile and Fitness Onboarding | Backend implemented in Phase 02; frontend integration deferred |
-| 05 | Exercise Library Management | Pending |
+| 05 (execution 03) | Exercise Library Management | Backend implemented on feature branch; integration verification pending |
 | 06 | Personalized Workout Plans | Custom numbered days supported; broader plan features deferred |
 | 07 | Workout Tracking and Session Management | Existing workout flows support per-user sessions; later enhancements pending |
 | 08 | Progress Analytics and Body Measurements | Existing views and measurements scoped to the owner; later enhancements pending |

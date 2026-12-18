@@ -15,6 +15,7 @@ import {
 } from "./middleware/error.middleware.ts";
 
 import exerciseRoutes from "./routes/exercise.routes.ts";
+import customExerciseRoutes from "./routes/customExercise.routes.ts";
 import workoutPlanRoutes from "./routes/workoutPlan.routes.ts";
 import workoutSessionRoutes from "./routes/workoutSession.routes.ts";
 import workoutCalendarRoutes from "./routes/workoutCalendar.routes.ts";
@@ -105,6 +106,7 @@ api.use((_req, res, next) => {
 });
 api.use("/", profileRoutes);
 api.use("/exercises", exerciseRoutes);
+api.use("/custom-exercises", customExerciseRoutes);
 
 api.use("/workout-plans", workoutPlanRoutes);
 

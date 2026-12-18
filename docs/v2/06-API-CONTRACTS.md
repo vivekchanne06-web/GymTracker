@@ -40,7 +40,7 @@ The latest measurement is returned under `measurement` in the profile/onboarding
 
 ### Implemented fitness routes
 
-Paths below are relative to `/api/v1`. Route parameters beginning with a colon are placeholders. The exercise library is shared. Performance results, plans, workouts and derived views are private to the authenticated user.
+Paths below are relative to `/api/v1`. Route parameters beginning with a colon are placeholders. The shared exercise library is readable by authenticated users; Phase 03 also adds private exercises. Performance results, plans, workouts and derived views are private to the authenticated user.
 
 | Method | Path |
 |---|---|
@@ -66,10 +66,49 @@ Paths below are relative to `/api/v1`. Route parameters beginning with a colon a
 
 Workout history accepts `page`, `limit` and `status`. Defaults are page 1, limit 10 and status `Completed`. The maximum limit is 50. The response contains `data.workouts` and `data.pagination`. Plans rotate through the user's unarchived numbered days after the last completed day. Calendar classification uses their timezone and selected rest days.
 
+## Phase 03 exercise catalog
+
+All routes require an authenticated session and trusted origin for mutations. Paths are relative to `/api/v1`; the existing `/api` alias remains supported.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/exercises` | Search/filter the shared catalog and the requesting user's active private exercises |
+| GET | `/exercises/:slug` | Resolve shared or owned private exercise, including archived records for history |
+| GET | `/exercises/:slug/alternatives` | Active, accessible alternatives only |
+| GET | `/custom-exercises` | List only the current user's active private exercises |
+| POST | `/custom-exercises` | Create private exercise (201) |
+| PATCH | `/custom-exercises/:id` | Update allowed fields on an owned active exercise (200) |
+| DELETE | `/custom-exercises/:id` | Archive rather than physically delete (200) |
+
+List filters: `search` (literal case-insensitive name substring), `muscleGroup` (primary or secondary), `equipment`, `exerciseType`, `trackingType`, `category`, `movementPattern`, `difficulty`, `page` (1–100, default 1), `limit` (1–200, default 200). Filters are combined. Results are ordered by name then slug. The existing array envelope is preserved: `{success:true,data:[...],pagination:{page,limit,total,totalPages}}`. Existing clients may continue reading `data`; clients with more than 200 visible records must navigate pages.
+
+Private create payload:
+
+```json
+{
+  "name": "Single Arm Band Row",
+  "primaryMuscles": ["Back"],
+  "secondaryMuscles": ["Biceps"],
+  "equipment": "Resistance Band",
+  "exerciseType": "Compound",
+  "category": "Strength",
+  "movementPattern": "Horizontal Pull",
+  "difficulty": "Beginner",
+  "trackingType": "Resistance and Reps",
+  "perSide": true,
+  "instructions": ["Brace your torso.", "Pull the elbow back with control."],
+  "alternatives": ["band-row"]
+}
+```
+
+PATCH accepts partial exercise fields. IDs, slug, owner, normalized name and archive state are server-controlled; duplicate active names for one owner return 409. Other users' detail, progress, update and archive requests return 404. Attempts to reference another user's private exercise in a plan or alternatives fail validation. Shared records remain read-only.
+
+New tracking types: `Duration and Distance`, `Duration and Resistance`, `Resistance and Reps`. Workout set PATCH accepts `distance` in km and `resistance` as a non-negative equipment level; completed sets must supply the metrics required by their tracking type. Existing weight/reps/duration and dedicated cardio tracking remain unchanged. When omitted, new plan options and extra exercises use the catalog's `perSide` default. New workout logs snapshot the exercise name; archived records remain usable by existing saved plans but cannot be selected into new plans or extra exercises.
+
 <details>
 <summary>Historical Phase 01 API proposals and deferred endpoints</summary>
 
-The tables and payloads below are the original design record. In particular, custom exercises, templates, account export, asynchronous jobs and the proposed error envelope are outside the Phase 02 contract. Use the tables above for frontend integration.
+The tables and payloads below are the original design record. In particular, custom exercises, templates, account export, asynchronous jobs and the proposed error envelope are outside the Phase 02 contract. Use the implemented Phase 02 and Phase 03 tables above for frontend integration.
 
 ## 4. Exercise Endpoints
 

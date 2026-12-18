@@ -41,6 +41,8 @@ export const getPreviousExercisePerformance = async (
                 weight: set.weight,
                 reps: set.reps,
                 durationSeconds: set.durationSeconds,
+                distance: set.distance,
+                resistance: set.resistance,
                 perSide: exercise.perSide
             }))
     );

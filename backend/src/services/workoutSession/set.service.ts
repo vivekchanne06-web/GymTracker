@@ -16,6 +16,8 @@ type WorkoutSetUpdate = Partial<
         "weight" |
         "reps" |
         "durationSeconds" |
+        "distance" |
+        "resistance" |
         "completed"
     >
 >;
@@ -74,6 +76,15 @@ export const updateWorkoutSet = async (
         set.durationSeconds = data.durationSeconds;
     }
 
+    if (data.distance !== undefined) {
+        if (!Number.isFinite(data.distance) || data.distance < 0) throw new Error("Invalid distance");
+        set.distance = data.distance;
+    }
+    if (data.resistance !== undefined) {
+        if (!Number.isFinite(data.resistance) || data.resistance < 0) throw new Error("Invalid resistance");
+        set.resistance = data.resistance;
+    }
+
     // Update completion status
     if (data.completed !== undefined) {
         if (typeof data.completed !== "boolean") {
@@ -87,11 +98,14 @@ export const updateWorkoutSet = async (
     if (set.completed) {
         const requiresReps =
             exercise.trackingType === TrackingType.WEIGHT_REPS ||
-            exercise.trackingType === TrackingType.REPS;
+            exercise.trackingType === TrackingType.REPS ||
+            exercise.trackingType === TrackingType.RESISTANCE_REPS;
 
         const requiresDuration =
             exercise.trackingType === TrackingType.DURATION ||
-            exercise.trackingType === TrackingType.WEIGHT_DURATION;
+            exercise.trackingType === TrackingType.WEIGHT_DURATION ||
+            exercise.trackingType === TrackingType.DURATION_DISTANCE ||
+            exercise.trackingType === TrackingType.DURATION_RESISTANCE;
 
         const requiresWeight =
             exercise.trackingType === TrackingType.WEIGHT_REPS ||
@@ -108,6 +122,13 @@ export const updateWorkoutSet = async (
             throw new Error("Duration is required");
         }
 
+        if (exercise.trackingType === TrackingType.DURATION_DISTANCE && (!set.distance || set.distance <= 0)) {
+            throw new Error("Distance is required");
+        }
+        if ((exercise.trackingType === TrackingType.DURATION_RESISTANCE ||
+            exercise.trackingType === TrackingType.RESISTANCE_REPS) && set.resistance === undefined) {
+            throw new Error("Resistance is required");
+        }
         if (requiresWeight && set.weight === undefined) {
             throw new Error("Weight is required");
         }

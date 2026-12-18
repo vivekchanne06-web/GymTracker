@@ -281,3 +281,8 @@ Production migration requires:
 - Explicit owner approval.
 
 </details>
+
+
+## Phase 03 additive catalog upgrade
+
+No relationship rewrite, collection drop or production migration is required. Take a verified V2 development backup before applying `npm run seed` from `backend` with the existing development-only connection. The command reuses the existing shared exercise slugs, enriching matching documents in place and inserting only missing entries. It is safe to rerun on the intended development database; it does not touch workout plans, session history or V1. Private exercise indexes are created at backend startup. Confirm the shared count is at least the 138 seed entries, preserve all pre-existing IDs, and verify both original and new exercise routes. The real V2 seed has not been executed as part of branch implementation.
