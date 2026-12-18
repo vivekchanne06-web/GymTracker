@@ -269,7 +269,7 @@ Before public release, verify deletion-route authorization and in-flight write s
 
 ## Phase 03 — Exercise Library
 
-**18 December 2026 · `feature/v2-exercise-library` · Backend implementation and CI verified; development seed and merge pending.**
+**18 December 2026 · `feature/v2-exercise-library` · Backend implementation, CI, development reseed and startup verified.**
 
 Base: `develop/v2` at `5b3ddef` (Phase 02 merged). Reviewed the shared exercise schema, 101-entry seed, existing filters, workout plan/session lookups, performance history and approved separate custom exercise collection.
 
@@ -284,12 +284,19 @@ Base: `develop/v2` at `5b3ddef` (Phase 02 merged). Reviewed the shared exercise 
 | TypeScript backend build | Passed |
 | Unit tests | 396 passed in 20 files |
 | Full Vitest run | 410 passed; 197 integration tests skipped because MongoMemoryServer exited with SIGABRT during setup (19 suites blocked) |
-| Actual development database reseed | Not run |
+| Actual development database reseed | Passed: 101 original exercises enriched in place; 37 inserted; 138 total |
 | Full backend type check | Passed |
 | GitHub Actions backend CI | 41 test files, 607 tests passed; all coverage thresholds passed (statements 92.71%, branches 83.64%, functions 97.84%, lines 93.96%) |
 | GitHub Actions frontend CI | Passed, including browser workout regression |
-| Final phase closure | Pending actual V2 development reseed and merge |
+| Development data preservation | All 101 original exercise IDs preserved; 4 workout plans and 0 workout sessions unchanged in count; all 4 categories present |
+| Backup | 107 documents across 8 collections; archive 8,441 bytes; SHA-256 recorded; restore dry run passed |
+| Development backend startup | Passed; custom exercise indexes created; ownership check passed; server listening on port 3000 |
+| Phase closure | Backend scope and development verification complete; integrate via pull request to `develop/v2` |
 
 CI verified implementation commit `7f89c8f`: [Backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50235579284), [Frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50235579298). The sandbox MongoDB startup failure did not reproduce on GitHub Actions.
+
+Development verification on 18 December 2026 used `gymtracker_v2_dev` only. Pre-seed backup: `gymtracker_v2_pre_phase03_20261218_113839.archive.gz` (SHA-256 `FABBB40800A329570E632A1694EDC001EF3C6F56C79808F4D13945AA3AAC634A`). Actual isolated restore rehearsal remains outstanding. The developer verified original exercise IDs and record counts; plan and session values were not compared field by field. Application API isolation and tracking are covered by passing CI integration tests.
+
+Documentation checkpoint `dbd991b` also passed [backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50235772080) and [frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50235772088).
 
 No change to V1, frontend, external services or AI infrastructure. See [API contract](docs/v2/06-API-CONTRACTS.md#phase-03-exercise-catalog), [database design](docs/v2/03-DATABASE-DESIGN.md#phase-03--exercise-library-backend) and [migration strategy](docs/v2/04-MIGRATION-STRATEGY.md#phase-03-additive-catalog-upgrade).
