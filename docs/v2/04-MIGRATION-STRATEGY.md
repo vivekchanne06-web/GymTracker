@@ -1,8 +1,8 @@
 # GymTracker V2 — Database Migration Strategy
 
-## Phase 02 development migration
+## Phase 02 development migration (historical; before Phase 04 conversion)
 
-Run commands from `backend`. Stop application writes and take a restorable V2 backup before applying. The connection and migration both check for `gymtracker_v2_dev`. The following commands use the configured V2 URI.
+The following procedure is retained as a historical pre-conversion record. Do not rerun `migrate:ownership` against converted Phase 04 data: it expects flat legacy plan relationships. Run commands from `backend`. Stop application writes and take a restorable V2 backup before applying. The connection and migration both check for `gymtracker_v2_dev`. The following commands use the configured V2 URI.
 
 1. Run `npm run migrate:ownership` for a read-only count of owned and unowned records.
 2. Verify the legacy owner's identity and records independently. Set LEGACY_OWNER_ID to their MongoDB account ID and LEGACY_GOOGLE_SUB to their verified Google subject. Rerun the preview to check ownership, uniqueness and workout-plan links. A matching email alone cannot establish legacy ownership.
@@ -286,3 +286,35 @@ Production migration requires:
 ## Phase 03 additive catalog upgrade
 
 No relationship rewrite, collection drop or production migration is required. Take a verified V2 development backup before applying `npm run seed` from `backend` with the existing development-only connection. The command reuses the existing shared exercise slugs, enriching matching documents in place and inserting only missing entries. It is safe to rerun on the intended development database; it does not touch workout plans, session history or V1. Private exercise indexes are created at backend startup. Confirm the shared count is at least the 138 seed entries, preserve all pre-existing IDs, and verify both original and new exercise routes. On 18 December 2026 the developer took a 107-document, 8,441-byte backup of `gymtracker_v2_dev`, generated its SHA-256 digest, and completed a restore dry run. The seed then succeeded with 138 exercises (101 existing and 37 new); all 101 original IDs were preserved. Four workout plans and zero workout sessions remained unchanged in count. Backend startup created the custom exercise indexes and passed the ownership check. No actual isolated restoration rehearsal or field-by-field plan verification was performed; production migration remains separately gated.
+
+## Phase 04 — Workout program migration
+
+**21 December 2026 · Implemented and verified on `gymtracker_v2_dev` only.**
+
+The migration command is `npm run migrate:workout-programs` from `backend`, backed by [workoutPrograms.ts](../../backend/src/migrations/workoutPrograms.ts). Without flags it performs a read-only preview. Apply mode requires the separately verified `MIGRATION_HOST`, the expected database name and a MongoDB replica set (the development database uses Atlas).
+
+### Procedure
+
+1. Shut down application processes that can write to development data. Confirm that no active workouts exist. Confirm the database and host separately; never use V1 production credentials.
+2. Create a fresh, private, restorable archive of `gymtracker_v2_dev`, record its checksum and inspect a restore dry run. An actual isolated restore is still required for public release.
+3. Run `npm run migrate:workout-programs` and review owner relationships, exercise references, legacy counts and the proposed conversion. The script rejects invalid owners, mixed legacy/V2 data for the same owner, invalid day numbers, unresolved references, groups exceeding seven legacy days and ambiguous active program pointers.
+4. After approving the preview and verifying the backup, set `MIGRATION_HOST` to the verified host, then run `npm run migrate:workout-programs -- --apply`. Replacement indexes are created first; only the known obsolete `unique_user_workout_day` index is dropped if its definition matches.
+5. The record conversion uses a transaction. Legacy documents are grouped by owner and archive status in numbered-day order. The first document ID becomes the program ID; every original day ID remains embedded in `days` and is recorded in `legacyDayIds`. Remaining source documents are removed in the same transaction, after replacement. Non-archived programs are activated; archived groups stay archived. Existing workout sessions are not rewritten.
+6. Run the preview again; it should report zero remaining legacy days and zero further proposed conversions. Confirm migrated program contents, active profile pointers, unchanged historical sessions and the expected indexes; then restart the backend. If any count or relationship is unexpected, stop before allowing writes. Index writes occur outside the conversion transaction; a failed conversion requires review rather than blind retry or restoration over newer data.
+
+The migration leaves legacy day names, exercises, cardio and ordered IDs in the embedded days, initializes rotation with no advancement on skipped days, and creates a draft profile with defaults if one does not exist. Explicit muscle-group selections are not inferred from legacy data. The root program timestamps are not a complete copy of each old day’s document-level metadata; the backup retains the source documents.
+
+### Actual result
+
+| Verification | Observed |
+|---|---|
+| Backup | `gymtracker_v2_pre_phase04_20261221_131920.archive.gz` — 14,541 bytes; 144 documents in 9 collections |
+| Backup restore dry run | Passed (no records restored); checksum value not supplied in verification output |
+| Initial preview | 4 legacy workout days, 1 active program to create, 0 archived programs, 0 existing programs, 0 workout sessions |
+| Isolated replica-set test | Passed, including stable IDs, archived groups, owners, unchanged history and repeated apply |
+| Apply | Completed successfully; old workout-day index replaced |
+| Repeat preview | 0 legacy workout days, 0 proposed programs, 1 existing V2 program, 0 workout sessions |
+| Server restart | Passed on port 3000 without migration readiness warning |
+| Implementation CI | Backend and existing frontend regression workflows passed at `7bf3b50` |
+
+The developer verified the migration output and startup. A live field-by-field comparison and actual restore of the backed-up database have not been independently recorded. Production migration remains separately gated. Never rerun the historical ownership migration on converted data. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits).

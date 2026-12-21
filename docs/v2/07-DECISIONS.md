@@ -273,3 +273,18 @@ Superseded decisions must remain documented with references to their replacement
 Phase 02 implements the modular backend, document-level ownership, MongoDB sessions, embedded preferences and onboarding state, and the per-user active-workout index. A workout plan document represents a named, numbered day with exercise slots. Users can define their own split, timezone and rest days. Session exercises, sets and cardio inherit the parent workout owner. Historical measurements retain their original fields and units.
 
 The isolated development ownership migration was applied. Custom exercises, shared workout templates, AI tools, external health integrations, queues and distributed caching remain future or conditional decisions. Production migration requires separate approval. [Development verification](../../DEVELOPMENT_PROGRESS.md#phase-02-backend-verification) · [Release requirements](05-SECURITY-REQUIREMENTS.md#public-release-requirements)
+
+## 6. Decision status on 21 December 2026 — Phase 04
+
+ADR-007 (templates and personal plans), ADR-009 (historical snapshots), and ADR-011 (user-specific timezone and schedule) are implemented for the development backend.
+
+| Decision | Implementation and trade-off |
+|---|---|
+| Program storage | Retain `workoutplans` as a single collection and embed stable workout days. This avoids extra collections and preserves old IDs through `legacyDayIds`; older flat-plan reads are temporary compatibility paths. |
+| Shared templates | Define eleven static templates in application code; copying creates user-owned editable programs. No dedicated template collection or AI generator is necessary now. |
+| Scheduling | Resolve on demand using the active program, profile timezone/rest days, and recorded sessions. Pause, manual skip/reschedule and three schedule modes need no job queue. Missing-day attendance is inferred from current preferences. |
+| History | Snapshot planned sessions with the plan version/day and exercise metadata. Existing sessions are kept unchanged; no rewriting historical links to current plan content. |
+| Concurrency and migration | Use optimistic program versions, session uniqueness indexes and development-only transactional conversion. Index replacement occurs outside the transaction. Further cross-request lifecycle concurrency and real-backup restoration checks are release gates. |
+| Compatibility | Preserve legacy read endpoints and retire legacy mutations with 410 after migration. Frontend program authoring and snapshot-aware display remain future integration work. |
+
+Backend and frontend regression CI passed at `7bf3b50`. Preserve the modular monolith. Redis, BullMQ, vector search, MCP, AI orchestration, health-provider integration and new infrastructure remain deferred or conditional. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits).

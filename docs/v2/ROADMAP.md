@@ -6,7 +6,7 @@ Transform GymTracker from a personal workout tracker into a secure, multi-user, 
 
 ## Development Phases
 
-The original phase numbering below is the Phase 01 design roadmap. In the active implementation sequence, development ownership migration and onboarding backend were delivered in Phase 02; the Exercise Library is now execution Phase 03 (the original roadmap's item 05). Later phases remain unchanged and out of scope.
+The numbering below retains the Phase 01 design roadmap. In the active implementation sequence, ownership migration and onboarding backend were delivered in Phase 02, the Exercise Library in execution Phase 03 (original item 05), and Workout Plans and Flexible Splits in execution Phase 04 (original item 06). Later execution phases have not been started.
 
 | Phase | Module | Status |
 |---|---|---|
@@ -16,7 +16,7 @@ The original phase numbering below is the Phase 01 design roadmap. In the active
 | 03 | Database Migration and User Data Isolation | Development ownership migration applied in Phase 02; full relationship validation and production migration outstanding |
 | 04 | User Profile and Fitness Onboarding | Backend implemented in Phase 02; frontend integration deferred |
 | 05 (execution 03) | Exercise Library Management | Completed: backend, CI, development reseed, ID preservation and startup verified |
-| 06 | Personalized Workout Plans | Custom numbered days supported; broader plan features deferred |
+| 06 (execution 04) | Personalized Workout Plans and Flexible Splits | Backend, development migration and implementation CI verified; documentation and merge pending |
 | 07 | Workout Tracking and Session Management | Existing workout flows support per-user sessions; later enhancements pending |
 | 08 | Progress Analytics and Body Measurements | Existing views and measurements scoped to the owner; later enhancements pending |
 | 09 | AI Workout Recommendation Engine | Pending |
@@ -71,4 +71,10 @@ Each chat must review the existing codebase and V2 documentation before implemen
 
 ## Current priority
 
-Phase 03 Exercise Library backend and development reseed are verified. The 138-entry shared catalog retains all 101 original exercise IDs, and the four migrated plans remain present in V2 development. No later execution phase has been started. Public release requires further deletion and ownership review, an actual restore rehearsal, shared rate limiting, export and retention policies, frontend integration, and production OAuth and HTTPS verification. AI, health integrations and distributed infrastructure remain future work. [Phase 02 record](../../DEVELOPMENT_PROGRESS.md#phase-02-backend-verification) · [Public-release requirements](05-SECURITY-REQUIREMENTS.md#public-release-requirements)
+Execution Phase 04 — Workout Plans and Flexible Splits.
+
+Backend implementation, development migration and 676 local backend tests have passed, including all four existing coverage thresholds. Both GitHub CI workflows passed for implementation commit `7bf3b50`. Documentation and merge into `develop/v2` remain before formal phase closure.
+
+The shared exercise catalog remains at 138 entries; the four original training days were consolidated into one V2 program. No subsequent execution phase has started, and no frontend implementation or production deployment is included in Phase 04.
+
+Public release requires further lifecycle/deletion/ownership review, an actual isolated backup restore, shared rate limiting, export and retention policies, frontend integration, and production OAuth and HTTPS verification. AI, health integrations and distributed infrastructure remain future work. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits) · [Public-release requirements](05-SECURITY-REQUIREMENTS.md#public-release-requirements)

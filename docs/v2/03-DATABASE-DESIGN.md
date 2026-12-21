@@ -1,6 +1,6 @@
 # GymTracker V2 — Database Architecture
 
-## Implemented storage in Phase 02
+## Implemented storage in Phase 02 (historical checkpoint)
 
 The development backend uses eight Mongoose collections. The migration operates on `gymtracker_v2_dev`. The four private fitness collections carry an immutable `userId`. History, summaries, calendars and analytics query these records with the session owner. Embedded fields inherit their parent document's ownership.
 
@@ -33,10 +33,29 @@ Private slugs are `custom-<ObjectId>`, allocated by the server, never user-selec
 
 Existing set fields are unchanged; optional `distance` (km) and `resistance` (equipment-specific numeric level) support the added tracking modes. New session exercise entries snapshot `exerciseName`, tracking type, slug and per-side configuration. Existing historical sets are not rewritten. The metadata supports later strength assessment and recommendation work, but no AI is implemented.
 
+## Phase 04 — Workout program storage
+
+This section supersedes the Phase 02 numbered-day storage and index definitions. The backend continues to use the existing `workoutplans` collection (both legacy and `WorkoutProgram` models address the same collection). Normal V2 program documents have `schemaVersion: 2` and no top-level numbered `day`.
+
+| Structure | Fields / relationship |
+|---|---|
+| Workout program | Immutable `userId`, `name`, optional `description`, `source` (manual/template; AI reserved), optional `templateId`/`templateVersion`, embedded `days`, `schedule`, `isDraft`, `isArchived`, `version`, `schemaVersion`, optional immutable `legacyDayIds`, timestamps |
+| Workout day | Stable embedded ObjectId, `name`, optional `split`, muscle groups, exercise slots, optional cardio routine |
+| Exercise slot and option | Name, working sets, optional warmup sets, alternative exercise slugs, optional repetition/duration ranges, rest seconds, per-side flag, optional weight/distance/resistance targets |
+| Schedule | `mode` (fixed-weekly/rotation/flexible-weekly), weekday-to-day ObjectId assignments (Sunday = 0), `advanceOnSkip`, `paused` |
+| Profile | Optional nullable `activeWorkoutPlanId` pointing to an owned, published, non-archived program; timezone/rest days/training-days-per-week remain in the existing profile |
+| Workout session | New optional `workoutDayId`, `planVersion`, `timezone`, `skipAction`, `advancesRotation`, `rescheduledTo`, and `planSnapshot` containing the day and exercise slugs/names/tracking types. New sets can have `isWarmup`. Freestyle sessions may omit `workoutPlanId`. |
+
+Validation prevents duplicate embedded day IDs, invalid or duplicate fixed-weekly weekday assignments, and publishing an empty or unusable program. The existing profile training-days-per-week range is 1–7. Working sets plus warmup sets are limited to 30 per exercise slot. Exercise targets must match the catalog's tracking type. Existing archived exercise references are allowed in their original day on edit, but new programs cannot select archived exercises. Historical records predating snapshots remain readable using their original fields.
+
+**Index migration:** `unique_user_legacy_workout_day` is a partial unique index on `{userId: 1, day: 1}`, restricted to numeric legacy `day` fields. `user_workout_programs` indexes `{userId: 1, updatedAt: -1}`. The old non-partial `unique_user_workout_day` is retired. Existing session indexes continue enforcing one in-progress session per user and one occupied training date per user. The program model uses version key `version` with optimistic concurrency; its indexes are created explicitly during migration.
+
+The eleven shared workout templates are defined in code, not another collection. The development migration consolidated the four legacy day documents into one program; original IDs are stored in embedded days and `legacyDayIds` for historical lookup. The existing nine collections remain sufficient. [Migration details](04-MIGRATION-STRATEGY.md#phase-04--workout-program-migration) · [API contract](06-API-CONTRACTS.md#phase-04--workout-programs-and-scheduling).
+
 <details>
 <summary>Historical Phase 01 database design and future schema proposals</summary>
 
-The following design record includes proposed field names, indexes and collections for later phases. Use the implemented Phase 02 and Phase 03 sections above for the current storage contract.
+The following design record includes proposed field names, indexes and collections for later phases. Use the implemented Phase 02, Phase 03 and Phase 04 sections above for the current storage contract; later implemented sections supersede historical definitions.
 
 ## 1. Database Strategy
 

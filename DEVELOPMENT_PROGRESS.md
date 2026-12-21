@@ -1,6 +1,6 @@
 # GymTracker development progress
 
-Earlier entries are dated V1 and V2 design records. The [Phase 02 verification record](#phase-02-backend-verification) gives the current development status.
+Earlier entries are dated V1 and V2 implementation/design records. The [Phase 04 verification record](#phase-04--workout-plans-and-flexible-splits) gives the current development status.
 
 ## Scope
 Steps 77–94 continue the existing React and Express implementation. Production records and API contracts are preserved. Test runs use disposable databases or fixtures.
@@ -300,3 +300,45 @@ Development verification on 18 December 2026 used `gymtracker_v2_dev` only. Pre-
 Documentation checkpoint `dbd991b` also passed [backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50235772080) and [frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50235772088).
 
 No change to V1, frontend, external services or AI infrastructure. See [API contract](docs/v2/06-API-CONTRACTS.md#phase-03-exercise-catalog), [database design](docs/v2/03-DATABASE-DESIGN.md#phase-03--exercise-library-backend) and [migration strategy](docs/v2/04-MIGRATION-STRATEGY.md#phase-03-additive-catalog-upgrade).
+
+## Phase 04 — Workout Plans and Flexible Splits
+
+**21 December 2026 · `feature/v2-workout-plans-splits` · Backend, development migration and implementation CI verified; documentation review and merge pending.**
+
+Base: `develop/v2` at `19b75ac` (Phase 03 merged). Implementation commit: [`7bf3b50`](https://github.com/vivekchanne06-web/GymTracker/commit/7bf3b50).
+
+### Implemented
+
+- Introduced user-owned V2 workout programs in the existing `workoutplans` collection, with stable embedded workout-day IDs, drafts, archiving, duplication, an active program pointer, and optimistic concurrency.
+- Added eleven shared, copyable templates and manual program creation, editing and validation. Templates are code-defined; AI generation is deferred.
+- Added fixed-weekly, rotation and flexible-weekly scheduling; local-date/timezone resolution; fixed rest days; pause and resume; configurable skip advancement and manual rescheduling.
+- Integrated planned and freestyle sessions, warmup sets, tracking targets, optional cardio and cardio-only completion. New planned sessions preserve plan versions and snapshots including exercise metadata.
+- Preserved owner-scoped exercise validation and historical references. Retained compatible workout-plan read APIs and retired flat write APIs with HTTP 410 after migration.
+- Added program model/validator/schedule tests, isolated replica-set migration coverage, API and session integration tests and updated exercise/auth regressions.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| TypeScript check and backend build | Passed during implementation |
+| Local backend Vitest run | 676/676 tests passed in 47 files |
+| Local coverage | Statements 90.49%, branches 81.01%, functions 96.70%, lines 91.39%; all existing thresholds passed |
+| Backend CI | [Passed](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50761896893) |
+| Existing frontend regression CI | [Passed](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50761896997); no frontend implementation changes |
+| Isolated migration test | Passed: ownership, archived days, stable IDs, unchanged history and repeat execution |
+| Actual development migration | Passed; four legacy workout-day documents converted into one V2 program; repeat preview showed no remaining legacy documents |
+| Development backend startup | Passed on port 3000; no migration readiness warning |
+| Documentation and pull request | Review, CI of final documentation commit and merge pending |
+
+### Development data and migration
+
+- Target: `gymtracker_v2_dev` only. Preview: four legacy days, one program to create, zero existing workout sessions. Apply completed and the repeat preview reported zero legacy days, one existing V2 program and zero sessions.
+- The backup `gymtracker_v2_pre_phase04_20261221_131920.archive.gz` was 14,541 bytes and contained 144 documents across nine collections (138 exercises, four legacy workout days, one user and one auth session, with the other collections empty). Restore dry run completed. The checksum value was not included in the supplied verification output; keep the backup and checksum privately.
+- The migration consolidates source documents, preserves the legacy day IDs as embedded IDs and aliases, initializes the active program pointer and replaces the old index. Actual field-by-field verification of the live migrated record and full backup restoration are not independently recorded; the isolated migration test verifies ID/history preservation with fixtures.
+- No V1 production migration or public deployment was performed.
+
+### Remaining release work
+
+V2 frontend authentication, onboarding, program authoring and snapshot-aware workout screens remain outstanding. Full isolated backup restoration, concurrent lifecycle/deletion review, ownership relationship review, shared rate limiting, export/retention policies and production authentication/transport verification remain release gates. AI, health integrations, queues and distributed infrastructure are out of scope. The local coverage log also contains a Mongoose deprecation warning for the `new` update option; it did not fail either the tests or CI.
+
+[API contracts](docs/v2/06-API-CONTRACTS.md#phase-04--workout-programs-and-scheduling) · [Database design](docs/v2/03-DATABASE-DESIGN.md#phase-04--workout-program-storage) · [Migration record](docs/v2/04-MIGRATION-STRATEGY.md#phase-04--workout-program-migration) · [Release requirements](docs/v2/05-SECURITY-REQUIREMENTS.md#public-release-requirements).
