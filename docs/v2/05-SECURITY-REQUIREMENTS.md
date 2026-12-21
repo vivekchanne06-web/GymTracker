@@ -263,19 +263,29 @@ Audit logs must exclude passwords, session tokens, unnecessary health informatio
 
 Cross-user tests must use at least two independent user accounts.
 
+## Phase 04 — Workout program security
+
+All program and scheduling routes run behind the authenticated API router, with existing origin-based CSRF checks for mutations. Program CRUD and lifecycle operations scope reads and writes to the server-derived user ID; a different user's program returns 404. Shared/private exercise targets are validated against catalog tracking types and ownership. Client-supplied owner, source and template provenance are not trusted as authority.
+
+Program edits and schedule updates require a numeric current version and use optimistic concurrency. Stale versions return 409. Activation/deactivation and archiving check active-workout constraints; the session indexes prevent duplicate in-progress sessions and occupied local training dates. Planned sessions retain snapshots, so later plan edits do not modify previous workout records. Cross-request races between lifecycle checks and concurrent session starts still require a focused release review; the checks are not an atomic transaction across all lifecycle operations.
+
+Development migration verifies database and host, validates relationships, requires a pre-apply backup and stopped writes, and converts records transactionally. The startup guard prevents personal API use until ownership and program index readiness are satisfied. Legacy mutation endpoints return 410 after cutover.
+
+Integration tests verify unauthorized requests, cross-user program and exercise access, stale edits, active-workout lifecycle conflicts, reschedules and preserved history. The isolated migration test verifies owner isolation, archived days and stable historical IDs. Both implementation CI workflows passed at `7bf3b50`; passing tests are not a complete production security audit.
+
 ## Public release requirements
 
-Phase 02 is verified in development. V2 is not ready for public deployment.
+Phases 02–04 are verified within their development scope. V2 is not ready for public deployment.
 
 | Outstanding work | Release evidence needed |
 |---|---|
 | Account deletion concurrency | Show that simultaneous requests, already-authorized writes and interrupted cleanup cannot leave private records behind. |
 | Deletion-route authorization | Verify the authenticated owner, recent session, trusted origin and confirmation on each mounted deletion route. |
-| Ownership relationships | Validate owner references and cross-collection links throughout private data, including the relationship between workouts and plans. |
+| Ownership relationships and workout lifecycle concurrency | Validate owner references and cross-collection links, including embedded legacy day aliases, profile active-program pointers, freestyle sessions and races between activation/archive and start/skip. |
 | Backup restoration | Perform an actual restore into an isolated database and verify counts, links and ownership. The recorded dry-run passed. |
 | Rate limiting | Verify shared enforcement across application instances. Current limiters are process-local. |
 | Export and retention | Deliver owner-only account export and define retention, including deletion and backup handling. |
 | V2 frontend | Integrate Google sign-in, callback handling, session expiry, logout and resumable onboarding. |
 | Production authentication and transport | Verify the production Google client and callback, allowed origins, HTTPS and Secure cookie behavior end to end. |
 
-Live Google registration and login passed in development on 17 December 2026. Merge, formal closure and public deployment remain pending. [Development verification](../../DEVELOPMENT_PROGRESS.md#phase-02-backend-verification)
+Live Google registration and login passed in development on 17 December 2026. Phase 04 development migration, 676 local backend tests and implementation CI passed on 21 December 2026. Phase 04 merge, frontend integration and public deployment remain pending. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits)

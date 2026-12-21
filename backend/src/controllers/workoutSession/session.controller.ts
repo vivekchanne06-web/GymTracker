@@ -8,6 +8,9 @@ import {
     finishWorkout
 } from "../../services/workoutSession.service.ts";
 
+import {
+    WorkoutSkipAction
+} from "../../types/workoutSession.types.ts";
 
 // Get currently active workout
 export const getActiveWorkoutController: RequestHandler = async (
@@ -24,39 +27,67 @@ export const getActiveWorkoutController: RequestHandler = async (
 
 
 // Start or resume workout
-export const startWorkoutController: RequestHandler = async (
-    req,
-    res
-) => {
-    const session = await startWorkout(req.auth!.userId);
+export const startWorkoutController: RequestHandler =async (req, res) => {
+        const freestyle = req.body?.freestyle;
 
-    res.status(200).json({
-        success: true,
-        data: session
-    });
+        if (
+            freestyle !== undefined &&
+            typeof freestyle !== "boolean"
+        ) {
+            throw new Error("Invalid freestyle option");
+        }
+
+        const session = await startWorkout(
+            req.auth!.userId,
+            freestyle === true
+        );
+
+        res.status(200).json({
+            success: true,
+            data: session
+        });
 };
 
 
 // Skip today's workout
-export const skipTodayWorkoutController: RequestHandler = async (
-    req,
-    res
-) => {
-    const reason = req.body?.reason;
+export const skipTodayWorkoutController: RequestHandler =async (req, res) => {
+        const {
+            reason,
+            action = WorkoutSkipAction.SKIP,
+            rescheduledTo,
+            advanceRotation
+        } = req.body ?? {};
 
-    if (reason !== undefined && typeof reason !== "string") {
-        throw new Error("Invalid skip reason");
-    }
+        if (
+            reason !== undefined &&
+            typeof reason !== "string"
+        ) {
+            throw new Error("Invalid skip reason");
+        }
 
-    const session = await skipTodayWorkout(
-        req.auth!.userId,
-        reason
-    );
+        if (!Object.values(WorkoutSkipAction).includes(action)) {
+            throw new Error("Invalid workout skip action");
+        }
 
-    res.status(200).json({
-        success: true,
-        data: session
-    });
+        if (
+            advanceRotation !== undefined &&
+            typeof advanceRotation !== "boolean"
+        ) {
+            throw new Error("Invalid rotation advancement");
+        }
+
+        const session = await skipTodayWorkout(
+            req.auth!.userId,
+            reason,
+            action,
+            rescheduledTo,
+            advanceRotation
+        );
+
+        res.status(200).json({
+            success: true,
+            data: session
+        });
 };
 
 

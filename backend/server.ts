@@ -8,42 +8,44 @@ import User from "./src/models/user.model.ts";
 import AuthSession from "./src/models/authSession.model.ts";
 import OAuthTransaction from "./src/models/oauthTransaction.model.ts";
 import CustomExercise from "./src/models/customExercise.model.ts";
+import { workoutProgramsReady } from "./src/migrations/workoutPrograms.ts";
 
 const PORT = process.env.PORT || 3000;
 
 const startServer = async (): Promise<void> => {
-    try {
-        console.log("Connecting to MongoDB...");
-        await connectDB();
+  try {
+    console.log("Connecting to MongoDB...");
+    await connectDB();
 
-        console.log("Creating authentication and custom exercise indexes...");
-        await Promise.all([
-            User.createIndexes(),
-            AuthSession.createIndexes(),
-            OAuthTransaction.createIndexes(),
-            CustomExercise.createIndexes()
-        ]);
+    console.log("Creating authentication and custom exercise indexes...");
+    await Promise.all([
+      User.createIndexes(),
+      AuthSession.createIndexes(),
+      OAuthTransaction.createIndexes(),
+      CustomExercise.createIndexes(),
+    ]);
 
-        console.log("Checking database ownership...");
-        app.locals.ownershipPending = !await ownershipReady();
+    console.log("Checking database ownership...");
+    app.locals.ownershipPending = !(
+      (await ownershipReady()) && (await workoutProgramsReady())
+    );
 
-        if (app.locals.ownershipPending) {
-            console.warn(
-                "Personal APIs unavailable until ownership migration and restart"
-            );
-        }
+    if (app.locals.ownershipPending) {
+      console.warn(
+        "Personal APIs unavailable until required migrations are completed",
+      );
+    }
 
-        app.listen(PORT, () => {
-            console.log(`Server is running on port ${PORT}`);
-        });
-
-    } catch (error) {
+    app.listen(PORT, () => {
+      console.log(`Server is running on port ${PORT}`);
+    });
+  } catch (error) {
     console.error(
-        "Server startup failed:",
-        error instanceof Error ? error.name : "Unknown error"
+      "Server startup failed:",
+      error instanceof Error ? error.name : "Unknown error",
     );
     process.exit(1);
-}
+  }
 };
 
 await startServer();

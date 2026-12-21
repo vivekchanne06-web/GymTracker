@@ -2,7 +2,7 @@
 
 ## 1. API Architecture
 
-The Phase 02 backend serves a versioned REST API.
+The V2 backend serves a versioned REST API. The implemented Phase 04 contract below supersedes older numbered-day write endpoints.
 
 - Base path: `/api/v1`
 - Data format: JSON
@@ -31,7 +31,7 @@ Use `/api/v1` as the base URL. The authenticated account, profile and fitness ro
 | GET, PATCH | /onboarding | Read progress or save partial profile fields and nested preferences |
 | POST | /onboarding/complete | Complete after saving name, dateOfBirth, height and fitnessGoals |
 | POST | /body-measurements | Append a measurement shared by the profile, onboarding and analytics views |
-| PUT, DELETE | /workout-plans/:day | Save or archive a numbered day. PUT accepts name, split, exercises and optional cardio |
+| PUT, DELETE | /workout-plans/:day | Historical Phase 02 numbered-day writes; retired in Phase 04 (HTTP 410). Use the program endpoints below. |
 | DELETE | /account | Send `{"confirmation":"DELETE"}` within 15 minutes of sign-in |
 
 Use ISO date strings, a timezone such as `Asia/Kolkata`, and `metric` or `imperial` display units. `restDays` accepts weekday numbers starting at Sunday (0), including an empty list. Send `lifestyle`, `activityLevel`, `trainingExperience`, `trainingStartedAt`, `availableEquipment`, `trainingPreferences`, `trainingDaysPerWeek`, `existingRoutine` and `previousStrength` as profile or onboarding fields. Preferences do not convert historical measurement values.
@@ -64,7 +64,7 @@ Paths below are relative to `/api/v1`. Route parameters beginning with a colon a
 | GET, PATCH, DELETE | `/body-measurements/:measurementId` |
 | GET | `/body-analytics/composition`, `/body-analytics/progress`, `/dashboard` |
 
-Workout history accepts `page`, `limit` and `status`. Defaults are page 1, limit 10 and status `Completed`. The maximum limit is 50. The response contains `data.workouts` and `data.pagination`. Plans rotate through the user's unarchived numbered days after the last completed day. Calendar classification uses their timezone and selected rest days.
+Workout history accepts `page`, `limit` and `status`. Defaults are page 1, limit 10 and status `Completed`. The maximum limit is 50. The response contains `data.workouts` and `data.pagination`. Legacy reads fall back to rotation through unarchived legacy days when no V2 program is active. V2 reads use the active program and its schedule. Calendar classification uses the user's timezone and selected rest days, plus recorded session status and V2 scheduling rules.
 
 ## Phase 03 exercise catalog
 
@@ -105,10 +105,96 @@ PATCH accepts partial exercise fields. IDs, slug, owner, normalized name and arc
 
 New tracking types: `Duration and Distance`, `Duration and Resistance`, `Resistance and Reps`. Workout set PATCH accepts `distance` in km and `resistance` as a non-negative equipment level; completed sets must supply the metrics required by their tracking type. Existing weight/reps/duration and dedicated cardio tracking remain unchanged. When omitted, new plan options and extra exercises use the catalog's `perSide` default. New workout logs snapshot the exercise name; archived records remain usable by existing saved plans but cannot be selected into new plans or extra exercises.
 
+## Phase 04 — Workout programs and scheduling
+
+All endpoints below require the authenticated session; state-changing operations require a trusted Origin. Paths are relative to `/api/v1` (and the existing `/api` alias). The session supplies `userId`; request values cannot assign ownership or template provenance.
+
+### Program and template endpoints
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/workout-plans/programs` | List owned programs; `includeArchived=true` includes archived records (200) |
+| POST | `/workout-plans/programs` | Create a manual program (201) |
+| GET | `/workout-plans/programs/:id` | Read an owned program (200) |
+| PUT | `/workout-plans/programs/:id` | Replace editable program fields, with current `version` (200) |
+| DELETE | `/workout-plans/programs/:id` | Archive rather than delete (200); clears matching active pointer |
+| POST | `/workout-plans/programs/:id/activate` | Activate an owned published, non-archived program (200) |
+| POST | `/workout-plans/programs/:id/deactivate` | Clear the matching active pointer (200) |
+| POST | `/workout-plans/programs/:id/duplicate` | Copy program with new day IDs and remapped weekday assignments; optional `name` (201) |
+| PATCH | `/workout-plans/programs/:id/schedule` | Update top-level scheduling fields with current `version` (200) |
+| GET | `/workout-templates` | List shared templates (200) |
+| GET | `/workout-templates/:id` | Get a template (200) |
+| POST | `/workout-templates/:id/copy` | Create an independent owned program from the template; optional `name` (201) |
+| GET | `/workout-plans/schedule/current` | Resolve the schedule for today's local date (200) |
+| GET | `/workout-plans/schedule/next` | Find the next scheduled workout within 30 calendar days (200) |
+
+Template IDs: `full-body`, `upper-lower`, `push-pull-legs`, `bro-split`, `arnold-split`, `strength`, `powerbuilding`, `calisthenics`, `home-workout`, `hybrid`, `custom`. The custom template creates an empty draft. There is no AI generation endpoint in Phase 04.
+
+Example create request:
+
+```json
+{
+  "name": "My Strength Program",
+  "days": [
+    {
+      "name": "Chest",
+      "muscleGroups": ["Chest"],
+      "exercises": [
+        {
+          "name": "Flat Press",
+          "sets": 3,
+          "warmupSets": 1,
+          "options": [
+            {
+              "exerciseSlug": "barbell-bench-press",
+              "minReps": 8,
+              "maxReps": 12,
+              "restSeconds": 90
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "schedule": {
+    "mode": "rotation",
+    "weekdays": [],
+    "advanceOnSkip": false,
+    "paused": false
+  },
+  "isDraft": false
+}
+```
+
+Optional program fields include `description`. Day fields include stable `_id` (supply on edit to preserve identity), `split`, `muscleGroups` and `cardio`. Exercise options support optional `minReps`/`maxReps`, `minDuration`/`maxDuration`, `restSeconds`, `perSide`, `targetWeight`, `targetDistance` and `targetResistance` subject to tracking compatibility. The service defaults rest and per-side configuration from the profile/catalog where omitted. `isDraft` defaults to true on creation; published programs must have usable days. Source, IDs and archival state are server-controlled apart from stable day references in the editable payload.
+
+On PUT, send the editable program (including `name`, `days` and `schedule`) plus its current numeric `version`; omitted `isDraft` is retained. Program versions change on saves; stale versions return 409. A published program cannot return to draft. Activation/deactivation return `data.activeWorkoutPlanId` and `data.deactivated` respectively. Activation/deactivation are blocked during an unfinished workout; archiving checks unfinished workouts associated with the program. Invalid input returns 400; nonexistent or other-user resources return 404.
+
+### Schedule semantics
+
+- `rotation`: choose the next stored day after the last completed or explicitly advancing skipped workout.
+- `fixed-weekly`: assign days using `weekdays: [{ weekday: 1, workoutDayId: "<day ID>" }]`, with Sunday = 0 and Saturday = 6. Unassigned weekdays are rest days; assignments must be distinct and reference days in the same program.
+- `flexible-weekly`: follow rotation while counting completed local training dates in the Monday-start week against profile `trainingDaysPerWeek` (1–7).
+- `paused` and profile `preferences.restDays` are respected. PATCH schedule sends a partial object at the top level with `version`, e.g. `{"version":0,"paused":true}`. Clear weekday assignments when switching away from fixed-weekly.
+- Current schedule returns `date`, `timezone`, `status`, `programId`, `programName`, `day`, `restDays`, `trainingDaysPerWeek`, `completedThisWeek` and `rescheduledWorkout`. Status values: `workout`, `rest`, `paused`, `freestyle`, `weekly-target-reached`, `no-workout`, `rescheduled`.
+- Next schedule returns `date`, `timezone`, `programId`, `programName` and `day`, or null when no planned day is found. It excludes today's date when already occupied. Calendar/day session status is separate from schedule resolution.
+
+### Workout sessions and history
+
+`POST /workouts/start` accepts optional `freestyle: true` to start without a planned day. Without an active V2 program, the server can fall back to legacy plans where present, otherwise to freestyle. An active session is resumed before creating another; configured rest days and completed/skipped training dates prevent starting another session that day.
+
+`POST /workouts/skip` accepts optional `reason`, `action` (`skip`, `rest`, `reschedule`; default `skip`), `advanceRotation` (boolean), and `rescheduledTo` (YYYY-MM-DD, required for reschedule). Reschedule must be a future local date within 30 days, not a configured rest day, with a scheduled program day and no other pending reschedule. Rest and reschedule do not advance rotation. Skip uses the explicit override or the program's default.
+
+Completed workout sessions require at least one completed set or positive logged cardio duration. New sessions include optional program and day IDs, plan version, local date, timezone, skip metadata and an embedded plan snapshot. Historical sessions remain readable when the program changes or is archived. Missing-day attendance classifications are inferred at read time from current preferences, not immutable history.
+
+### Compatibility
+
+GET `/workout-plans` projects the active V2 program's days into the original plan shape, or reads legacy plans when no active V2 program exists. GET `/workout-plans/next` returns the next enriched planned day or null. PUT and DELETE `/workout-plans/:day` return 410 after the V2 migration; use the program API. No frontend program management or snapshot-aware display integration has been implemented.
+
 <details>
 <summary>Historical Phase 01 API proposals and deferred endpoints</summary>
 
-The tables and payloads below are the original design record. In particular, custom exercises, templates, account export, asynchronous jobs and the proposed error envelope are outside the Phase 02 contract. Use the implemented Phase 02 and Phase 03 tables above for frontend integration.
+The tables and payloads below are the original Phase 01 design record, not the current API contract. Use the implemented Phase 02–04 sections above for frontend integration. Account export, asynchronous jobs, AI and other deferred endpoints remain proposals.
 
 ## 4. Exercise Endpoints
 

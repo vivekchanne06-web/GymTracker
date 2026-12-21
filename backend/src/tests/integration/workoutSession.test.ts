@@ -55,7 +55,6 @@ const startTestWorkout = async () => {
     return response.body.data;
 };
 
-
 // Complete the first set of a workout
 const completeFirstSet = async (sessionId: string) => {
 
@@ -116,6 +115,36 @@ describe("Workout Session API", () => {
         expect(response.body.data).toBeNull();
 
     });
+
+    it("completes a cardio-only freestyle workout", async () => {
+    const start = await client(app)
+        .post("/api/workouts/start")
+        .send({ freestyle: true });
+
+    expect(start.status).toBe(200);
+    expect(start.body.data.exercises).toHaveLength(0);
+    expect(start.body.data.workoutPlanId).toBeUndefined();
+
+    const sessionId = start.body.data._id;
+
+    const cardio = await client(app)
+        .post(`/api/workouts/${sessionId}/cardio`)
+        .send({
+            type: "Walking",
+            intensity: "Low",
+            durationMinutes: 20
+        });
+
+    expect(cardio.status).toBe(200);
+
+    const finish = await client(app)
+        .patch(`/api/workouts/${sessionId}/finish`)
+        .send({});
+
+    expect(finish.status).toBe(200);
+    expect(finish.body.data.status)
+        .toBe(WorkoutStatus.COMPLETED);
+});
 
 
     // ==========================================

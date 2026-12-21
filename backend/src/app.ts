@@ -24,6 +24,7 @@ import profileRoutes from "./routes/profile.routes.ts";
 import bodyMeasurementRoutes from "./routes/bodyMeasurement.routes.ts";
 import bodyAnalyticsRoutes from "./routes/bodyAnalytics.routes.ts";
 import dashboardRoutes from "./routes/dashboard.routes.ts";
+import workoutProgramRoutes from "./routes/workoutProgram.routes.ts";
 
 const app = express();
 
@@ -108,7 +109,9 @@ api.use("/", profileRoutes);
 api.use("/exercises", exerciseRoutes);
 api.use("/custom-exercises", customExerciseRoutes);
 
-api.use("/workout-plans", workoutPlanRoutes);
+api.use("/", workoutProgramRoutes);
+
+api.use("/workout-plans", workoutPlanRoutes)
 
 api.use("/workouts", workoutSessionRoutes);
 

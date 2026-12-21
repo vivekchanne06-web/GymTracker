@@ -4,12 +4,19 @@ import type {
     CardioType,
     CardioIntensity
 } from "./workoutPlan.types.ts";
+import type { IWorkoutDay } from "./workoutPlan.types.ts";
 
 export enum WorkoutStatus {
     IN_PROGRESS = "In Progress",
     COMPLETED = "Completed",
     CANCELLED = "Cancelled",
     SKIPPED = "Skipped"
+}
+
+export enum WorkoutSkipAction {
+    SKIP = "skip",
+    REST = "rest",
+    RESCHEDULE = "reschedule"
 }
 
 export interface IWorkoutSet {
@@ -20,6 +27,7 @@ export interface IWorkoutSet {
     distance?: number; // kilometers
     resistance?: number; // equipment resistance level
     completed: boolean;
+    isWarmup?: boolean;
 }
 
 export interface IWorkoutSessionExercise {
@@ -48,7 +56,8 @@ export interface IWorkoutSession {
     userId: Types.ObjectId;
     localDate?: string;
     planName?: string;
-    workoutPlanId: Types.ObjectId;
+    workoutPlanId?: Types.ObjectId;
+    planSnapshot?: IWorkoutPlanSnapshot;
     split: string;
     day: number;
     status: WorkoutStatus;
@@ -58,4 +67,21 @@ export interface IWorkoutSession {
     completedAt?: Date;
     notes?: string;
     skipReason?: string;
+    workoutDayId?: Types.ObjectId;
+    planVersion?: number;
+    timezone?: string;
+    skipAction?: WorkoutSkipAction;
+    advancesRotation?: boolean;
+    rescheduledTo?: string;
+}
+
+export interface IWorkoutSnapshotExerciseMetadata {
+    exerciseSlug: string;
+    exerciseName: string;
+    trackingType: TrackingType;
+}
+
+export interface IWorkoutPlanSnapshot {
+    day: IWorkoutDay;
+    exerciseMetadata: IWorkoutSnapshotExerciseMetadata[];
 }

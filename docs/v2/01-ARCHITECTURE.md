@@ -1,8 +1,8 @@
 # GymTracker V2 — System Architecture
 
-**Phase 02 development architecture, 17 December 2026.** One Express backend authenticates Google users, stores revocable per-device sessions in MongoDB, and scopes private fitness records to the authenticated account. Live registration and login passed on `gymtracker_v2_dev`. The frontend integration and public-release reviews remain open.
+**Phase 04 development architecture, 21 December 2026.** One Express backend authenticates Google users, stores revocable per-device sessions in MongoDB, and scopes private fitness records to the authenticated account. The backend also provides shared/private exercise lookup, user-owned workout programs, static shared templates, flexible scheduling, session logging and historical snapshots.
 
-The diagrams and module layout below also describe the longer-term design. Templates, AI, health integrations, workers, distributed caches and offline synchronization are planned or conditional. [Implemented routes](06-API-CONTRACTS.md) · [Release gates](05-SECURITY-REQUIREMENTS.md#public-release-requirements)
+The diagrams and module layout below also describe the longer-term design. AI, health integrations, workers, distributed caches and offline synchronization remain planned or conditional. V2 frontend integration and public-release reviews remain open. [Implemented routes](06-API-CONTRACTS.md) · [Release gates](05-SECURITY-REQUIREMENTS.md#public-release-requirements)
 
 ## 1. Objective
 
@@ -442,4 +442,16 @@ The following decisions will be finalized during their respective implementation
 
 ## 21. Implementation status
 
-Phase 01 recorded the architecture proposal. Phase 02 implemented the authentication, ownership, profile, onboarding, scheduling and account-management backend. The development migration is applied. Production release, merge and formal phase closure remain pending. [Development verification](../../DEVELOPMENT_PROGRESS.md#phase-02-backend-verification)
+Phase 01 recorded the architecture proposal. Phase 02 implemented authentication, ownership, profile, onboarding and account management. Phase 03 expanded the exercise catalog and added private exercise ownership. Phase 04 implements workout programs, templates, flexible scheduling and session snapshots in the same modular monolith.
+
+| Phase 04 module | Responsibility |
+|---|---|
+| `workoutProgram.service.ts` and validator | Owned program lifecycle, validation, template copying and optimistic concurrency |
+| `workoutSchedule.service.ts` | Resolve the current or next scheduled day from the active program, local date, rest days and workout history |
+| `workoutTemplates.ts` | Eleven code-defined templates; copying creates independent personal programs |
+| `workoutSession/` and calendar/history services | Planned/freestyle session logging, snapshot preservation, attendance and history |
+| `workoutPrograms.ts` migration | Development-only conversion and startup readiness checks |
+
+The active program pointer is stored on the profile. Program days are embedded in the existing workoutplans collection. New planned sessions retain their plan version, day identifier and snapshot; existing historical records are not rewritten. Legacy read endpoints remain compatible, but legacy write endpoints are retired on V2.
+
+No additional runtime, database, queue, microservice, caching layer or AI service was introduced. Implementation CI and development migration passed; documentation review, merge and frontend integration remain pending. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits)

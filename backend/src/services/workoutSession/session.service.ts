@@ -2,228 +2,336 @@ import WorkoutSession from "../../models/workoutSession.model.ts";
 
 import { isObjectIdOrHexString } from "mongoose";
 
+import { nextPlan } from "../workoutPlan.service.ts";
+
 import {
-    WorkoutStatus,
-    type IWorkoutSessionExercise
+  WorkoutStatus,
+  WorkoutSkipAction,
+  type IWorkoutSession,
 } from "../../types/workoutSession.types.ts";
 
 import {
-    getNextWorkoutPlan,
-    nextPlan
-} from "../workoutPlan.service.ts";
-
-import {
-    CalendarStatus,
-    getTodayWorkoutStatus
+  CalendarStatus,
+  getTodayWorkoutStatus,
 } from "../workoutCalendar.service.ts";
 
-import { getEditableSession, MAX_SETS_PER_EXERCISE } from "./session.helpers.ts";
+import { getEditableSession, buildPlannedWorkout } from "./session.helpers.ts";
 
+import {
+  getCurrentWorkoutSchedule,
+  ScheduleStatus,
+} from "../workoutSchedule.service.ts";
+
+import {
+  getLocalWeekday,
+  addLocalDays,
+  isLocalDate,
+} from "../../utils/workoutDate.ts";
 
 // Get an unfinished workout
 export const getActiveWorkout = async (userId: string) => {
-    if (!isObjectIdOrHexString(userId)) {
-        throw new Error("Invalid user identity");
-    }
+  if (!isObjectIdOrHexString(userId)) {
+    throw new Error("Invalid user identity");
+  }
 
-    return await WorkoutSession.findOne({
-        userId,
-        status: WorkoutStatus.IN_PROGRESS
-    })
-        .sort({ startedAt: -1 })
-        .lean();
+  return WorkoutSession.findOne({
+    userId,
+    status: WorkoutStatus.IN_PROGRESS,
+  })
+    .sort({ startedAt: -1 })
+    .lean();
 };
 
+// Start or resume a planned or freestyle workout
+export const startWorkout = async (userId: string, freestyle = false) => {
+  const activeWorkout = await getActiveWorkout(userId);
 
-// Start or resume workout
-export const startWorkout = async (userId: string) => {
-    const activeWorkout = await getActiveWorkout(userId);
+  if (activeWorkout) {
+    return activeWorkout;
+  }
 
-    if (activeWorkout) {
-        return activeWorkout;
-    }
+  const now = new Date();
+  const current = await getCurrentWorkoutSchedule(userId, now);
+  const today = await getTodayWorkoutStatus(userId, now, current);
 
-    const today = await getTodayWorkoutStatus(userId);
-    if (today.status === CalendarStatus.REST_DAY) {
-        throw new Error("Today is your rest day");
-    }
+  if (current.context.restDays.includes(getLocalWeekday(current.date))) {
+    throw new Error("Today is your rest day");
+  }
 
-    if (today.status === CalendarStatus.COMPLETED) {
-        throw new Error("Today's workout is already completed");
-    }
+  if (today.status === CalendarStatus.COMPLETED) {
+    throw new Error("Today's workout is already completed");
+  }
 
-    if (today.status === CalendarStatus.SKIPPED) {
-        throw new Error("Today's workout is already skipped");
-    }
+  if (
+    today.status === CalendarStatus.SKIPPED ||
+    today.session?.status === WorkoutStatus.SKIPPED
+  ) {
+    throw new Error("Today's workout is already skipped");
+  }
 
-    const plan = await getNextWorkoutPlan(userId);
+  let details: Partial<IWorkoutSession> = {
+    planName: "Freestyle",
+    split: "Freestyle",
+    day: 1,
+    exercises: [],
+  };
 
-    if (!plan) throw new Error("Workout plan not found");
+  if (!freestyle) {
+    if (current.program) {
+      if (current.status !== ScheduleStatus.WORKOUT || !current.day) {
+        throw new Error("No scheduled workout today");
+      }
 
-    const exercises: IWorkoutSessionExercise[] =
-        plan.exercises.map(slot => {
+      const planned = await buildPlannedWorkout(userId, current.day);
 
-            if (!Number.isInteger(slot.sets) || slot.sets < 1 || slot.sets > MAX_SETS_PER_EXERCISE) {
-                throw new Error("Invalid number of sets");
-            }
-            const selectedOption = slot.options[0];
+      const dayIndex = current.program.days.findIndex(
+        (day) => String(day._id) === String(current.day!._id),
+      );
 
-            if (!selectedOption) {
-                throw new Error(
-                    `No exercise options found for ${slot.name}`
-                );
-            }
+      details = {
+        workoutPlanId: current.program._id,
+        workoutDayId: current.day._id,
+        planVersion: current.program.version,
+        planName: current.program.name,
+        split: current.day.split ?? current.day.name,
+        day: dayIndex + 1,
+        ...planned,
+      };
+    } else {
+      // Temporary fallback for legacy workout plans.
+      const legacy = await nextPlan(userId);
 
-            return {
-                exerciseSlug: selectedOption.exerciseSlug,
-                exerciseName: selectedOption.exercise.name,
-                slotName: slot.name,
-                trackingType: selectedOption.exercise.trackingType,
-                perSide: selectedOption.perSide,
-                skipped: false,
-
-                sets: Array.from(
-                    { length: slot.sets },
-                    (_, index) => ({
-                        setNumber: index + 1,
-                        completed: false
-                    })
-                )
-            };
+      if (legacy) {
+        const planned = await buildPlannedWorkout(userId, {
+          _id: legacy._id,
+          name: legacy.name,
+          split: legacy.split,
+          muscleGroups: [],
+          exercises: legacy.exercises,
+          cardio: legacy.cardio,
         });
 
-    try {
-        const session = await WorkoutSession.create({
-            userId,
-            workoutPlanId: plan._id,
-            localDate: today.date,
-            planName: plan.name,
-            split: plan.split,
-            day: plan.day,
-            status: WorkoutStatus.IN_PROGRESS,
-            exercises,
-            cardio: [],
-            startedAt: new Date()
-        });
-
-        return session.toObject();
-
-    } catch (error) {
-
-        // Handle simultaneous workout creation requests
-        if (
-            error instanceof Error &&
-            "code" in error &&
-            error.code === 11000
-        ) {
-            const activeWorkout = await getActiveWorkout(userId);
-
-            if (activeWorkout) {
-                return activeWorkout;
-            }
-        }
-
-        throw error;
+        details = {
+          workoutPlanId: legacy._id,
+          planName: legacy.name,
+          split: legacy.split,
+          day: legacy.day,
+          ...planned,
+        };
+      }
     }
-};
+  }
 
-
-// Manually skip today's workout
-export const skipTodayWorkout = async (
-    userId: string,
-    reason?: string
-) => {
-    if (!isObjectIdOrHexString(userId)) {
-        throw new Error("Invalid user identity");
-    }
-
-    const today = await getTodayWorkoutStatus(userId);
-    if (today.status === CalendarStatus.REST_DAY) {
-        throw new Error("Today is already a rest day");
-    }
-
-    if (today.status === CalendarStatus.COMPLETED) {
-        throw new Error("Today's workout is already completed");
-    }
-
-    if (today.status === CalendarStatus.SKIPPED) {
-        return today.session;
-    }
-
-    const activeWorkout = await getActiveWorkout(userId);
-
-    if (activeWorkout) {
-        throw new Error(
-            "Complete or cancel your active workout first"
-        );
-    }
-
-    const plan = await nextPlan(userId);
-
-    if (!plan) {
-        throw new Error("Workout plan not found");
-    }
-
+  try {
     const session = await WorkoutSession.create({
-        userId,
-        workoutPlanId: plan._id,
-        localDate: today.date,
-        planName: plan.name,
-        split: plan.split,
-        day: plan.day,
-        status: WorkoutStatus.SKIPPED,
-        exercises: [],
-        cardio: [],
-        startedAt: new Date(),
-        skipReason: reason?.trim()
+      ...details,
+      userId,
+      localDate: current.date,
+      timezone: current.timezone,
+      status: WorkoutStatus.IN_PROGRESS,
+      cardio: [],
+      startedAt: now,
     });
 
     return session.toObject();
+  } catch (error) {
+    // Handle concurrent workout starts.
+    if (error instanceof Error && "code" in error && error.code === 11000) {
+      const activeWorkout = await getActiveWorkout(userId);
+
+      if (activeWorkout) {
+        return activeWorkout;
+      }
+    }
+
+    throw error;
+  }
 };
 
-
-// Cancel an unfinished workout
-export const cancelWorkout = async (
-    userId: string,
-    sessionId: string
+// Skip, rest or reschedule today's workout
+export const skipTodayWorkout = async (
+  userId: string,
+  reason?: string,
+  action = WorkoutSkipAction.SKIP,
+  rescheduledTo?: string,
+  advanceRotation?: boolean,
 ) => {
-    const session = await getEditableSession(userId, sessionId);
+  if (!isObjectIdOrHexString(userId)) {
+    throw new Error("Invalid user identity");
+  }
 
-    session.status = WorkoutStatus.CANCELLED;
+  const now = new Date();
 
-    await session.save();
+  const current = await getCurrentWorkoutSchedule(userId, now);
 
-    return session.toObject();
-};
+  const today = await getTodayWorkoutStatus(userId, now, current);
 
+  if (today.status === CalendarStatus.COMPLETED) {
+    throw new Error("Today's workout is already completed");
+  }
 
-// Complete workout
-export const finishWorkout = async (
-    userId: string,
-    sessionId: string,
-    notes?: string
-) => {
-    const session = await getEditableSession(userId, sessionId);
+  // Handle repeated skip requests.
+  if (today.session?.status === WorkoutStatus.SKIPPED) {
+    const previousAction = today.session.skipAction ?? WorkoutSkipAction.SKIP;
 
-    const hasCompletedSet = session.exercises.some(
-        exercise => exercise.sets.some(set => set.completed)
+    if (
+      previousAction === action &&
+      today.session.rescheduledTo === rescheduledTo
+    ) {
+      return today.session;
+    }
+
+    throw new Error("Today's workout is already skipped");
+  }
+
+  if (today.status === CalendarStatus.REST_DAY) {
+    throw new Error("Today is already a rest day");
+  }
+
+  const activeWorkout = await getActiveWorkout(userId);
+
+  if (activeWorkout) {
+    throw new Error("Complete or cancel your active workout first");
+  }
+
+  if (
+    current.program &&
+    current.status !== ScheduleStatus.WORKOUT &&
+    action !== WorkoutSkipAction.REST
+  ) {
+    throw new Error("No scheduled workout today");
+  }
+
+  // Validate rescheduling.
+  if (action === WorkoutSkipAction.RESCHEDULE) {
+    if (
+      !current.program ||
+      !current.day ||
+      !isLocalDate(rescheduledTo) ||
+      rescheduledTo <= current.date ||
+      rescheduledTo > addLocalDays(current.date, 30)
+    ) {
+      throw new Error("Invalid reschedule date");
+    }
+
+    if (current.context.restDays.includes(getLocalWeekday(rescheduledTo))) {
+      throw new Error("Invalid reschedule date on rest day");
+    }
+
+    if (
+      current.context.rescheduledWorkout &&
+      current.context.rescheduledWorkout.date > current.date
+    ) {
+      throw new Error("Workout already rescheduled");
+    }
+  } else if (rescheduledTo !== undefined) {
+    throw new Error("Invalid reschedule date");
+  }
+
+  let details: Partial<IWorkoutSession> = {
+    planName: "Freestyle",
+    split: "Freestyle",
+    day: 1,
+    advancesRotation: false,
+  };
+
+  // Program-based skip.
+  if (current.program && current.day) {
+    const { planSnapshot } = await buildPlannedWorkout(userId, current.day);
+
+    const dayIndex = current.program.days.findIndex(
+      (day) => String(day._id) === String(current.day!._id),
     );
 
-    if (!hasCompletedSet) {
-        throw new Error(
-            "Complete at least one workout set before finishing"
-        );
+    details = {
+      workoutPlanId: current.program._id,
+      workoutDayId: current.day._id,
+      planVersion: current.program.version,
+      planName: current.program.name,
+      split: current.day.split ?? current.day.name,
+      day: dayIndex + 1,
+      planSnapshot,
+
+      advancesRotation:
+        action === WorkoutSkipAction.SKIP &&
+        (advanceRotation ?? current.program.schedule.advanceOnSkip),
+    };
+  } else if (!current.program) {
+    // Temporary legacy compatibility.
+    const legacy = await nextPlan(userId);
+
+    if (legacy) {
+      details = {
+        workoutPlanId: legacy._id,
+        planName: legacy.name,
+        split: legacy.split,
+        day: legacy.day,
+
+        advancesRotation:
+          action === WorkoutSkipAction.SKIP && (advanceRotation ?? false),
+      };
     }
+  }
 
-    session.status = WorkoutStatus.COMPLETED;
+  const session = await WorkoutSession.create({
+    ...details,
+    userId,
+    localDate: current.date,
+    timezone: current.timezone,
+    status: WorkoutStatus.SKIPPED,
+    exercises: [],
+    cardio: [],
+    startedAt: now,
+    skipReason: reason?.trim(),
+    skipAction: action,
+    rescheduledTo,
+  });
 
-    session.completedAt = new Date();
+  return session.toObject();
+};
 
-    if (notes !== undefined) {
-        session.notes = notes.trim();
-    }
+// Cancel an unfinished workout
+export const cancelWorkout = async (userId: string, sessionId: string) => {
+  const session = await getEditableSession(userId, sessionId);
 
-    await session.save();
+  session.status = WorkoutStatus.CANCELLED;
 
-    return session.toObject();
+  await session.save();
+
+  return session.toObject();
+};
+
+// Complete an active workout
+export const finishWorkout = async (
+  userId: string,
+  sessionId: string,
+  notes?: string,
+) => {
+  const session = await getEditableSession(userId, sessionId);
+
+  const hasCompletedSet = session.exercises.some((exercise) =>
+    exercise.sets.some((set) => set.completed),
+  );
+
+  const hasLoggedCardio = session.cardio.some(
+    (cardio) =>
+      Number.isFinite(cardio.durationMinutes) && cardio.durationMinutes > 0,
+  );
+
+  if (!hasCompletedSet && !hasLoggedCardio) {
+    throw new Error(
+      "Complete at least one workout set or cardio activity before finishing",
+    );
+  }
+
+  session.status = WorkoutStatus.COMPLETED;
+  session.completedAt = new Date();
+
+  if (notes !== undefined) {
+    session.notes = notes.trim();
+  }
+
+  await session.save();
+
+  return session.toObject();
 };
