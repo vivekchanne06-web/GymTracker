@@ -44,4 +44,5 @@ export interface IProfile {
     previousStrength?: string;
     preferences: Preferences;
     onboardingCompleted: boolean;
+    activeWorkoutPlanId?: Types.ObjectId | null;
 }

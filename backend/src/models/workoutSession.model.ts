@@ -9,12 +9,20 @@ import {
 
 import {
     WorkoutStatus,
+    WorkoutSkipAction,
     type IWorkoutSet,
     type IWorkoutSessionExercise,
     type ICardioSession,
     type IWorkoutSession
 } from "../types/workoutSession.types.ts";
 
+import { isLocalDate } from "../utils/workoutDate.ts";
+import { workoutDaySchema } from "./workoutPlan.model.ts";
+
+import type {
+    IWorkoutSnapshotExerciseMetadata,
+    IWorkoutPlanSnapshot
+} from "../types/workoutSession.types.ts";
 
 const workoutSetSchema = new Schema<IWorkoutSet>(
     {
@@ -37,9 +45,19 @@ const workoutSetSchema = new Schema<IWorkoutSet>(
             type: Number,
             min: 0
         },
-        distance: { type: Number, min: 0 },
-        resistance: { type: Number, min: 0 },
+        distance: {
+            type: Number,
+            min: 0
+        },
+        resistance: {
+            type: Number,
+            min: 0
+        },
         completed: {
+            type: Boolean,
+            default: false
+        },
+        isWarmup: {
             type: Boolean,
             default: false
         }
@@ -56,7 +74,11 @@ const sessionExerciseSchema = new Schema<IWorkoutSessionExercise>(
             trim: true,
             lowercase: true
         },
-        exerciseName: { type: String, trim: true, maxlength: 120 },
+        exerciseName: {
+            type: String,
+            trim: true,
+            maxlength: 120
+        },
         slotName: {
             type: String,
             trim: true
@@ -128,6 +150,40 @@ const cardioSessionSchema = new Schema<ICardioSession>(
     { _id: false }
 );
 
+const snapshotExerciseMetadataSchema =
+    new Schema<IWorkoutSnapshotExerciseMetadata>(
+        {
+            exerciseSlug: {
+                type: String,
+                required: true
+            },
+            exerciseName: {
+                type: String,
+                required: true
+            },
+            trackingType: {
+                type: String,
+                enum: Object.values(TrackingType),
+                required: true
+            }
+        },
+        { _id: false }
+    );
+
+const workoutPlanSnapshotSchema =
+    new Schema<IWorkoutPlanSnapshot>(
+        {
+            day: {
+                type: workoutDaySchema,
+                required: true
+            },
+            exerciseMetadata: {
+                type: [snapshotExerciseMetadataSchema],
+                default: []
+            }
+        },
+        { _id: false }
+    );
 
 const workoutSessionSchema = new Schema<IWorkoutSession>(
     {
@@ -137,13 +193,44 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
             required: true,
             immutable: true
         },
+
         localDate: String,
+
         planName: String,
+
         workoutPlanId: {
             type: Schema.Types.ObjectId,
-            ref: "WorkoutPlan",
-            required: true
+            ref: "WorkoutPlan"
         },
+        planSnapshot: {
+            type: workoutPlanSnapshotSchema,
+            immutable: true
+        },
+
+        // Phase 04 scheduling metadata
+        workoutDayId: {
+            type: Schema.Types.ObjectId
+        },
+        planVersion: {
+            type: Number,
+            min: 0,
+            validate: Number.isInteger
+        },
+        timezone: {
+            type: String
+        },
+        skipAction: {
+            type: String,
+            enum: Object.values(WorkoutSkipAction)
+        },
+        advancesRotation: {
+            type: Boolean
+        },
+        rescheduledTo: {
+            type: String,
+            validate: isLocalDate
+        },
+
         split: {
             type: String,
             trim: true,
@@ -187,10 +274,12 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
     },
     {
         timestamps: true,
-        optimisticConcurrency: true,
+        optimisticConcurrency: true
     }
 );
 
+
+// Ensure a user has only one active workout.
 workoutSessionSchema.index(
     { userId: 1 },
     {
@@ -202,6 +291,8 @@ workoutSessionSchema.index(
     }
 );
 
+
+// User workout history.
 workoutSessionSchema.index(
     { userId: 1, startedAt: -1 },
     {
@@ -209,6 +300,8 @@ workoutSessionSchema.index(
     }
 );
 
+
+// User workout history by status.
 workoutSessionSchema.index(
     { userId: 1, status: 1, completedAt: -1 },
     {
@@ -216,15 +309,26 @@ workoutSessionSchema.index(
     }
 );
 
-// Keep simultaneous starts and skips from recording the same day twice.
-workoutSessionSchema.index({ userId: 1, localDate: 1 }, {
-    name: "unique_user_training_date",
-    unique: true,
-    partialFilterExpression: {
-        localDate: { $type: "string" },
-        status: { $in: [WorkoutStatus.IN_PROGRESS, WorkoutStatus.COMPLETED, WorkoutStatus.SKIPPED] }
+
+// Prevent simultaneous starts and skips from recording the same day twice.
+workoutSessionSchema.index(
+    { userId: 1, localDate: 1 },
+    {
+        name: "unique_user_training_date",
+        unique: true,
+        partialFilterExpression: {
+            localDate: { $type: "string" },
+            status: {
+                $in: [
+                    WorkoutStatus.IN_PROGRESS,
+                    WorkoutStatus.COMPLETED,
+                    WorkoutStatus.SKIPPED
+                ]
+            }
+        }
     }
-});
+);
+
 
 const WorkoutSession = mongoose.model<IWorkoutSession>(
     "WorkoutSession",

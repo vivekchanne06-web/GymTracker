@@ -77,15 +77,18 @@ describe("User Ownership Models", () => {
         ).toBe(true);
     });
 
-    it("defines a unique workout day per user", () => {
-        expect(WorkoutPlan.schema.indexes()).toContainEqual([
-            { userId: 1, day: 1 },
-            expect.objectContaining({
-                unique: true,
-                name: "unique_user_workout_day"
-            })
-        ]);
-    });
+    it("defines a unique legacy workout day per user", () => {
+    expect(WorkoutPlan.schema.indexes()).toContainEqual([
+        { userId: 1, day: 1 },
+        expect.objectContaining({
+            unique: true,
+            name: "unique_user_legacy_workout_day",
+            partialFilterExpression: {
+                day: { $type: "number" }
+            }
+        })
+    ]);
+});
 
     it("removes global workout plan uniqueness", () => {
         expect(

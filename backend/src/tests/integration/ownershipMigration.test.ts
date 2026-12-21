@@ -51,6 +51,6 @@ it("preserves IDs, links and other owners across preview, apply and repeat", asy
     });
     expect((await workouts.indexes()).map(index => index.name)).not.toContain("unique_active_workout");
     const indexes = (await plans.indexes()).map(index => index.name);
-    expect(indexes).toContain("unique_user_workout_day");
+    expect(indexes).toContain("unique_user_legacy_workout_day");
     expect(indexes).not.toContain("day_1");
 });

@@ -92,7 +92,8 @@ export const errorHandler: ErrorRequestHandler = (
             "Exercise not found",
             "Set not found",
             "Cardio session not found",
-            "Body measurement not found"
+            "Body measurement not found",
+            "Workout template not found",
         ];
 
         const conflictErrors = [
@@ -104,7 +105,10 @@ export const errorHandler: ErrorRequestHandler = (
             "Complete or cancel your active workout first",
             "Exercise is skipped",
             "Cannot remove an exercise with completed sets",
-            "Workout is not completed"
+            "Workout is not completed",
+            "Workout plan version conflict",
+            "No scheduled workout today",
+            "Workout already rescheduled",
         ];
 
         if (error.message === "Sign in again before deleting your account" ||

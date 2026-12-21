@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-
+import type { MuscleGroup } from "./exercise.types.ts";
 export enum WorkoutSplit {
     CHEST_SHOULDERS = "Chest + Shoulders",
     BACK = "Back + Rear Delts",
@@ -32,12 +32,16 @@ export interface IWorkoutExerciseOption {
     maxDuration?: number;
     restSeconds: number;
     perSide: boolean;
+    targetWeight?: number;
+    targetDistance?: number;
+    targetResistance?: number;
 }
 
 export interface IWorkoutExercise {
     name: string;
     sets: number;
     options: IWorkoutExerciseOption[];
+    warmupSets?: number;
 }
 
 export interface ICardioOption {
@@ -61,4 +65,58 @@ export interface IWorkoutPlan {
     day: number;
     exercises: IWorkoutExercise[];
     cardio?: ICardioRoutine;
+    schemaVersion?: number;
+}
+
+export enum WorkoutPlanSource {
+    MANUAL = "manual",
+    TEMPLATE = "template",
+    AI = "ai"
+}
+
+export enum WorkoutScheduleMode {
+    FIXED_WEEKLY = "fixed-weekly",
+    ROTATION = "rotation",
+    FLEXIBLE_WEEKLY = "flexible-weekly"
+}
+
+export interface IWorkoutDay {
+    _id: Types.ObjectId;
+    name: string;
+    split?: string;
+    muscleGroups: MuscleGroup[];
+    exercises: IWorkoutExercise[];
+    cardio?: ICardioRoutine;
+}
+
+export interface IWeekdayAssignment {
+    weekday: number;
+    workoutDayId: Types.ObjectId;
+}
+
+export interface IWorkoutSchedule {
+    mode: WorkoutScheduleMode;
+    weekdays: IWeekdayAssignment[];
+    advanceOnSkip: boolean;
+    paused: boolean;
+}
+
+export interface IWorkoutProgram {
+    userId: Types.ObjectId;
+    name: string;
+    description?: string;
+
+    source: WorkoutPlanSource;
+    templateId?: string;
+    templateVersion?: number;
+
+    days: IWorkoutDay[];
+    schedule: IWorkoutSchedule;
+
+    isDraft: boolean;
+    isArchived: boolean;
+
+    version: number;
+    schemaVersion: number;
+    legacyDayIds?: Types.ObjectId[];
 }

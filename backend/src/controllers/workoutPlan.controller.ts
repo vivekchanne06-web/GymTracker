@@ -1,8 +1,7 @@
 import type { RequestHandler } from "express";
 
 import {
-    savePlan, archivePlan,
-    getAllWorkoutPlans,
+    getVisibleWorkoutPlans,
     getNextWorkoutPlan
 } from "../services/workoutPlan.service.ts";
 
@@ -12,7 +11,9 @@ export const getAllWorkoutPlansController: RequestHandler = async (
     req,
     res
 ) => {
-    const plans = await getAllWorkoutPlans(req.auth!.userId);
+    const plans = await getVisibleWorkoutPlans(
+        req.auth!.userId
+    );
 
     res.status(200).json({
         success: true,
@@ -26,19 +27,12 @@ export const getNextWorkoutPlanController: RequestHandler = async (
     req,
     res
 ) => {
-    const plan = await getNextWorkoutPlan(req.auth!.userId);
+    const plan = await getNextWorkoutPlan(
+        req.auth!.userId
+    );
 
     res.status(200).json({
         success: true,
         data: plan
     });
-};
-export const saveDay: RequestHandler = async (req, res) => {
-    const data = await savePlan(req.auth!.userId, Number(req.params.day), req.body);
-    res.json({ success: true, data });
-};
-
-export const removeDay: RequestHandler = async (req, res) => {
-    await archivePlan(req.auth!.userId, Number(req.params.day));
-    res.json({ success: true });
 };

@@ -59,7 +59,11 @@ const profileSchema = new Schema<IProfile>(
         },
         trainingStartedAt: {
             type: Date
-        }
+        },
+        activeWorkoutPlanId: {
+            type: Schema.Types.ObjectId,
+            ref: "WorkoutProgram",
+        },
     },
     {
         timestamps: true

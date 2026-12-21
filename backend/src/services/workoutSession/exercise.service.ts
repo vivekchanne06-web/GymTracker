@@ -19,7 +19,10 @@ export const replaceExercise = async (
     exerciseIndex: number,
     newExerciseSlug: string
 ) => {
-    const session = await getEditableSession(userId, sessionId);
+    const session = await getEditableSession(
+        userId,
+        sessionId
+    );
 
     const currentExercise = getSessionExercise(
         session.exercises,
@@ -32,10 +35,19 @@ export const replaceExercise = async (
         return session.toObject();
     }
 
-    const plan = await WorkoutPlan.findOne({
-        _id: session.workoutPlanId,
-        userId
-    }).lean();
+    const snapshot = session.planSnapshot;
+
+    // Prefer the immutable session snapshot.
+    // Fall back to legacy plans for older sessions.
+    const plan = snapshot
+        ? snapshot.day
+        : session.workoutPlanId
+            ? await WorkoutPlan.findOne({
+                _id: session.workoutPlanId,
+                userId,
+                schemaVersion: { $ne: 2 }
+            }).lean()
+            : null;
 
     if (!plan) {
         throw new Error("Workout plan not found");
@@ -57,9 +69,24 @@ export const replaceExercise = async (
         throw new Error("Invalid exercise alternative");
     }
 
-    const newExercise = await getExerciseBySlug(userId, slug, true);
+    // Resolve the exercise using historical snapshot metadata.
+    const catalogExercise = snapshot
+        ? null
+        : await getExerciseBySlug(userId, slug, true);
 
-    if (!newExercise) {
+    const metadata = snapshot
+        ? snapshot.exerciseMetadata.find(
+            exercise => exercise.exerciseSlug === slug
+        )
+        : catalogExercise
+            ? {
+                exerciseSlug: catalogExercise.slug,
+                exerciseName: catalogExercise.name,
+                trackingType: catalogExercise.trackingType
+            }
+            : null;
+
+    if (!metadata) {
         throw new Error("Exercise not found");
     }
 
@@ -69,27 +96,27 @@ export const replaceExercise = async (
 
     const remainingSets = currentExercise.sets.filter(
         set => !set.completed
-    ).length;
+    );
 
-    if (remainingSets === 0) {
-        throw new Error("Add an unfinished set before replacing");
+    if (remainingSets.length === 0) {
+        throw new Error(
+            "Add an unfinished set before replacing"
+        );
     }
 
     const replacement: IWorkoutSessionExercise = {
-        exerciseSlug: newExercise.slug,
-        exerciseName: newExercise.name,
+        exerciseSlug: metadata.exerciseSlug,
+        exerciseName: metadata.exerciseName,
         slotName: slot.name,
-        trackingType: newExercise.trackingType,
+        trackingType: metadata.trackingType,
         perSide: selectedOption.perSide,
         skipped: false,
 
-        sets: Array.from(
-            { length: remainingSets },
-            (_, index) => ({
-                setNumber: index + 1,
-                completed: false
-            })
-        )
+        sets: remainingSets.map((set, index) => ({
+            setNumber: index + 1,
+            completed: false,
+            isWarmup: set.isWarmup
+        }))
     };
 
     if (completedSets.length > 0) {
