@@ -94,7 +94,8 @@ function classifyRecorded<
     includeCancelled = false
 ) {
     const completed = sessions.find(
-        session => session.status === WorkoutStatus.COMPLETED
+        session => session.status === WorkoutStatus.COMPLETED ||
+            session.status === WorkoutStatus.PARTIAL
     );
 
     if (completed) {
@@ -171,7 +172,7 @@ export async function getTodayWorkoutStatus(
     const sessions = await WorkoutSession.find(
         dateRange(userId, current.date, current.date)
     )
-        .sort({ startedAt: -1 })
+        .sort({ startedAt: -1, _id: -1 })
         .lean();
 
     const daily = sessions.filter(
@@ -180,11 +181,16 @@ export async function getTodayWorkoutStatus(
     );
 
     const recorded = classifyRecorded(daily);
+    const scheduled = classifyRecorded(daily.filter(
+        session => session.scheduledDate !== undefined || session.startMode === undefined
+    ));
 
     return {
         date: current.date,
         status: recorded?.status ?? currentCalendarStatus(current),
-        session: recorded?.session ?? null
+        session: recorded?.session ?? null,
+        scheduledStatus: scheduled?.status ?? currentCalendarStatus(current),
+        scheduledSession: scheduled?.session ?? null
     };
 }
 

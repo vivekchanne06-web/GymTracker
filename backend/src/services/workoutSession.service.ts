@@ -4,6 +4,7 @@ export {
     getActiveWorkout,
     startWorkout,
     skipTodayWorkout,
+    setWorkoutPaused,
     cancelWorkout,
     finishWorkout
 } from "./workoutSession/session.service.ts";
@@ -14,7 +15,8 @@ export {
 export {
     updateWorkoutSet,
     addWorkoutSet,
-    removeWorkoutSet
+    removeWorkoutSet,
+    reorderWorkoutSets
 } from "./workoutSession/set.service.ts";
 
 
@@ -23,8 +25,8 @@ export {
 export {
     replaceExercise,
     addExercise,
-    skipExercise,
-    unskipExercise,
+    updateExerciseNotes,
+    setExerciseSkipped,
     removeExercise,
     reorderExercises
 } from "./workoutSession/exercise.service.ts";

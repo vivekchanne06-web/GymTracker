@@ -47,7 +47,8 @@ export async function nextPlan(userId: string) {
             userId,
             $or: [
                 {
-                    status: WorkoutStatus.COMPLETED
+                    status: WorkoutStatus.COMPLETED,
+                    advancesRotation: { $ne: false }
                 },
                 {
                     status: WorkoutStatus.SKIPPED,

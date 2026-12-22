@@ -4,16 +4,22 @@ import type {
 
 import { validateCardio } from "../../validators/cardio.validator.ts";
 
-import { getEditableSession } from "./session.helpers.ts";
+import { assertWorkoutVersion, getEditableSession } from "./session.helpers.ts";
 
+type CardioUpdate = Omit<Partial<ICardioSession>, "calories" | "calorieSource"> & {
+    calories?: number | null;
+    calorieSource?: ICardioSession["calorieSource"] | null;
+};
 
 // Add cardio segment
 export const addCardio = async (
     userId: string,
     sessionId: string,
-    data: ICardioSession
+    data: ICardioSession, version?: number
 ) => {
     const session = await getEditableSession(userId, sessionId);
+    assertWorkoutVersion(session, version);
+    if (session.cardio.length >= 100) throw new Error("Invalid workout cardio count");
 
     validateCardio(data);
 
@@ -32,9 +38,10 @@ export const updateCardio = async (
     userId: string,
     sessionId: string,
     cardioIndex: number,
-    data: Partial<ICardioSession>
+    data: CardioUpdate, version?: number
 ) => {
     const session = await getEditableSession(userId, sessionId);
+    assertWorkoutVersion(session, version);
 
     if (!Number.isInteger(cardioIndex) || cardioIndex < 0) {
         throw new Error("Invalid cardio index");
@@ -54,6 +61,8 @@ export const updateCardio = async (
         incline = cardio.incline,
         resistance = cardio.resistance,
         distance = cardio.distance,
+        calories = cardio.calories,
+        calorieSource = cardio.calorieSource,
         notes = cardio.notes
     } = data;
 
@@ -65,6 +74,8 @@ export const updateCardio = async (
         incline,
         resistance,
         distance,
+        calories: calories ?? undefined,
+        calorieSource: calorieSource ?? undefined,
         notes
     };
 
@@ -84,9 +95,10 @@ export const updateCardio = async (
 export const removeCardio = async (
     userId: string,
     sessionId: string,
-    cardioIndex: number
+    cardioIndex: number, version?: number
 ) => {
     const session = await getEditableSession(userId, sessionId);
+    assertWorkoutVersion(session, version);
 
     if (!Number.isInteger(cardioIndex) || cardioIndex < 0) {
         throw new Error("Invalid cardio index");

@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 
-import { TrackingType } from "../types/exercise.types.ts";
+import { Equipment, ExerciseType, TrackingType } from "../types/exercise.types.ts";
 
 import {
     CardioType,
@@ -10,6 +10,12 @@ import {
 import {
     WorkoutStatus,
     WorkoutSkipAction,
+    WorkoutStartMode,
+    CalorieSource,
+    WorkoutSetType,
+    WorkoutSetStatus,
+    WorkoutLoadBasis,
+    scheduledWorkoutStatuses,
     type IWorkoutSet,
     type IWorkoutSessionExercise,
     type ICardioSession,
@@ -24,18 +30,53 @@ import type {
     IWorkoutPlanSnapshot
 } from "../types/workoutSession.types.ts";
 
+const cardioMetrics = {
+    speed: { type: Number, min: 0 },
+    incline: { type: Number, min: 0 },
+    distance: { type: Number, min: 0 },
+    resistance: { type: Number, min: 0 },
+    calories: { type: Number, min: 0 },
+    calorieSource: { type: String, enum: Object.values(CalorieSource) }
+};
+
+const exerciseMetadata = {
+    exerciseType: { type: String, enum: Object.values(ExerciseType) },
+    equipment: { type: String, enum: Object.values(Equipment) }
+};
+
+const sideSchema = new Schema({
+    reps: { type: Number, min: 0 },
+    durationSeconds: { type: Number, min: 0 },
+    weight: { type: Number, min: 0 }
+}, { _id: false });
+
 const workoutSetSchema = new Schema<IWorkoutSet>(
     {
+        setId: Schema.Types.ObjectId,
         setNumber: {
             type: Number,
             required: true,
             min: 1,
             validate: Number.isInteger
         },
+        plannedSetNumber: { type: Number, min: 1, validate: Number.isInteger },
+        setType: { type: String, enum: Object.values(WorkoutSetType) },
+        status: { type: String, enum: Object.values(WorkoutSetStatus) },
+        rpe: { type: Number, min: 0, max: 10 },
+        rir: { type: Number, min: 0, validate: Number.isSafeInteger },
+        actualRestSeconds: { type: Number, min: 0 },
+        notes: { type: String, trim: true, maxlength: 2000 },
+        completedAt: Date,
         weight: {
             type: Number,
             min: 0
         },
+        loadBasis: { type: String, enum: Object.values(WorkoutLoadBasis) },
+        loadUnit: { type: String, enum: ["kg", "lb"] },
+        implementCount: { type: Number, enum: [1, 2] },
+        equipmentWeight: { type: Number, min: 0 },
+        left: sideSchema,
+        right: sideSchema,
         reps: {
             type: Number,
             min: 0,
@@ -45,14 +86,12 @@ const workoutSetSchema = new Schema<IWorkoutSet>(
             type: Number,
             min: 0
         },
-        distance: {
-            type: Number,
-            min: 0
-        },
-        resistance: {
-            type: Number,
-            min: 0
-        },
+        bodyweight: { type: Number, min: Number.MIN_VALUE },
+        additionalWeight: { type: Number, min: 0 },
+        assistanceWeight: { type: Number, min: 0 },
+        assistanceLevel: { type: Number, min: 0 },
+        band: { type: String, trim: true, maxlength: 80 },
+        ...cardioMetrics,
         completed: {
             type: Boolean,
             default: false
@@ -68,6 +107,7 @@ const workoutSetSchema = new Schema<IWorkoutSet>(
 
 const sessionExerciseSchema = new Schema<IWorkoutSessionExercise>(
     {
+        exerciseId: Schema.Types.ObjectId,
         exerciseSlug: {
             type: String,
             required: true,
@@ -83,11 +123,18 @@ const sessionExerciseSchema = new Schema<IWorkoutSessionExercise>(
             type: String,
             trim: true
         },
+        plannedSlotIndex: { type: Number, min: 0 },
+        plannedExerciseSlug: String,
+        replacedExerciseSlug: String,
+        replacedExerciseId: Schema.Types.ObjectId,
+        replacementReason: { type: String, maxlength: 500, trim: true },
+        plannedRestSeconds: { type: Number, min: 0, max: 3600 },
         trackingType: {
             type: String,
             enum: Object.values(TrackingType),
             required: true
         },
+        ...exerciseMetadata,
         perSide: {
             type: Boolean,
             default: false
@@ -126,22 +173,7 @@ const cardioSessionSchema = new Schema<ICardioSession>(
             required: true,
             min: 1 / 60
         },
-        speed: {
-            type: Number,
-            min: 0
-        },
-        incline: {
-            type: Number,
-            min: 0
-        },
-        resistance: {
-            type: Number,
-            min: 0
-        },
-        distance: {
-            type: Number,
-            min: 0
-        },
+        ...cardioMetrics,
         notes: {
             type: String,
             trim: true
@@ -165,7 +197,8 @@ const snapshotExerciseMetadataSchema =
                 type: String,
                 enum: Object.values(TrackingType),
                 required: true
-            }
+            },
+            ...exerciseMetadata
         },
         { _id: false }
     );
@@ -185,6 +218,38 @@ const workoutPlanSnapshotSchema =
         { _id: false }
     );
 
+const rating = { type: Number, min: 1, max: 5 };
+const feedbackSchema = new Schema({
+    difficulty: rating,
+    energy: rating,
+    fatigue: rating,
+    completionPercent: { type: Number, min: 0, max: 100 },
+    notes: { type: String, maxlength: 2000 },
+    discomfort: {
+        type: [new Schema({
+            exerciseSlug: { type: String, required: true },
+            severity: { type: Number, required: true, min: 0, max: 10 },
+            notes: { type: String, maxlength: 500 }
+        }, { _id: false })],
+        default: undefined
+    }
+}, { _id: false });
+
+const correctionSchema = new Schema({
+    at: { type: Date, required: true },
+    version: { type: Number, required: true },
+    exerciseIndex: Number,
+    setNumber: Number,
+    setId: Schema.Types.ObjectId,
+    fields: [String],
+    previous: Schema.Types.Mixed
+}, { _id: false });
+
+const setRequestSchema = new Schema({
+    key: { type: String, required: true },
+    signature: { type: String, required: true }
+}, { _id: false });
+
 const workoutSessionSchema = new Schema<IWorkoutSession>(
     {
         userId: {
@@ -195,6 +260,13 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
         },
 
         localDate: String,
+        scheduledDate: { type: String, validate: isLocalDate, immutable: true },
+        startMode: { type: String, enum: Object.values(WorkoutStartMode), immutable: true },
+        startRequestKey: { type: String, select: false, immutable: true },
+        startRequestSignature: { type: String, select: false, immutable: true },
+        feedback: feedbackSchema,
+        corrections: { type: [correctionSchema], default: undefined },
+        setRequests: { type: [setRequestSchema], default: undefined, select: false },
 
         planName: String,
 
@@ -263,6 +335,11 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
         completedAt: {
             type: Date
         },
+        cancelledAt: Date,
+        pausedAt: Date,
+        resumedAt: Date,
+        pausedDurationMs: { type: Number, min: 0 },
+        pauseTransitionVersion: Number,
         notes: {
             type: String,
             trim: true
@@ -280,6 +357,12 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
 
 
 // Ensure a user has only one active workout.
+workoutSessionSchema.pre("save", function () {
+    if (mongoose.mongo.BSON.calculateObjectSize(this.toObject()) > 15 * 1024 * 1024) {
+        throw new Error("Workout storage limit reached");
+    }
+});
+
 workoutSessionSchema.index(
     { userId: 1 },
     {
@@ -310,22 +393,25 @@ workoutSessionSchema.index(
 );
 
 
-// Prevent simultaneous starts and skips from recording the same day twice.
+// Extra workouts share the attendance date without claiming the scheduled workout.
 workoutSessionSchema.index(
-    { userId: 1, localDate: 1 },
+    { userId: 1, scheduledDate: 1 },
     {
-        name: "unique_user_training_date",
+        name: "unique_user_scheduled_date",
         unique: true,
         partialFilterExpression: {
-            localDate: { $type: "string" },
-            status: {
-                $in: [
-                    WorkoutStatus.IN_PROGRESS,
-                    WorkoutStatus.COMPLETED,
-                    WorkoutStatus.SKIPPED
-                ]
-            }
+            scheduledDate: { $type: "string" },
+            status: { $in: scheduledWorkoutStatuses }
         }
+    }
+);
+
+workoutSessionSchema.index(
+    { userId: 1, startRequestKey: 1 },
+    {
+        name: "unique_user_workout_start_request",
+        unique: true,
+        partialFilterExpression: { startRequestKey: { $type: "string" } }
     }
 );
 

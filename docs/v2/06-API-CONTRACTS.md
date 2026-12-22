@@ -480,3 +480,47 @@ OpenAPI documentation may be introduced alongside implementation.
 Request schemas, response schemas, validation rules and authentication requirements must be documented for each implemented endpoint.
 
 </details>
+
+## Phase 05 — Workout tracking
+
+Paths below are relative to `/api/v1` or the existing `/api` alias. Use the authenticated session cookie and a trusted `Origin` for mutations. `version` is the last session `__v` read by the client. New mutation clients should send it. Stale writes return HTTP 409 and inaccessible sessions or private exercises return HTTP 404.
+
+| Method and path | Contract |
+|---|---|
+| `POST /workouts/start` | Accepts `mode` of `scheduled`, `freestyle` or `unscheduled`. The legacy `freestyle` flag remains supported. For an unscheduled workout, optionally supply an owned, published `programId` and `workoutDayId` to seed exercises. |
+| `GET /workouts/active` | Returns the owned active session, including a paused session. If the latest completed set has a known rest plan, `restTimer` carries its references, `completedAt`, `plannedRestSeconds` and `endsAt`. |
+| `PATCH /workouts/:id/pause` and `/resume` | Require `version`. The workout keeps its active slot while paused. The server records and accumulates pause time. |
+| `PATCH /workouts/:id/finish` and `/cancel` | Accept optional `version`. Finish accepts `outcome: "completed"` or `"partial"` plus optional `notes`. A finish requires completed exercise work or positive-duration cardio. |
+| `POST /workouts/:id/exercises` | Adds a visible `exerciseSlug`, optional `sets`, `perSide`, `plannedRestSeconds` and `version`. Planned rest defaults to the current user preference for extras. |
+| `PATCH /workouts/:id/exercises/:ref/replace` | Accepts `newExerciseSlug` and optional `reason` and `version`. A snapshotted alternative is accepted as before. Send `substitution: true` for a visible replacement outside the planned options. Recorded sets remain with the original exercise. |
+| `PATCH /workouts/:id/exercises/:ref/skip`, `/unskip` and `/notes` | Set the exercise disposition or edit its notes. Notes accepts `null` to clear. |
+| `PATCH /workouts/:id/exercises/reorder` | Accepts zero-based `fromIndex` and `toIndex` and supports `version`. |
+| `DELETE /workouts/:id/exercises/:ref` | Removes an exercise with no recorded sets. Send `removePlanned: true` to remove a planned entry from this workout. The saved program and session snapshot are preserved. Permanent edits use the program API. |
+| `POST /workouts/:id/exercises/:ref/sets` | Adds a set. The body may contain the same fields as a set update. |
+| `PATCH /workouts/:id/exercises/:ref/sets/:set` | Edits a set, including actual metrics and disposition. |
+| `DELETE /workouts/:id/exercises/:ref/sets/:set` | Removes a set and renumbers the remaining display positions. |
+| `PATCH /workouts/:id/exercises/:ref/sets/reorder` | Requires `version`, `fromSetNumber` and `toSetNumber` using current one-based set positions. The stable set IDs and planned set numbers stay with their entries. |
+| `POST /workouts/:id/cardio` and `PATCH /workouts/:id/cardio/:index` | Record actual duration in minutes and optional distance, incline, resistance, speed, calories and source. Cardio entries can also be removed via `DELETE`. |
+| `PATCH /workouts/:id/feedback` | Send `{version, feedback}`. Feedback fields are `difficulty`, `energy` and `fatigue` from 1 to 5, optional `completionPercent` from 0 to 100, `notes` and up to 20 `discomfort` entries with `exerciseSlug`, `severity` from 0 to 10, and optional notes. `feedback: null` clears feedback. |
+| `GET /workout-history` and `/workout-history/:id` | Lists or reads owned sessions. The list supports inclusive local dates `from` and `to` in YYYY-MM-DD, `programId`, `exerciseSlug`, `status`, `page` and `limit`. `status=all` lists terminal statuses. The default remains completed sessions. Limit is at most 50. |
+| `PATCH /workout-history/:id/correction` | Requires `version` and `fields`. Supply `exercise` and `set` references to correct actual data or set notes in a completed or partial workout. Omit both references and send `fields: {notes}` to correct workout notes. Completion state and timestamps stay fixed. |
+| `GET /exercises/:slug/previous?workingOnly=true` | Returns the latest matching workout with a completed working set, including partial workouts. Known warm-ups and other explicit set types are excluded. Legacy non-warm-up sets remain eligible. |
+
+Exercise references accept a stable `exerciseId` or the existing zero-based position. Set references accept a stable `setId` or the existing one-based set number. Use stable IDs with a fresh revision when editing across devices. `Idempotency-Key` is supported on starts and set creation. Reuse the same key and payload when retrying a request, including following a lost connection. Set creation retains up to 512 receipts per session, including after delete. A reused key with a different payload returns HTTP 409.
+
+The set `status` is `pending`, `completed`, `skipped` or `incomplete`. The legacy `completed` boolean is still accepted. Optional `setType` labels are `warm-up`, `working`, `drop`, `back-off` and `failure`. These labels describe the recorded work. `rpe` from 0 to 10, whole-number `rir`, `actualRestSeconds` and notes are optional. `completedAt` is provided by the server on completion. Optional metrics can be cleared with `null`, subject to the required fields for completed sets. Tracking mode determines which metrics are accepted and which are required. Cardio distance is in km, speed in km/h, incline in percent and reported calories in kcal. Calories can optionally carry `calorieSource` of `user` or `equipment`.
+
+### Recorded load and training volume
+
+| Field or basis | Interpretation |
+|---|---|
+| `loadUnit` | `kg` or `lb` for entered mass. Missing units preserve the legacy kilogram convention. Raw entries stay in their original unit. Derived volume uses kilograms multiplied by actual repetitions. |
+| `total-external` | Total external load moved in one repetition. |
+| `per-dumbbell` | Weight of one dumbbell. `implementCount` must be 1 or 2, the number moved in a single repetition. |
+| `per-side` | On a unilateral exercise, weight moved by the working side. On bilateral plate-loaded equipment, weight on one side. Supply `equipmentWeight`, including explicit zero, to calculate a total for bilateral equipment. |
+| `added-bodyweight` | External load added to a bodyweight movement. `additionalWeight` carries that amount. Bodyweight remains a separate observation. |
+| `assistance` | Assistance offsets work. `assistanceWeight` and `assistanceLevel` remain separate from external-load volume. Resistance and band labels keep their equipment-specific meaning. |
+
+For unilateral work, `left` and `right` can record actual side metrics and an explicit side-specific weight. Each present side contributes only its recorded work. Supply either combined repetitions or side-specific repetitions. The legacy `perSide` flag continues to interpret undifferentiated repetitions as equal work on both sides. Existing ambiguous loads retain legacy behavior. A bilateral per-side load with unknown equipment weight remains visible as raw data and contributes no derived external-load volume.
+
+A full scheduled finish advances the rotation once. Partial scheduled work records attendance and consumes the current occurrence while leaving that rotation day due next. Explicit freestyle and unscheduled workouts can share a local date with scheduled work and do not advance rotation. Attendance is one record per local training date. A workout started before midnight retains its original date and timezone.

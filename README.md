@@ -14,11 +14,11 @@
 
 GymTracker V2 has a verified development backend for Google sign-in, revocable MongoDB-backed device sessions, account-scoped fitness records, resumable onboarding, a 138-entry shared exercise library and private exercises.
 
-**Execution Phase 04 — Workout Plans and Flexible Splits (21 December 2026):** Users can create their own programs, copy any of eleven shared workout templates, edit exercises and workout days, activate or archive programs, and select rotation, fixed-weekly or flexible-weekly scheduling. Workouts support optional rest days, pausing, skipping, rescheduling, freestyle training, cardio-only completion and historical program snapshots. The development database migration and all 676 backend tests passed, including the existing coverage thresholds.
+**Execution Phase 05 — Workout Tracking Engine.** The V2 backend supports multi-device workout recovery, scheduled and unscheduled training, advanced set logging, exercise substitutions, workout feedback, history filters and safe corrections. The Phase 04 baseline, including eleven shared templates and flexible programs, merged into `develop/v2` at `8d5b01b`.
 
-Implementation commit [`7bf3b50`](https://github.com/vivekchanne06-web/GymTracker/commit/7bf3b50) passed both [backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50761896893) and [frontend regression CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/50761896997). This is a backend-only implementation; frontend integration, review and merge into `develop/v2`, and public release remain pending. No AI service or production migration has been introduced.
+The Phase 05 backend passed 717 tests and the existing frontend regression checks. The development index migration was verified in isolated MongoDB. Live development apply and the pull request approval and merge remain release checkpoints.
 
-[Development verification](DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits) · [V2 development setup](docs/v2/02-DEVELOPMENT-SETUP.md) · [API contracts](docs/v2/06-API-CONTRACTS.md#phase-04--workout-programs-and-scheduling) · [Roadmap](docs/v2/ROADMAP.md)
+[Development verification](DEVELOPMENT_PROGRESS.md#phase-05--workout-tracking-engine) · [V2 development setup](docs/v2/02-DEVELOPMENT-SETUP.md) · [Tracking API](docs/v2/06-API-CONTRACTS.md#phase-05--workout-tracking) · [Roadmap](docs/v2/ROADMAP.md)
 
 ## V1 application reference
 

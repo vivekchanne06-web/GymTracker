@@ -5,6 +5,7 @@ import {
     updateCardio,
     removeCardio
 } from "../../services/workoutSession.service.ts";
+import { parseWorkoutVersion } from "../../services/workoutSession/session.helpers.ts";
 
 
 // Add a new cardio segment
@@ -22,10 +23,12 @@ export const addCardioController: RequestHandler = async (
         incline,
         resistance,
         distance,
-        notes
+        calories,
+        calorieSource,
+        notes, version
     } = req.body ?? {};
 
-    if (notes !== undefined && typeof notes !== "string") {
+    if (notes !== undefined && (typeof notes !== "string" || notes.length > 2000)) {
         throw new Error("Invalid cardio notes");
     }
 
@@ -40,8 +43,10 @@ export const addCardioController: RequestHandler = async (
             incline,
             resistance,
             distance,
+            calories,
+            calorieSource,
             notes
-        }
+        }, parseWorkoutVersion(version)
     );
 
     res.status(200).json({
@@ -67,10 +72,12 @@ export const updateCardioController: RequestHandler = async (
         incline,
         resistance,
         distance,
-        notes
+        calories,
+        calorieSource,
+        notes, version
     } = req.body ?? {};
 
-    if (notes !== undefined && typeof notes !== "string") {
+    if (notes !== undefined && (typeof notes !== "string" || notes.length > 2000)) {
         throw new Error("Invalid cardio notes");
     }
 
@@ -86,8 +93,10 @@ export const updateCardioController: RequestHandler = async (
             incline,
             resistance,
             distance,
+            calories,
+            calorieSource,
             notes
-        }
+        }, parseWorkoutVersion(version)
     );
 
     res.status(200).json({
@@ -108,7 +117,8 @@ export const removeCardioController: RequestHandler = async (
     const session = await removeCardio(
         req.auth!.userId,
         sessionId,
-        cardioIndex
+        cardioIndex,
+        parseWorkoutVersion(req.body?.version)
     );
 
     res.status(200).json({

@@ -289,3 +289,11 @@ Phases 02–04 are verified within their development scope. V2 is not ready for 
 | Production authentication and transport | Verify the production Google client and callback, allowed origins, HTTPS and Secure cookie behavior end to end. |
 
 Live Google registration and login passed in development on 17 December 2026. Phase 04 development migration, 676 local backend tests and implementation CI passed on 21 December 2026. Phase 04 merge, frontend integration and public deployment remain pending. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits)
+
+## Phase 05 — Workout write boundaries
+
+Both workout route prefixes derive the owner from the authenticated device session. Lookup includes that owner before resolving a session, exercise, set, correction or request key. Unplanned substitutions use the visible catalog or the caller's private exercises. A previously saved alternative can use the owner's immutable program snapshot. Historical filters always retain the session owner constraint.
+
+A workout revision guards writes across devices. Stale versions return HTTP 409. Keyed starts and set additions record request identity before a successful write becomes visible. An identical retry returns the current representation, including after a set is deleted. Reuse with different inputs returns HTTP 409. Request keys and fingerprints stay out of responses. Clients using numeric positional references should send the current revision when editing after a reorder.
+
+Feedback and notes are private workout data. Feedback accepts bounded ratings and user-reported discomfort linked to an actual exercise. Historical corrections are limited to logged data and notes. Session ownership, terminal state, attendance dates, original snapshots and completion times remain fixed. [API contract](06-API-CONTRACTS.md#phase-05--workout-tracking).

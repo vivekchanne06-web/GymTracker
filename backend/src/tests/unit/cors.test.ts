@@ -165,18 +165,18 @@ describe("Secure CORS Middleware", () => {
         ]);
     });
 
-    it("allows the Content-Type header", async () => {
+    it("allows JSON requests with an idempotency key", async () => {
 
         const response = await request(app)
             .options("/test")
             .set("Origin", trustedOrigin)
             .set("Access-Control-Request-Method", "POST")
-            .set("Access-Control-Request-Headers", "Content-Type")
+            .set("Access-Control-Request-Headers", "Content-Type, Idempotency-Key")
             .expect(204);
 
         expect(
             response.headers["access-control-allow-headers"]
-        ).toBe("Content-Type");
+        ).toBe("Content-Type,Idempotency-Key");
     });
 
     it("does not authorize arbitrary request headers", async () => {

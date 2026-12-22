@@ -5,21 +5,26 @@ import {
     getActiveWorkoutController,
     startWorkoutController,
     skipTodayWorkoutController,
+    pauseWorkoutController,
+    resumeWorkoutController,
     cancelWorkoutController,
-    finishWorkoutController
+    finishWorkoutController,
+    updateWorkoutFeedbackController
 } from "../controllers/workoutSession/session.controller.ts";
 
 // Workout set controllers
 import {
     updateWorkoutSetController,
     addWorkoutSetController,
-    removeWorkoutSetController
+    removeWorkoutSetController,
+    reorderWorkoutSetsController
 } from "../controllers/workoutSession/set.controller.ts";
 
 // Workout exercise controllers
 import {
     replaceExerciseController,
     addExerciseController,
+    updateExerciseNotesController,
     skipExerciseController,
     unskipExerciseController,
     removeExerciseController,
@@ -49,11 +54,15 @@ router.post("/start", startWorkoutController);
 // Skip today's workout
 router.post("/skip", skipTodayWorkoutController);
 
+router.patch("/:sessionId/pause", pauseWorkoutController);
+router.patch("/:sessionId/resume", resumeWorkoutController);
+
 // Cancel active workout
 router.patch("/:sessionId/cancel", cancelWorkoutController);
 
 // Complete workout
 router.patch("/:sessionId/finish", finishWorkoutController);
+router.patch("/:sessionId/feedback", updateWorkoutFeedbackController);
 
 
 // ==========================================
@@ -68,6 +77,8 @@ router.patch("/:sessionId/exercises/reorder",reorderExercisesController);
 
 // Replace exercise
 router.patch("/:sessionId/exercises/:exerciseIndex/replace",replaceExerciseController);
+
+router.patch("/:sessionId/exercises/:exerciseIndex/notes", updateExerciseNotesController);
 
 // Skip exercise
 router.patch("/:sessionId/exercises/:exerciseIndex/skip",skipExerciseController);
@@ -86,11 +97,13 @@ router.delete("/:sessionId/exercises/:exerciseIndex",removeExerciseController);
 // Add extra set
 router.post("/:sessionId/exercises/:exerciseIndex/sets",addWorkoutSetController);
 
+router.patch("/:sessionId/exercises/:exerciseIndex/sets/reorder", reorderWorkoutSetsController);
+
 // Update workout set
-router.patch("/:sessionId/exercises/:exerciseIndex/sets/:setNumber", updateWorkoutSetController);
+router.patch("/:sessionId/exercises/:exerciseIndex/sets/:setRef", updateWorkoutSetController);
 
 // Remove workout set
-router.delete("/:sessionId/exercises/:exerciseIndex/sets/:setNumber",removeWorkoutSetController);
+router.delete("/:sessionId/exercises/:exerciseIndex/sets/:setRef", removeWorkoutSetController);
 
 // ==========================================
 // Cardio management routes

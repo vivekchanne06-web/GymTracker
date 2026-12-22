@@ -1,12 +1,13 @@
 import WorkoutSession from "../../models/workoutSession.model.ts";
 
-import { isObjectIdOrHexString } from "mongoose";
+import { Error as MongooseError, isObjectIdOrHexString } from "mongoose";
 
 import { nextPlan } from "../workoutPlan.service.ts";
 
 import {
   WorkoutStatus,
   WorkoutSkipAction,
+  WorkoutStartMode,
   type IWorkoutSession,
 } from "../../types/workoutSession.types.ts";
 
@@ -15,7 +16,10 @@ import {
   getTodayWorkoutStatus,
 } from "../workoutCalendar.service.ts";
 
-import { getEditableSession, buildPlannedWorkout } from "./session.helpers.ts";
+import { assertWorkoutVersion, getOwnedSession, buildPlannedWorkout } from "./session.helpers.ts";
+import { getWorkoutProgram } from "../workoutProgram.service.ts";
+import { getPreferences } from "../profile.service.ts";
+import type { IWorkoutDay, IWorkoutProgram } from "../../types/workoutPlan.types.ts";
 
 import {
   getCurrentWorkoutSchedule,
@@ -23,6 +27,7 @@ import {
 } from "../workoutSchedule.service.ts";
 
 import {
+  getLocalDate,
   getLocalWeekday,
   addLocalDays,
   isLocalDate,
@@ -42,108 +47,161 @@ export const getActiveWorkout = async (userId: string) => {
     .lean();
 };
 
-// Start or resume a planned or freestyle workout
-export const startWorkout = async (userId: string, freestyle = false) => {
-  const activeWorkout = await getActiveWorkout(userId);
+interface StartWorkoutOptions {
+  mode?: WorkoutStartMode;
+  programId?: string;
+  workoutDayId?: string;
+  requestKey?: string;
+}
 
-  if (activeWorkout) {
-    return activeWorkout;
+async function plannedWorkoutDetails(
+  userId: string,
+  program: IWorkoutProgram & { _id: NonNullable<IWorkoutSession["workoutPlanId"]> },
+  day: IWorkoutDay,
+) {
+  return {
+    workoutPlanId: program._id,
+    workoutDayId: day._id,
+    planVersion: program.version,
+    planName: program.name,
+    split: day.split ?? day.name,
+    day: program.days.findIndex(item => String(item._id) === String(day._id)) + 1,
+    ...await buildPlannedWorkout(userId, day),
+  };
+}
+
+function isDuplicateKey(error: unknown) {
+  return error instanceof Error && "code" in error && error.code === 11000;
+}
+
+async function replayStart(userId: string, key: string, signature: string) {
+  const session = await WorkoutSession.findOne({ userId, startRequestKey: key })
+    .select("+startRequestSignature").lean();
+
+  if (!session) return null;
+  if (session.startRequestSignature !== signature) {
+    throw new Error("Workout start request key was reused with different options");
+  }
+
+  const { startRequestSignature: _, ...data } = session;
+  return data;
+}
+
+export const startWorkout = async (userId: string, options: StartWorkoutOptions = {}) => {
+  if (!isObjectIdOrHexString(userId)) throw new Error("Invalid user identity");
+
+  const { mode, programId, workoutDayId, requestKey } = options;
+  const signature = JSON.stringify([mode, programId, workoutDayId]);
+
+  if (requestKey) {
+    const previous = await replayStart(userId, requestKey, signature);
+    if (previous) return previous;
+  }
+
+  const active = await getActiveWorkout(userId);
+  if (active) {
+    if (!requestKey) return active;
+    const previous = await replayStart(userId, requestKey, signature);
+    if (previous) return previous;
+    throw new Error("Complete or cancel your active workout first");
   }
 
   const now = new Date();
-  const current = await getCurrentWorkoutSchedule(userId, now);
-  const today = await getTodayWorkoutStatus(userId, now, current);
-
-  if (current.context.restDays.includes(getLocalWeekday(current.date))) {
-    throw new Error("Today is your rest day");
-  }
-
-  if (today.status === CalendarStatus.COMPLETED) {
-    throw new Error("Today's workout is already completed");
-  }
-
-  if (
-    today.status === CalendarStatus.SKIPPED ||
-    today.session?.status === WorkoutStatus.SKIPPED
-  ) {
-    throw new Error("Today's workout is already skipped");
-  }
-
   let details: Partial<IWorkoutSession> = {
     planName: "Freestyle",
     split: "Freestyle",
     day: 1,
     exercises: [],
+    startMode: mode ?? WorkoutStartMode.FREESTYLE,
   };
 
-  if (!freestyle) {
+  let localDate: string;
+  let timezone: string;
+
+  if (mode === WorkoutStartMode.FREESTYLE || mode === WorkoutStartMode.UNSCHEDULED) {
+    ({ timezone } = await getPreferences(userId));
+    localDate = getLocalDate(timezone, now);
+    details.advancesRotation = false;
+
+    if (programId && workoutDayId) {
+      const program = await getWorkoutProgram(userId, programId);
+      const day = program.days.find(item => String(item._id) === workoutDayId);
+      if (!day || program.isDraft || program.isArchived) {
+        throw new Error("Workout plan not found");
+      }
+      details = { ...details, ...await plannedWorkoutDetails(userId, program, day) };
+    }
+  } else {
+    const current = await getCurrentWorkoutSchedule(userId, now);
+    ({ timezone, date: localDate } = current);
+    const { scheduledStatus, scheduledSession } = await getTodayWorkoutStatus(userId, now, current);
+
+    if (current.context.restDays.includes(getLocalWeekday(localDate))) {
+      throw new Error("Today is your rest day");
+    }
+    if (scheduledStatus === CalendarStatus.COMPLETED) {
+      throw new Error("Today's workout is already completed");
+    }
+    if (scheduledSession?.status === WorkoutStatus.SKIPPED) {
+      throw new Error("Today's workout is already skipped");
+    }
     if (current.program) {
       if (current.status !== ScheduleStatus.WORKOUT || !current.day) {
         throw new Error("No scheduled workout today");
       }
-
-      const planned = await buildPlannedWorkout(userId, current.day);
-
-      const dayIndex = current.program.days.findIndex(
-        (day) => String(day._id) === String(current.day!._id),
-      );
-
       details = {
-        workoutPlanId: current.program._id,
-        workoutDayId: current.day._id,
-        planVersion: current.program.version,
-        planName: current.program.name,
-        split: current.day.split ?? current.day.name,
-        day: dayIndex + 1,
-        ...planned,
+        ...await plannedWorkoutDetails(userId, current.program, current.day),
+        startMode: WorkoutStartMode.SCHEDULED,
       };
     } else {
-      // Temporary fallback for legacy workout plans.
       const legacy = await nextPlan(userId);
-
       if (legacy) {
-        const planned = await buildPlannedWorkout(userId, {
-          _id: legacy._id,
-          name: legacy.name,
-          split: legacy.split,
-          muscleGroups: [],
-          exercises: legacy.exercises,
-          cardio: legacy.cardio,
-        });
-
         details = {
           workoutPlanId: legacy._id,
           planName: legacy.name,
           split: legacy.split,
           day: legacy.day,
-          ...planned,
+          startMode: WorkoutStartMode.SCHEDULED,
+          ...await buildPlannedWorkout(userId, {
+            _id: legacy._id,
+            name: legacy.name,
+            split: legacy.split,
+            muscleGroups: [],
+            exercises: legacy.exercises,
+            cardio: legacy.cardio,
+          }),
         };
+      } else if (mode === WorkoutStartMode.SCHEDULED) {
+        throw new Error("No scheduled workout today");
       }
     }
+    details.scheduledDate = localDate;
   }
 
   try {
     const session = await WorkoutSession.create({
       ...details,
       userId,
-      localDate: current.date,
-      timezone: current.timezone,
+      localDate,
+      timezone,
       status: WorkoutStatus.IN_PROGRESS,
       cardio: [],
       startedAt: now,
+      startRequestKey: requestKey,
+      startRequestSignature: requestKey ? signature : undefined,
     });
-
-    return session.toObject();
+    const { startRequestKey: _, startRequestSignature: __, ...data } = session.toObject();
+    return data;
   } catch (error) {
-    // Handle concurrent workout starts.
-    if (error instanceof Error && "code" in error && error.code === 11000) {
-      const activeWorkout = await getActiveWorkout(userId);
-
-      if (activeWorkout) {
-        return activeWorkout;
+    if (isDuplicateKey(error)) {
+      if (requestKey) {
+        const previous = await replayStart(userId, requestKey, signature);
+        if (previous) return previous;
+      } else {
+        const active = await getActiveWorkout(userId);
+        if (active) return active;
       }
     }
-
     throw error;
   }
 };
@@ -164,27 +222,25 @@ export const skipTodayWorkout = async (
 
   const current = await getCurrentWorkoutSchedule(userId, now);
 
-  const today = await getTodayWorkoutStatus(userId, now, current);
+  const { scheduledStatus, scheduledSession } = await getTodayWorkoutStatus(userId, now, current);
+  const matchesSkip = (session: IWorkoutSession) =>
+    (session.skipAction ?? WorkoutSkipAction.SKIP) === action &&
+    session.rescheduledTo === rescheduledTo &&
+    (reason === undefined || session.skipReason === reason.trim()) &&
+    (advanceRotation === undefined || action !== WorkoutSkipAction.SKIP ||
+      (session.advancesRotation ?? false) === advanceRotation);
 
-  if (today.status === CalendarStatus.COMPLETED) {
+  if (scheduledStatus === CalendarStatus.COMPLETED) {
     throw new Error("Today's workout is already completed");
   }
 
   // Handle repeated skip requests.
-  if (today.session?.status === WorkoutStatus.SKIPPED) {
-    const previousAction = today.session.skipAction ?? WorkoutSkipAction.SKIP;
-
-    if (
-      previousAction === action &&
-      today.session.rescheduledTo === rescheduledTo
-    ) {
-      return today.session;
-    }
-
+  if (scheduledSession?.status === WorkoutStatus.SKIPPED) {
+    if (matchesSkip(scheduledSession)) return scheduledSession;
     throw new Error("Today's workout is already skipped");
   }
 
-  if (today.status === CalendarStatus.REST_DAY) {
+  if (scheduledStatus === CalendarStatus.REST_DAY) {
     throw new Error("Today is already a rest day");
   }
 
@@ -273,65 +329,142 @@ export const skipTodayWorkout = async (
     }
   }
 
-  const session = await WorkoutSession.create({
-    ...details,
-    userId,
-    localDate: current.date,
-    timezone: current.timezone,
-    status: WorkoutStatus.SKIPPED,
-    exercises: [],
-    cardio: [],
-    startedAt: now,
-    skipReason: reason?.trim(),
-    skipAction: action,
-    rescheduledTo,
-  });
-
-  return session.toObject();
+  try {
+    const session = await WorkoutSession.create({
+      ...details,
+      userId,
+      localDate: current.date,
+      scheduledDate: current.date,
+      startMode: WorkoutStartMode.SCHEDULED,
+      timezone: current.timezone,
+      status: WorkoutStatus.SKIPPED,
+      exercises: [],
+      cardio: [],
+      startedAt: now,
+      skipReason: reason?.trim(),
+      skipAction: action,
+      rescheduledTo,
+    });
+    return session.toObject();
+  } catch (error) {
+    if (isDuplicateKey(error)) {
+      const previous = await WorkoutSession.findOne({
+        userId, scheduledDate: current.date, status: WorkoutStatus.SKIPPED,
+      }).lean();
+      if (previous && matchesSkip(previous)) return previous;
+    }
+    throw error;
+  }
 };
 
-// Cancel an unfinished workout
-export const cancelWorkout = async (userId: string, sessionId: string) => {
-  const session = await getEditableSession(userId, sessionId);
+type WorkoutDocument = Awaited<ReturnType<typeof getOwnedSession>>;
 
+function endPause(session: WorkoutDocument, now: Date) {
+  if (session.pausedAt) {
+    session.pausedDurationMs = (session.pausedDurationMs ?? 0) +
+      Math.max(0, now.getTime() - session.pausedAt.getTime());
+    session.pausedAt = undefined;
+  }
+}
+
+function assertActive(session: WorkoutDocument) {
+  if (session.status !== WorkoutStatus.IN_PROGRESS) {
+    throw new Error("Only active workouts can be modified");
+  }
+}
+
+export async function setWorkoutPaused(
+  userId: string, sessionId: string, paused: boolean, expectedVersion: number,
+) {
+  const session = await getOwnedSession(userId, sessionId);
+  assertActive(session);
+
+  const matches = (current: WorkoutDocument) =>
+    current.status === WorkoutStatus.IN_PROGRESS &&
+    Boolean(current.pausedAt) === paused &&
+    current.pauseTransitionVersion === expectedVersion + 1;
+
+  if (matches(session)) return session.toObject();
+  assertWorkoutVersion(session, expectedVersion);
+  if (Boolean(session.pausedAt) === paused) {
+    throw new Error(paused ? "Workout is already paused" : "Workout is not paused");
+  }
+
+  const now = new Date();
+  if (paused) {
+    session.pausedAt = now;
+  } else {
+    endPause(session, now);
+    session.resumedAt = now;
+  }
+  session.pauseTransitionVersion = expectedVersion + 1;
+  return saveTransition(session, matches);
+}
+
+async function saveTransition(
+  session: WorkoutDocument,
+  matches: (current: WorkoutDocument) => boolean,
+) {
+  try {
+    await session.save();
+    return session.toObject();
+  } catch (error) {
+    if (error instanceof MongooseError.VersionError) {
+      const current = await getOwnedSession(String(session.userId), String(session._id));
+      if (matches(current)) return current.toObject();
+    }
+    throw error;
+  }
+}
+
+export const cancelWorkout = async (userId: string, sessionId: string, expectedVersion?: number) => {
+  const session = await getOwnedSession(userId, sessionId);
+  const matches = (current: WorkoutDocument) => current.status === WorkoutStatus.CANCELLED;
+  if (matches(session)) return session.toObject();
+  assertActive(session);
+  assertWorkoutVersion(session, expectedVersion);
+
+  const now = new Date();
+  endPause(session, now);
   session.status = WorkoutStatus.CANCELLED;
-
-  await session.save();
-
-  return session.toObject();
+  session.cancelledAt = now;
+  return saveTransition(session, matches);
 };
 
-// Complete an active workout
 export const finishWorkout = async (
   userId: string,
   sessionId: string,
   notes?: string,
+  partial = false,
+  expectedVersion?: number,
 ) => {
-  const session = await getEditableSession(userId, sessionId);
+  const session = await getOwnedSession(userId, sessionId);
+  const status = partial ? WorkoutStatus.PARTIAL : WorkoutStatus.COMPLETED;
+  const trimmedNotes = notes?.trim();
+  const matches = (current: WorkoutDocument) =>
+    current.status === status && (trimmedNotes === undefined || current.notes === trimmedNotes);
 
-  const hasCompletedSet = session.exercises.some((exercise) =>
-    exercise.sets.some((set) => set.completed),
+  if (matches(session)) return session.toObject();
+  assertActive(session);
+  assertWorkoutVersion(session, expectedVersion);
+
+  const hasCompletedSet = session.exercises.some(exercise =>
+    exercise.sets.some(set => set.completed),
   );
-
-  const hasLoggedCardio = session.cardio.some(
-    (cardio) =>
-      Number.isFinite(cardio.durationMinutes) && cardio.durationMinutes > 0,
+  const hasLoggedCardio = session.cardio.some(cardio =>
+    Number.isFinite(cardio.durationMinutes) && cardio.durationMinutes > 0,
   );
-
   if (!hasCompletedSet && !hasLoggedCardio) {
-    throw new Error(
-      "Complete at least one workout set or cardio activity before finishing",
-    );
+    throw new Error("Complete at least one workout set or cardio activity before finishing");
   }
 
-  session.status = WorkoutStatus.COMPLETED;
-  session.completedAt = new Date();
+  const now = new Date();
+  endPause(session, now);
+  session.status = status;
+  session.completedAt = now;
+  session.advancesRotation = !partial && Boolean(session.workoutPlanId) &&
+    (session.startMode === WorkoutStartMode.SCHEDULED || session.startMode === undefined);
 
-  if (notes !== undefined) {
-    session.notes = notes.trim();
-  }
-
-  await session.save();
-
-  return session.toObject();
+  if (trimmedNotes !== undefined) session.notes = trimmedNotes;
+  return saveTransition(session, matches);
 };

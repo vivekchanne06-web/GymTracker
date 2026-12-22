@@ -61,7 +61,7 @@ export const getDashboard = async (userId: string) => {
     // Allow planned and freestyle workouts
     const canStartWorkout =
         !activeWorkout &&
-        today.status === CalendarStatus.READY;
+        today.scheduledStatus === CalendarStatus.READY;
 
     const canSkipWorkout = canStartWorkout;
 

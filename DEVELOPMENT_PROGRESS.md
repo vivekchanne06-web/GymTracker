@@ -1,6 +1,6 @@
 # GymTracker development progress
 
-Earlier entries are dated V1 and V2 implementation/design records. The [Phase 04 verification record](#phase-04--workout-plans-and-flexible-splits) gives the current development status.
+Earlier entries are dated V1 and V2 implementation/design records. The [Phase 05 verification record](#phase-05--workout-tracking-engine) gives the current development status.
 
 ## Scope
 Steps 77–94 continue the existing React and Express implementation. Production records and API contracts are preserved. Test runs use disposable databases or fixtures.
@@ -342,3 +342,18 @@ Base: `develop/v2` at `19b75ac` (Phase 03 merged). Implementation commit: [`7bf3
 V2 frontend authentication, onboarding, program authoring and snapshot-aware workout screens remain outstanding. Full isolated backup restoration, concurrent lifecycle/deletion review, ownership relationship review, shared rate limiting, export/retention policies and production authentication/transport verification remain release gates. AI, health integrations, queues and distributed infrastructure are out of scope. The local coverage log also contains a Mongoose deprecation warning for the `new` update option; it did not fail either the tests or CI.
 
 [API contracts](docs/v2/06-API-CONTRACTS.md#phase-04--workout-programs-and-scheduling) · [Database design](docs/v2/03-DATABASE-DESIGN.md#phase-04--workout-program-storage) · [Migration record](docs/v2/04-MIGRATION-STRATEGY.md#phase-04--workout-program-migration) · [Release requirements](docs/v2/05-SECURITY-REQUIREMENTS.md#public-release-requirements).
+
+## Phase 05 — Workout Tracking Engine
+
+The development backend now supports scheduled, freestyle and unscheduled workouts, device recovery, pause and resume, partial finish, advanced set logging, exercise substitutions, rest recovery, structured feedback and workout history filters. Corrections are revision-checked and retain the prior values. Existing V2 authentication, scheduling and the Phase 04 plan snapshot supply the ownership, calendar date and planned targets.
+
+| Local verification | Result |
+|---|---|
+| Backend build and standalone TypeScript check | Passed |
+| Backend tests with coverage | 717 passed across 50 files |
+| Focused lifecycle, tracking and migration regression | 22 passed across 3 files |
+| Coverage | 90.48% statements, 83.71% branches, 96.58% functions and 92.15% lines. All configured thresholds passed. |
+| Existing frontend | Lint, 7 unit tests, production and E2E builds, and 1 Chromium end-to-end test passed |
+| Schedule-date migration | Isolated MongoDB preview, apply, repeat apply, conflicting-date rejection and history preservation passed |
+
+The live development database backup, migration and startup check require the configured `gymtracker_v2_dev` connection. Pull request approval and post-merge CI are release checkpoints. Phase 05 adds backend contracts for later frontend and offline work. Strength calibration, recommendations and broader analytics remain future work. [Tracking API](docs/v2/06-API-CONTRACTS.md#phase-05--workout-tracking) · [Development migration](docs/v2/04-MIGRATION-STRATEGY.md#phase-05--workout-session-index-migration).

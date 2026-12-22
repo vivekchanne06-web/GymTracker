@@ -288,3 +288,10 @@ ADR-007 (templates and personal plans), ADR-009 (historical snapshots), and ADR-
 | Compatibility | Preserve legacy read endpoints and retire legacy mutations with 410 after migration. Frontend program authoring and snapshot-aware display remain future integration work. |
 
 Backend and frontend regression CI passed at `7bf3b50`. Preserve the modular monolith. Redis, BullMQ, vector search, MCP, AI orchestration, health-provider integration and new infrastructure remain deferred or conditional. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits).
+
+## Phase 05 decision updates
+
+- **Embedded writes and historical snapshots.** ADR-008 and ADR-009 apply to advanced sets, substitutions, feedback and bounded correction records. Session exercise and set IDs support edits after reordering. Plan targets are kept in the Phase 04 snapshot. Edits to actual metrics do not rewrite those targets.
+- **Active and scheduled constraints.** ADR-010 governs both running and paused sessions. ADR-011 preserves the original local training date. The scheduled-date index permits extra sessions on one date while preventing duplicate scheduled occurrences. Full scheduled completion moves rotation and partial completion records attendance while leaving the same rotation day due.
+- **Concurrent requests.** MongoDB's unique indexes and Mongoose optimistic concurrency govern start and mutation conflicts. Retried keyed starts and set creation resolve from stored records. Offline clients can use the existing revision and request-key contract when a future sync engine is introduced.
+- **Rest and load.** The server stores the observations required to recover rest and normalize external load when its basis is known. The client runs the countdown. Original units, exercise equipment and equipment-specific readings stay available for later analysis. [API contract](06-API-CONTRACTS.md#phase-05--workout-tracking).

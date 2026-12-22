@@ -30,7 +30,8 @@ export const createCorsMiddleware = (
         ],
 
         allowedHeaders: [
-            "Content-Type"
+            "Content-Type",
+            "Idempotency-Key"
         ],
 
         maxAge: 600,
