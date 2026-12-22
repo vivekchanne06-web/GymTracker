@@ -699,3 +699,13 @@ Database sharding and additional database engines are not currently required.
 - Existing V1 production data remains untouched.
 
 </details>
+
+## Phase 05 — Workout session storage
+
+The existing `workoutsessions` collection remains the storage boundary. Exercise logs and sets preserve their recorded order and carry server-generated `exerciseId` and `setId` where available. Planned positions use `plannedSlotIndex` and `plannedSetNumber`. The immutable Phase 04 snapshot holds prescribed targets and alternatives. Actual values, substitutions, set types, effort, notes and actual rest live in the session logs. Feedback is an optional embedded object. Corrections preserve terminal state, timestamps, performance identity and the plan snapshot. The latest 20 corrections retain the changed fields and their previous values.
+
+The `unique_user_active_workout` index still covers running and paused sessions via `In Progress`. The replacement `unique_user_scheduled_date` index covers scheduled entries with an active, completed, partial or skipped status. Unscheduled and freestyle entries can share a training date. `unique_user_workout_start_request` makes keyed starts durable. Set creation keys and payload fingerprints are embedded, scoped to the session owner and excluded from API responses. Existing owner/time and owner/status indexes serve history. Additional history indexes can be evaluated with representative query measurements.
+
+Compatibility fields include `completed`, `isWarmup` and positional selectors. Older records can lack exercise and set IDs, per-set timestamps, disposition, exertion, rest data or explicit load basis. The backend reads those records without a bulk backfill of optional values. Existing snapshot and exercise references also remain readable after archiving or plan switching.
+
+The write paths retain the 30-set limit per exercise, cap new session exercises and cardio segments at 100 each, and allow 512 durable set creation receipts per session. Session saves enforce a 15 MiB document budget below MongoDB's limit. [Migration strategy](04-MIGRATION-STRATEGY.md#phase-05--workout-session-index-migration).

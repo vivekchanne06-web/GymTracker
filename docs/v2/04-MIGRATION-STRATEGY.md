@@ -318,3 +318,30 @@ The migration leaves legacy day names, exercises, cardio and ordered IDs in the 
 | Implementation CI | Backend and existing frontend regression workflows passed at `7bf3b50` |
 
 The developer verified the migration output and startup. A live field-by-field comparison and actual restore of the backed-up database have not been independently recorded. Production migration remains separately gated. Never rerun the historical ownership migration on converted data. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits).
+
+## Phase 05 — Workout session index migration
+
+`npm run migrate:workout-sessions --prefix backend` previews the replacement of the daily attendance index. The script accepts only `gymtracker_v2_dev`. Apply mode additionally requires `MIGRATION_HOST` to match the independently verified development host. The MongoDB connection disables automatic index creation, so the V2 backend gates personal APIs on index readiness.
+
+1. Verify the target database name and host using the development connection. Stop V2 writers and capture the current counts, existing indexes and session IDs. Keep the migration runbook and artifacts with the development workspace.
+2. Take a private archive of the development database. Record its checksum and perform a test restore into an isolated development database before applying. For example, use these PowerShell commands from `GymTracker-v2` with a securely configured `MONGO_URI` and an approved private backup path.
+
+   ```powershell
+   $backup = "C:\PrivateBackups\gymtracker_v2_dev-pre-phase05.archive.gz"
+   mongodump --uri $env:MONGO_URI --db gymtracker_v2_dev --archive=$backup --gzip
+   Get-FileHash -Algorithm SHA256 $backup
+   npm run migrate:workout-sessions --prefix backend
+   ```
+
+3. Check the preview's `sessionsToBackfill` and `replacesLegacyIndex`. Resolve duplicate date claims or malformed historical owners and dates before applying. Set `MIGRATION_HOST` to the host confirmed in step 1 and run the apply command.
+
+   ```powershell
+   $env:MIGRATION_HOST = "<verified development host>"
+   npm run migrate:workout-sessions --prefix backend -- --apply
+   npm run migrate:workout-sessions --prefix backend
+   ```
+
+4. The script installs the new indexes, copies existing scheduled-eligible `localDate` values into `scheduledDate` and then removes the known old training-date index. Review the second preview for zero further backfills and no old index. Compare counts, IDs, and original exercise, cardio, notes and snapshot payloads to the archive. Start the V2 backend, check readiness and verify a planned and unscheduled session on the same local date in a disposable test account.
+5. For rollback, keep writers offline and preserve a copy of the current development database. Before new writes, restore the pre-change archive into an isolated database and verify it before redirecting the previous application. After new writes, preserve and reconcile them before rollback. Several records on one date can make the old unique index impossible to recreate. Avoid restoring over that history.
+
+The isolated MongoDB integration tests passed preview, apply, repeat apply, history preservation and conflicting-date rejection. Live backup, apply and readiness verification are pending access to the development MongoDB connection. [Migration source](../../backend/src/migrations/workoutSessions.ts).

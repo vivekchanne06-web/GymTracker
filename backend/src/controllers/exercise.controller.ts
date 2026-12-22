@@ -84,7 +84,11 @@ export const getPreviousExercisePerformanceController: RequestHandler = async (
         throw new Error("Exercise not found");
     }
 
-    const performance = await getPreviousExercisePerformance(req.auth!.userId, slug);
+    const workingOnly = req.query.workingOnly;
+    if (workingOnly !== undefined && workingOnly !== "true" && workingOnly !== "false") {
+        throw new Error("Invalid working set filter");
+    }
+    const performance = await getPreviousExercisePerformance(req.auth!.userId, slug, workingOnly === "true");
 
     res.status(200).json({
         success: true,

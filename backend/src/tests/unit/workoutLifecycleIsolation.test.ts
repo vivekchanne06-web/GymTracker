@@ -11,7 +11,7 @@ import {
 } from "../../services/workoutSession/session.service.ts";
 
 import {
-    getEditableSession
+    getOwnedSession
 } from "../../services/workoutSession/session.helpers.ts";
 
 import {
@@ -27,7 +27,7 @@ vi.mock("../../models/workoutSession.model.ts", () => ({
 }));
 
 vi.mock("../../services/workoutSession/session.helpers.ts", () => ({
-    getEditableSession: vi.fn()
+    getOwnedSession: vi.fn()
 }));
 
 
@@ -177,7 +177,7 @@ describe("Workout lifecycle isolation", () => {
 
 
     it("passes ownership information when cancelling a workout", async () => {
-        vi.mocked(getEditableSession).mockRejectedValue(
+        vi.mocked(getOwnedSession).mockRejectedValue(
             new Error("Workout session not found")
         );
 
@@ -185,7 +185,7 @@ describe("Workout lifecycle isolation", () => {
             cancelWorkout(USER_B, SESSION_ID)
         ).rejects.toThrow("Workout session not found");
 
-        expect(getEditableSession).toHaveBeenCalledWith(
+        expect(getOwnedSession).toHaveBeenCalledWith(
             USER_B,
             SESSION_ID
         );
@@ -193,7 +193,7 @@ describe("Workout lifecycle isolation", () => {
 
 
     it("passes ownership information when finishing a workout", async () => {
-        vi.mocked(getEditableSession).mockRejectedValue(
+        vi.mocked(getOwnedSession).mockRejectedValue(
             new Error("Workout session not found")
         );
 
@@ -201,7 +201,7 @@ describe("Workout lifecycle isolation", () => {
             finishWorkout(USER_B, SESSION_ID)
         ).rejects.toThrow("Workout session not found");
 
-        expect(getEditableSession).toHaveBeenCalledWith(
+        expect(getOwnedSession).toHaveBeenCalledWith(
             USER_B,
             SESSION_ID
         );

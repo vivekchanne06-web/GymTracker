@@ -1,26 +1,32 @@
 import WorkoutSession from "../models/workoutSession.model.ts";
 
-import { WorkoutStatus } from "../types/workoutSession.types.ts";
+import { getWorkoutSetTotals } from "../utils/workoutSetTotals.ts";
+import { WorkoutSetType, WorkoutStatus } from "../types/workoutSession.types.ts";
 
 
 // Get the most recent performance of a specific exercise
 export const getPreviousExercisePerformance = async (
-    userId: string, exerciseSlug: string
+    userId: string, exerciseSlug: string, workingOnly = false
 ) => {
     const slug = exerciseSlug.trim().toLowerCase();
 
-    // Find the latest completed workout containing this exercise
+    const working = { $or: [
+        { setType: WorkoutSetType.WORKING },
+        { setType: { $exists: false }, isWarmup: { $ne: true } }
+    ] };
     const session = await WorkoutSession.findOne({
-        userId, status: WorkoutStatus.COMPLETED,
+        userId, status: workingOnly
+            ? { $in: [WorkoutStatus.COMPLETED, WorkoutStatus.PARTIAL] }
+            : WorkoutStatus.COMPLETED,
 
         exercises: {
             $elemMatch: {
                 exerciseSlug: slug,
-                "sets.completed": true
+                sets: { $elemMatch: { completed: true, ...(workingOnly ? working : {}) } }
             }
         }
     })
-        .sort({ completedAt: -1, startedAt: -1 })
+        .sort({ completedAt: -1, startedAt: -1, _id: -1 })
         .lean();
 
     // Exercise has never been performed
@@ -33,47 +39,31 @@ export const getPreviousExercisePerformance = async (
         exercise => exercise.exerciseSlug === slug
     );
 
-    // Collect only completed sets
-    const sets = exercises.flatMap(exercise =>
-        exercise.sets
-            .filter(set => set.completed)
-            .map(set => ({
-                weight: set.weight,
-                reps: set.reps,
-                durationSeconds: set.durationSeconds,
-                distance: set.distance,
-                resistance: set.resistance,
-                perSide: exercise.perSide
-            }))
+    const matching = exercises.flatMap(exercise =>
+        exercise.sets.filter(set => set.completed && (!workingOnly ||
+            (set.setType === undefined ? !set.isWarmup : set.setType === WorkoutSetType.WORKING)))
+            .map(set => ({ set, exercise }))
     );
 
-    // Calculate total repetitions
-    const totalReps = sets.reduce(
-        (total, set) =>
-            total + (set.reps ?? 0) * (set.perSide ? 2 : 1),
-        0
-    );
-
-    // Calculate total training volume
-    const totalVolume = sets.reduce(
-        (total, set) =>
-            total +
-            (set.weight ?? 0) *
-            (set.reps ?? 0) *
-            (set.perSide ? 2 : 1),
-        0
-    );
-
-    // Get the highest recorded weight
-    const recordedWeights = sets
-        .map(set => set.weight)
-        .filter(
-            (weight): weight is number => weight !== undefined
-        );
-
-    const maxWeight = recordedWeights.length > 0
-        ? Math.max(...recordedWeights)
-        : null;
+    let totalReps = 0;
+    let totalVolume = 0;
+    let maxWeight: number | null = null;
+    const sets = matching.map(({ set, exercise }, index) => {
+        const totals = getWorkoutSetTotals(set, exercise.perSide);
+        totalReps += totals.reps;
+        totalVolume += totals.volume;
+        if (totals.maxWeight !== undefined) maxWeight = Math.max(maxWeight ?? 0, totals.maxWeight);
+        const { completed: _completed, status: _status, isWarmup: _isWarmup, ...actual } = set;
+        return {
+            ...actual,
+            setNumber: index + 1,
+            exerciseIndex: session.exercises.indexOf(exercise),
+            exerciseId: exercise.exerciseId,
+            trackingType: exercise.trackingType,
+            equipment: exercise.equipment,
+            perSide: exercise.perSide
+        };
+    });
 
     return {
         sessionId: session._id,
@@ -86,10 +76,7 @@ export const getPreviousExercisePerformance = async (
         totalVolume,
         maxWeight,
 
-        sets: sets.map((set, index) => ({
-            setNumber: index + 1,
-            ...set
-        }))
+        sets
     };
 };
 
@@ -136,57 +123,19 @@ export const getExerciseProgress = async (
 
         for (const exercise of exercises) {
 
-            // Account for unilateral exercises
-            const multiplier = exercise.perSide ? 2 : 1;
-
             for (const set of exercise.sets) {
-
-                // Ignore unfinished sets
-                if (!set.completed) {
-                    continue;
-                }
-
+                if (!set.completed) continue;
                 totalSets++;
-
-                // Calculate repetitions
-                totalReps +=
-                    (set.reps ?? 0) * multiplier;
-
-                // Calculate training volume
-                totalVolume +=
-                    (set.weight ?? 0) *
-                    (set.reps ?? 0) *
-                    multiplier;
-
-                // Calculate exercise duration
-                totalDurationSeconds +=
-                    (set.durationSeconds ?? 0) * multiplier;
-
-                // Track highest recorded weight
-                if (set.weight !== undefined) {
-
-                    maxWeight = Math.max(
-                        maxWeight ?? 0,
-                        set.weight
-                    );
-
-                    personalBestWeight = Math.max(
-                        personalBestWeight ?? 0,
-                        set.weight
-                    );
+                const totals = getWorkoutSetTotals(set, exercise.perSide);
+                totalReps += totals.reps;
+                totalVolume += totals.volume;
+                totalDurationSeconds += totals.duration;
+                if (totals.maxWeight !== undefined) {
+                    maxWeight = Math.max(maxWeight ?? 0, totals.maxWeight);
+                    personalBestWeight = Math.max(personalBestWeight ?? 0, totals.maxWeight);
                 }
-
-                // Track highest repetitions in a single set
-                personalBestReps = Math.max(
-                    personalBestReps,
-                    set.reps ?? 0
-                );
-
-                // Track longest duration in a single set
-                personalBestDuration = Math.max(
-                    personalBestDuration,
-                    set.durationSeconds ?? 0
-                );
+                personalBestReps = Math.max(personalBestReps, totals.maxReps);
+                personalBestDuration = Math.max(personalBestDuration, totals.maxDuration);
             }
         }
 

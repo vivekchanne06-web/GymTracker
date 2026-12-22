@@ -103,6 +103,24 @@ describe("Cardio API", () => {
 
     };
 
+    it("records optional reported calories and retains existing cardio metrics on edits", async () => {
+        const api = client(app);
+        await api.post(cardioPath).send({ ...validCardio, calorieSource: "equipment" }).expect(400);
+        await api.post(cardioPath).send({ ...validCardio, calories: -1 }).expect(400);
+        await api.post(cardioPath).send({ ...validCardio, calories: 20, calorieSource: "derived" }).expect(400);
+
+        const added = await api.post(cardioPath).send({
+            ...validCardio, calories: 0, calorieSource: "equipment"
+        }).expect(200);
+        expect(added.body.data.cardio[0]).toMatchObject({ ...validCardio, calories: 0, calorieSource: "equipment" });
+        const updated = await api.patch(`${cardioPath}/0`)
+            .send({ calories: 28, calorieSource: "user" }).expect(200);
+        expect(updated.body.data.cardio[0]).toMatchObject({ ...validCardio, calories: 28, calorieSource: "user" });
+        const cleared = await api.patch(`${cardioPath}/0`)
+            .send({ calories: null, calorieSource: null }).expect(200);
+        expect(cleared.body.data.cardio[0]).toEqual(validCardio);
+    });
+
 
     // ==========================================
     // ADD CARDIO

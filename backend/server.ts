@@ -9,6 +9,7 @@ import AuthSession from "./src/models/authSession.model.ts";
 import OAuthTransaction from "./src/models/oauthTransaction.model.ts";
 import CustomExercise from "./src/models/customExercise.model.ts";
 import { workoutProgramsReady } from "./src/migrations/workoutPrograms.ts";
+import { workoutSessionIndexesReady } from "./src/migrations/workoutSessions.ts";
 
 const PORT = process.env.PORT || 3000;
 
@@ -27,7 +28,8 @@ const startServer = async (): Promise<void> => {
 
     console.log("Checking database ownership...");
     app.locals.ownershipPending = !(
-      (await ownershipReady()) && (await workoutProgramsReady())
+      (await ownershipReady()) && (await workoutProgramsReady()) &&
+      (await workoutSessionIndexesReady())
     );
 
     if (app.locals.ownershipPending) {

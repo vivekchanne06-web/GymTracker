@@ -3,7 +3,8 @@ import { Router } from "express";
 import {
     getWorkoutHistoryController,
     getWorkoutByIdController,
-    getWorkoutSummaryController
+    getWorkoutSummaryController,
+    correctWorkoutRecordController
 } from "../controllers/workoutHistory.controller.ts";
 
 const router = Router();
@@ -15,6 +16,7 @@ router.get("/", getWorkoutHistoryController);
 
 // Get workout summary
 router.get("/:sessionId/summary",getWorkoutSummaryController);
+router.patch("/:sessionId/correction", correctWorkoutRecordController);
 
 
 // Get complete workout details

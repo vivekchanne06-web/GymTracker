@@ -1,10 +1,12 @@
 import { getWorkoutById } from "./workoutHistory.service.ts";
+import { getWorkoutSetTotals } from "../utils/workoutSetTotals.ts";
 import { WorkoutStatus } from "../types/workoutSession.types.ts";
 
 export const getWorkoutSummary = async (userId: string, sessionId: string) => {
     const session = await getWorkoutById(userId, sessionId);
 
-    if (session.status !== WorkoutStatus.COMPLETED) {
+    if (session.status !== WorkoutStatus.COMPLETED &&
+        session.status !== WorkoutStatus.PARTIAL) {
         throw new Error("Workout is not completed");
     }
 
@@ -25,22 +27,12 @@ export const getWorkoutSummary = async (userId: string, sessionId: string) => {
             totalExercisesPerformed++;
         }
 
-        // Account for unilateral exercises
-        const multiplier = exercise.perSide ? 2 : 1;
-
         for (const set of completedSets) {
-
+            const totals = getWorkoutSetTotals(set, exercise.perSide);
             totalCompletedSets++;
-
-            totalReps += (set.reps ?? 0) * multiplier;
-
-            totalVolume +=
-                (set.weight ?? 0) *
-                (set.reps ?? 0) *
-                multiplier;
-
-            totalExerciseDurationSeconds +=
-                (set.durationSeconds ?? 0) * multiplier;
+            totalReps += totals.reps;
+            totalVolume += totals.volume;
+            totalExerciseDurationSeconds += totals.duration;
         }
     }
 

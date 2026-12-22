@@ -183,6 +183,26 @@ describe("Workout Exercise API", () => {
     });
 
 
+    it("retains skipped and incomplete sets when switching the remaining exercise", async () => {
+        const api = client(app);
+        const exercisePath = `${workoutPath}/exercises/0`;
+        const incomplete = (await api.patch(`${exercisePath}/sets/1`)
+            .send({ status: "incomplete", reps: 2, weight: 30, notes: "Stopped early" }).expect(200))
+            .body.data.exercises[0].sets[0];
+        const skipped = (await api.patch(`${exercisePath}/sets/2`)
+            .send({ status: "skipped" }).expect(200)).body.data.exercises[0].sets[1];
+        const response = await api.patch(`${exercisePath}/replace`)
+            .send({ newExerciseSlug: "dumbbell-bench-press" }).expect(200);
+        const [recorded, replacement] = response.body.data.exercises;
+        expect(recorded.sets).toMatchObject([
+            { setId: incomplete.setId, status: "incomplete", reps: 2, weight: 30, notes: "Stopped early" },
+            { setId: skipped.setId, status: "skipped" }
+        ]);
+        expect(replacement.sets).toHaveLength(1);
+        expect(replacement.sets[0]).toMatchObject({ status: "pending", plannedSetNumber: 3 });
+    });
+
+
     // ==========================================
     // ADD EXERCISE
     // ==========================================

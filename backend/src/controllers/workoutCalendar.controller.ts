@@ -11,11 +11,11 @@ export const getTodayWorkoutStatusController: RequestHandler = async (
     req,
     res
 ) => {
-    const today = await getTodayWorkoutStatus(req.auth!.userId);
+    const { date, status, session } = await getTodayWorkoutStatus(req.auth!.userId);
 
     res.status(200).json({
         success: true,
-        data: today
+        data: { date, status, session }
     });
 };
 

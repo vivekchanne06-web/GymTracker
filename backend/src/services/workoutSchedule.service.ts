@@ -6,7 +6,8 @@ import {
 
 import {
     WorkoutStatus,
-    WorkoutSkipAction
+    WorkoutSkipAction,
+    scheduledWorkoutStatuses
 } from "../types/workoutSession.types.ts";
 
 import WorkoutSession from "../models/workoutSession.model.ts";
@@ -199,7 +200,7 @@ async function countCompletedWorkouts(
             }
         ]
     })
-        .select("localDate startedAt")
+        .select("localDate startedAt timezone")
         .lean();
 
     const completedDates = new Set<string>();
@@ -207,7 +208,7 @@ async function countCompletedWorkouts(
     for (const session of sessions) {
         const workoutDate = isLocalDate(session.localDate)
             ? session.localDate
-            : getLocalDate(timezone, session.startedAt);
+            : getLocalDate(session.timezone ?? timezone, session.startedAt);
 
         if (
             workoutDate >= start &&
@@ -267,7 +268,8 @@ export async function getCurrentWorkoutSchedule(
                 },
                 $or: [
                     {
-                        status: WorkoutStatus.COMPLETED
+                        status: WorkoutStatus.COMPLETED,
+                        advancesRotation: { $ne: false }
                     },
                     {
                         status: WorkoutStatus.SKIPPED,
@@ -356,30 +358,30 @@ export async function getNextScheduledWorkout(
 
     const sessions = await WorkoutSession.find({
         userId,
-        status: {
-            $in: [
-                WorkoutStatus.IN_PROGRESS,
-                WorkoutStatus.COMPLETED,
-                WorkoutStatus.SKIPPED
-            ]
-        },
-        $or: [
-            { localDate: current.date },
-            {
-                startedAt: {
-                    $gte: new Date(addLocalDays(current.date, -2)),
-                    $lt: new Date(addLocalDays(current.date, 2))
+        status: { $in: scheduledWorkoutStatuses },
+        $and: [
+            { $or: [
+                { scheduledDate: current.date },
+                { startMode: { $exists: false } }
+            ] },
+            { $or: [
+                { localDate: current.date },
+                {
+                    startedAt: {
+                        $gte: new Date(addLocalDays(current.date, -2)),
+                        $lt: new Date(addLocalDays(current.date, 2))
+                    }
                 }
-            }
+            ] }
         ]
     })
-        .select("localDate startedAt")
+        .select("localDate startedAt timezone")
         .lean();
 
     const todayOccupied = sessions.some(session => {
         const date = isLocalDate(session.localDate)
             ? session.localDate
-            : getLocalDate(current.timezone, session.startedAt);
+            : getLocalDate(session.timezone ?? current.timezone, session.startedAt);
 
         return date === current.date;
     });

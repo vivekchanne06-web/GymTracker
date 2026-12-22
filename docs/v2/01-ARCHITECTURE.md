@@ -1,6 +1,6 @@
 # GymTracker V2 — System Architecture
 
-**Phase 04 development architecture, 21 December 2026.** One Express backend authenticates Google users, stores revocable per-device sessions in MongoDB, and scopes private fitness records to the authenticated account. The backend also provides shared/private exercise lookup, user-owned workout programs, static shared templates, flexible scheduling, session logging and historical snapshots.
+**V2 development architecture through Phase 05.** One Express backend authenticates Google users, stores revocable per-device sessions in MongoDB, and scopes private fitness records to the authenticated account. The backend also provides shared/private exercise lookup, user-owned workout programs, static shared templates, flexible scheduling, session logging and historical snapshots.
 
 The diagrams and module layout below also describe the longer-term design. AI, health integrations, workers, distributed caches and offline synchronization remain planned or conditional. V2 frontend integration and public-release reviews remain open. [Implemented routes](06-API-CONTRACTS.md) · [Release gates](05-SECURITY-REQUIREMENTS.md#public-release-requirements)
 
@@ -455,3 +455,13 @@ Phase 01 recorded the architecture proposal. Phase 02 implemented authentication
 The active program pointer is stored on the profile. Program days are embedded in the existing workoutplans collection. New planned sessions retain their plan version, day identifier and snapshot; existing historical records are not rewritten. Legacy read endpoints remain compatible, but legacy write endpoints are retired on V2.
 
 No additional runtime, database, queue, microservice, caching layer or AI service was introduced. Implementation CI and development migration passed; documentation review, merge and frontend integration remain pending. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits)
+
+## Phase 05 — Workout Tracking Engine
+
+The workout session remains the unit of persistence. One owner-scoped MongoDB document holds performed exercises, sets, cardio, the program snapshot, workout feedback and recent corrections. Express controllers validate inputs and derive the owner from the authenticated session. Session mutations reuse the Mongoose revision. Starts and set creation support durable request keys for safe retries.
+
+Attendance and rotation are derived from sessions. A paused workout retains the active slot. Scheduled occurrences use a separate unique date constraint, so freestyle and unscheduled training can coexist with the planned workout on one date. Completed scheduled workouts advance rotation. Partial workouts consume the occurrence and record attendance, with the same rotation day due next. Timezone and the start date stay with the session.
+
+Rest countdowns run in the client. The active-workout response returns the latest completed set's known planned interval and an absolute deadline. A second signed-in device can recover that same deadline. No separate timer storage or process is required.
+
+The existing history and previous-performance APIs expose the data needed for later strength calibration. Use completed working sets with known tracking and load metadata, per-side performance, the recorded exercise order and rest, and the session's pause time and feedback. Distinguish a program's original exercise from substitutions via the snapshot and replacement links. Existing athletes can continue logging normal training alongside their profile's prior strength information. New athletes can log a starter program using the same contract. A future calibration phase should assess coverage and quality by exercise. [Tracking API](06-API-CONTRACTS.md#phase-05--workout-tracking) · [Database design](03-DATABASE-DESIGN.md#phase-05--workout-session-storage).

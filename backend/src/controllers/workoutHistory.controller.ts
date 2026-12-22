@@ -10,6 +10,18 @@ import {
 } from "../services/workoutSummary.service.ts";
 
 import { WorkoutStatus } from "../types/workoutSession.types.ts";
+import { correctWorkoutRecord } from "../services/workoutSession/correction.service.ts";
+import { parseWorkoutVersion } from "../services/workoutSession/session.helpers.ts";
+
+export const correctWorkoutRecordController: RequestHandler = async (req, res) => {
+    const { version: rawVersion, exercise, set, fields } = req.body ?? {};
+    const version = parseWorkoutVersion(rawVersion);
+    if (version === undefined) throw new Error("Invalid workout version");
+    const workout = await correctWorkoutRecord(
+        req.auth!.userId, String(req.params.sessionId), version, exercise, set, fields
+    );
+    res.status(200).json({ success: true, data: workout });
+};
 
 
 // Get paginated workout history
@@ -22,12 +34,10 @@ export const getWorkoutHistoryController: RequestHandler = async (
 
     const status = (
         req.query.status ?? WorkoutStatus.COMPLETED
-    ) as WorkoutStatus;
+    ) as WorkoutStatus | "all";
 
-    const history = await getWorkoutHistory(req.auth!.userId, page,
-        limit,
-        status
-    );
+    const { from, to, programId, exerciseSlug } = req.query;
+    const history = await getWorkoutHistory(req.auth!.userId, page, limit, status, { from, to, programId, exerciseSlug });
 
     res.status(200).json({
         success: true,

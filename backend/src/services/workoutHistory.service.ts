@@ -1,33 +1,85 @@
 import WorkoutSession from "../models/workoutSession.model.ts";
+import { WorkoutProgram } from "../models/workoutPlan.model.ts";
+import { isObjectIdOrHexString, type QueryFilter } from "mongoose";
 
-import { WorkoutStatus } from "../types/workoutSession.types.ts";
+import { WorkoutStatus, type IWorkoutSession } from "../types/workoutSession.types.ts";
+import { isLocalDate } from "../utils/workoutDate.ts";
+import { getPreferences } from "./profile.service.ts";
+
+const historyStatuses = [WorkoutStatus.COMPLETED, WorkoutStatus.PARTIAL, WorkoutStatus.SKIPPED, WorkoutStatus.CANCELLED];
+
+interface WorkoutHistoryFilters {
+  from?: unknown;
+  to?: unknown;
+  programId?: unknown;
+  exerciseSlug?: unknown;
+}
+
+async function historyFilter(
+  userId: string, status: WorkoutStatus | "all", { from, to, programId, exerciseSlug }: WorkoutHistoryFilters
+) {
+  const filter: QueryFilter<IWorkoutSession> = {
+    userId, status: status === "all" ? { $in: historyStatuses } : status
+  };
+  if (programId !== undefined) {
+    if (typeof programId !== "string" || !isObjectIdOrHexString(programId)) {
+      throw new Error("Invalid workout program filter");
+    }
+    const program = await WorkoutProgram.findOne({ userId, _id: programId, schemaVersion: 2 })
+      .select("legacyDayIds").lean();
+    filter.workoutPlanId = { $in: [programId, ...(program?.legacyDayIds ?? [])] };
+  }
+  if (exerciseSlug !== undefined) {
+    if (typeof exerciseSlug !== "string" || !/^[a-z0-9-]{1,120}$/i.test(exerciseSlug)) {
+      throw new Error("Invalid workout exercise filter");
+    }
+    filter["exercises.exerciseSlug"] = exerciseSlug.toLowerCase();
+  }
+  if (from !== undefined || to !== undefined) {
+    if ((from !== undefined && !isLocalDate(from)) || (to !== undefined && !isLocalDate(to)) ||
+        (typeof from === "string" && typeof to === "string" && from > to)) {
+      throw new Error("Invalid workout date range");
+    }
+    const { timezone } = await getPreferences(userId);
+    const legacyDate = { $dateToString: {
+      format: "%Y-%m-%d", date: "$startedAt", timezone: { $ifNull: ["$timezone", timezone] }
+    } };
+    filter.$or = [
+      { localDate: { ...(from && { $gte: from }), ...(to && { $lte: to }) } },
+      { localDate: null, $expr: { $and: [
+        { $ne: ["$startedAt", null] },
+        ...(from ? [{ $gte: [legacyDate, from] }] : []),
+        ...(to ? [{ $lte: [legacyDate, to] }] : [])
+      ] } }
+    ];
+  }
+  return filter;
+}
 
 // Get paginated workout history
 export const getWorkoutHistory = async (
   userId: string,
   page: number = 1,
   limit: number = 10,
-  status: WorkoutStatus = WorkoutStatus.COMPLETED,
+  status: WorkoutStatus | "all" = WorkoutStatus.COMPLETED,
+  options: WorkoutHistoryFilters = {},
 ) => {
   // Validate pagination
-  if (!Number.isInteger(page) || page < 1) {
+  if (!Number.isSafeInteger(page) || page < 1) {
     throw new Error("Invalid page number");
   }
 
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
     throw new Error("Invalid page limit");
   }
+  if (!Number.isSafeInteger((page - 1) * limit)) throw new Error("Invalid page number");
 
   // Validate workout status
-  if (
-    status !== WorkoutStatus.COMPLETED &&
-    status !== WorkoutStatus.SKIPPED &&
-    status !== WorkoutStatus.CANCELLED
-  ) {
+  if (status !== "all" && !historyStatuses.includes(status)) {
     throw new Error("Invalid workout history status");
   }
 
-  const filter = { userId, status };
+  const filter = await historyFilter(userId, status, options);
 
   const skip = (page - 1) * limit;
 
@@ -37,8 +89,8 @@ export const getWorkoutHistory = async (
       .select(
         "planName split day status " +
           "workoutPlanId workoutDayId planVersion " +
-          "localDate timezone startedAt completedAt " +
-          "notes skipReason skipAction " +
+          "localDate timezone startedAt completedAt cancelledAt startMode " +
+          "notes feedback skipReason skipAction " +
           "advancesRotation rescheduledTo",
       )
       .sort({ startedAt: -1, _id: -1 })
