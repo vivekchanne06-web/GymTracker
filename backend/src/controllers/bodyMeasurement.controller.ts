@@ -21,19 +21,7 @@ export const addBodyMeasurementController: RequestHandler = async (
 ) => {
     const data = validateBodyMeasurement(req.body);
 
-    const { weight, ...measurements } = data;
-
-    if (weight === undefined) {
-        throw new Error("Weight is required");
-    }
-
-    const measurement = await addBodyMeasurement(
-        req.auth!.userId,
-        {
-            ...measurements,
-            weight
-        }
-    );
+    const measurement = await addBodyMeasurement(req.auth!.userId,data);
 
     res.status(201).json({
         success: true,
@@ -63,13 +51,11 @@ export const getBodyMeasurementHistoryController: RequestHandler = async (
     req,
     res
 ) => {
-    const history = await getBodyMeasurementHistory(
-        req.auth!.userId
-    );
-
+    const history = await getBodyMeasurementHistory(req.auth!.userId,req.query);
     res.status(200).json({
         success: true,
-        data: history
+        nextCursor:history.nextCursor,
+        data: history.entries
     });
 };
 

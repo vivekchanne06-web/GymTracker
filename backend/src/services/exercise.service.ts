@@ -92,7 +92,7 @@ export async function updateCustomExercise(userId: string, id: string, input: un
     const updated = await CustomExercise.findOneAndUpdate(
         { _id: id, userId, isArchived: false },
         { $set: { ...data, normalizedName: data.name.toLowerCase() } },
-        { new: true, runValidators: true }
+        { returnDocument: "after", runValidators: true }
     ).select("-userId -normalizedName").lean();
     if (!updated) throw new Error("Exercise not found");
     return updated;

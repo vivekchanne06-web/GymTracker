@@ -108,7 +108,7 @@ export const getExerciseProgressController: RequestHandler = async (
         throw new Error("Exercise not found");
     }
 
-    const progress = await getExerciseProgress(req.auth!.userId, slug);
+    const progress = await getExerciseProgress(req.auth!.userId, slug,req.query);
 
     res.status(200).json({
         success: true,

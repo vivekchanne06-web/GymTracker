@@ -74,17 +74,34 @@ export async function migrateWorkoutSessions(apply = false) {
     return preview;
 }
 
+// Optional performance index. It does not change documents or gate application readiness.
+export async function exerciseHistoryIndex(apply=false):Promise<{index:string;needsCreation:boolean}> {
+    if (mongoose.connection.db?.databaseName !== "gymtracker_v2_dev") throw new Error("Unexpected database");
+    const collection=WorkoutSession.collection;
+    const key={userId:1,"exercises.exerciseSlug":1,startedAt:-1,_id:-1} as const;
+    const name="user_exercise_history";
+    const existing=(await collection.indexes()).find(index=>index.name===name);
+    if(existing && (JSON.stringify(existing.key)!==JSON.stringify(key) || existing.unique ||
+        existing.hidden || existing.partialFilterExpression || existing.sparse))
+        throw new Error("Unexpected exercise history index definition");
+    if(apply && !existing) {
+        await collection.createIndex(key,{name});
+        return exerciseHistoryIndex(false);
+    }
+    return { index:name,needsCreation:!existing };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     try {
         await import("dotenv/config");
         const args = process.argv.slice(2);
-        if (args.some(arg => arg !== "--apply")) throw new Error("Unknown migration option");
+        if (args.some(arg => arg !== "--apply" && arg !== "--exercise-history")) throw new Error("Unknown migration option");
         const apply = args.includes("--apply");
         if (apply && new URL(process.env.MONGO_URI ?? "").host !== process.env.MIGRATION_HOST) {
             throw new Error("Set MIGRATION_HOST to the verified V2 MongoDB host");
         }
         await connectDB();
-        console.table(await migrateWorkoutSessions(apply));
+        console.table(args.includes("--exercise-history") ? await exerciseHistoryIndex(apply) : await migrateWorkoutSessions(apply));
     } catch (error) {
         console.error("Workout session migration stopped:",
             error instanceof mongoose.mongo.MongoError ? error.code :

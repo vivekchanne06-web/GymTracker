@@ -1,3 +1,4 @@
+import { captureSchedule } from "./analytics/schedule.ts";
 import Profile from "../models/profile.model.ts";
 import { getLatestBodyMeasurement } from "./bodyMeasurement.service.ts";
 
@@ -87,6 +88,9 @@ export const saveProfile = async (
         { userId }, { $set: changes },
         { upsert: true, returnDocument: "after", runValidators: true }
     );
+    if (["trainingDaysPerWeek","preferences.timezone","preferences.restDays"].some(k=>k in changes)) {
+        await captureSchedule(userId);
+    }
     return profile.toObject();
 };
 

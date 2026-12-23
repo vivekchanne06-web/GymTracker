@@ -1,3 +1,4 @@
+import { context, after, type Input, type Context } from "./analytics/query.ts";
 import { isObjectIdOrHexString } from "mongoose";
 
 import BodyMeasurement from "../models/bodyMeasurement.model.ts";
@@ -70,19 +71,26 @@ export const getLatestBodyMeasurement = async (
 };
 
 
-// Get complete body measurement history
-export const getBodyMeasurementHistory = async (
-    userId: string
-) => {
-    validateUserId(userId);
+export function measurementFilter(c:Context) {
+    const {from,to}=c.dates;
+    const localDate = { $dateToString:{format:"%Y-%m-%d",date:"$date",timezone:c.timezone} };
+    return { userId:c.userId,
+        ...(c.cutoff && {date:{$lte:c.cutoff},updatedAt:{$lte:c.cutoff},createdAt:{$lte:c.cutoff}}),
+        ...(from && to && {$expr:{$and:[{$gte:[localDate,from]},{$lte:[localDate,to]}]}})
+    };
+}
 
-    return await BodyMeasurement.find({
-        userId
-    })
-        .sort({ date: -1, _id: -1 })
-        .lean();
-};
-
+export async function getBodyMeasurementHistory(userId:string,query:Input={}) {
+    const c=await context(userId,query,"history");
+    if(c.slug || c.programId || query.workingOnly) throw new Error("Invalid measurement filter");
+    const {order,limit}=c.page;
+    const entries=await BodyMeasurement.find({...measurementFilter(c),...after("date",c.page)})
+        .sort({date:order,_id:order}).limit(limit+1).maxTimeMS(5000).lean();
+    const more=entries.length>limit;
+    if(more) entries.pop();
+    const last=entries.at(-1);
+    return {entries,nextCursor:more && last ? last.date.getTime()+"."+last._id : null};
+}
 
 // Get an individual body measurement
 export const getBodyMeasurementById = async (

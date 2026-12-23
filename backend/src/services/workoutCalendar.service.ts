@@ -197,9 +197,9 @@ export async function getTodayWorkoutStatus(
 
 // Retrieve the recent attendance calendar.
 export async function getWorkoutCalendar(
-    userId: string
+    userId: string, schedule?:ScheduleState
 ) {
-    const current = await getCurrentWorkoutSchedule(userId);
+    const current = schedule ?? await getCurrentWorkoutSchedule(userId);
 
     const today = current.date;
     const recent = addLocalDays(today, -29);

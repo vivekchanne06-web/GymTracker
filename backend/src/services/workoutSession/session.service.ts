@@ -187,6 +187,7 @@ export const startWorkout = async (userId: string, options: StartWorkoutOptions 
       status: WorkoutStatus.IN_PROGRESS,
       cardio: [],
       startedAt: now,
+      pausedDurationMs: 0,
       startRequestKey: requestKey,
       startRequestSignature: requestKey ? signature : undefined,
     });

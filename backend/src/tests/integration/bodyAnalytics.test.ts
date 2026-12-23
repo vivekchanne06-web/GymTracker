@@ -317,3 +317,24 @@ describe("Body Analytics API", () => {
     });
 
 });
+it("preserves sparse observations, unit meaning and paged measurement history", async()=>{
+    const api=client(app);
+    await api.post("/api/body-measurements").send({date:"2026-01-01",weight:70}).expect(201);
+    await api.post("/api/body-measurements").send({date:"2026-01-03",waist:30}).expect(201);
+    await api.post("/api/body-measurements").send({date:"2026-01-04",arms:12,bodyFatPercentage:16}).expect(201);
+    await api.post("/api/body-measurements").send({date:"2026-01-05",waist:29}).expect(201);
+    const result=(await api.get("/api/body-analytics/progress").expect(200)).body.data;
+    expect(result.weight).toMatchObject({current:70,lost:null});
+    expect(result.waist).toMatchObject({previous:{value:30},current:29,displayValue:73.66,movingAverage:29.5});
+    expect(result.metrics.arms.current).toBe(12);
+    expect(result.metrics.hip.latest).toBeNull();
+    const first=(await api.get("/api/body-measurements?limit=1").expect(200)).body;
+    expect(first.data[0].waist).toBe(29);
+    const second=await api.get("/api/body-measurements").query({limit:"1",cursor:first.nextCursor}).expect(200);
+    expect(second.body.data[0].arms).toBe(12);
+    await api.patch("/api/preferences").send({units:"imperial"}).expect(200);
+    const part=(await api.get("/api/body-analytics/progress?from=2026-01-01&to=2026-01-03").expect(200)).body.data;
+    expect(part.weight.displayUnit).toBe("lb");
+    expect(part.waist.current).toBe(30);
+    await api.post("/api/body-measurements").send({notes:"only"}).expect(400);
+});

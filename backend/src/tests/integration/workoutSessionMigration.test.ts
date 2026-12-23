@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import WorkoutSession from "../../models/workoutSession.model.ts";
 import {
-    migrateWorkoutSessions,
+    migrateWorkoutSessions, exerciseHistoryIndex,
     workoutSessionIndexesReady
 } from "../../migrations/workoutSessions.ts";
 import { WorkoutStartMode, WorkoutStatus } from "../../types/workoutSession.types.ts";
@@ -53,6 +53,13 @@ it("previews and replaces the date index while preserving historical workout dat
         userId, split: "Planned", day: 1, localDate, scheduledDate: localDate,
         status: WorkoutStatus.PARTIAL, startMode: WorkoutStartMode.SCHEDULED
     })).rejects.toMatchObject({ code: 11000 });
+
+    const snapshot = await collection.find({}).sort({_id:1}).toArray();
+    expect((await exerciseHistoryIndex()).needsCreation).toBe(true);
+    expect((await exerciseHistoryIndex(true)).needsCreation).toBe(false);
+    expect((await exerciseHistoryIndex(true)).needsCreation).toBe(false);
+    expect(await collection.find({}).sort({_id:1}).toArray()).toEqual(snapshot);
+    expect(await workoutSessionIndexesReady()).toBe(true);
 
     const ambiguous = await WorkoutSession.create({
         userId, split: "Unknown", day: 1, localDate, status: WorkoutStatus.COMPLETED

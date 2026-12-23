@@ -156,6 +156,8 @@ export async function buildPlannedWorkout(
             exerciseName: exercise.name,
             trackingType: exercise.trackingType,
             exerciseType: exercise.exerciseType,
+            primaryMuscles: exercise.primaryMuscles,
+            secondaryMuscles: exercise.secondaryMuscles,
             equipment: exercise.equipment
         };
     });
@@ -204,6 +206,8 @@ export async function buildPlannedWorkout(
                 plannedRestSeconds: option.restSeconds,
                 trackingType: exercise.trackingType,
                 exerciseType: exercise.exerciseType,
+                primaryMuscles: exercise.primaryMuscles,
+                secondaryMuscles: exercise.secondaryMuscles,
                 equipment: exercise.equipment,
                 perSide: option.perSide,
                 skipped: false,

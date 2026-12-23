@@ -1,5 +1,5 @@
 import mongoose, { Schema } from "mongoose";
-import type { IBodyMeasurement } from "../types/bodyMeasurement.types.ts";
+import { measurementFields,type IBodyMeasurement } from "../types/bodyMeasurement.types.ts";
 
 const bodyMeasurementSchema = new Schema<IBodyMeasurement>(
     {
@@ -16,7 +16,9 @@ const bodyMeasurementSchema = new Schema<IBodyMeasurement>(
         },
         weight: {
             type: Number,
-            required: true,
+            required: function(this: IBodyMeasurement) {
+                return !measurementFields.some(field => field !== "weight" && Number.isFinite(this[field]));
+            },
             min: 1
         },
         waist: {

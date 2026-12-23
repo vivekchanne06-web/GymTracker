@@ -15,6 +15,13 @@ const profileSchema = new Schema<IProfile>(
             immutable: true,
             unique: true
         },
+        scheduleHistory: {
+            type:[new Schema({
+                recordedAt:Date,effectiveDate:String,timezone:String,restDays:[Number],target:Number,
+                programId:Schema.Types.ObjectId,version:Number,mode:String,weekdays:[Number],paused:Boolean
+            },{_id:false})],
+            select:false,default:undefined
+        },
         // Drafts may contain just preferences. Completion requires the core profile.
         name: { type: String, trim: true, maxlength: 100 },
         dateOfBirth: Date,

@@ -1,3 +1,5 @@
+import { validateCardio, cardioNumericMetrics } from "../../validators/cardio.validator.ts";
+import { getExerciseBySlug } from "../exercise.service.ts";
 import { WorkoutSetStatus, WorkoutStatus } from "../../types/workoutSession.types.ts";
 import { assertWorkoutVersion, getOwnedSession, getSessionExerciseIndex } from "./session.helpers.ts";
 import { applySetUpdate, findSetIndex } from "./set.service.ts";
@@ -15,7 +17,47 @@ export async function correctWorkoutRecord(
     }
     const fields = input as Record<string, unknown>;
     const correction = { at: new Date(), version, fields: Object.keys(fields) };
-    if (exerciseRef === undefined && setRef === undefined) {
+    const single = correction.fields.length === 1;
+    const previous:Record<string,unknown> = {};
+    if (exerciseRef === undefined && setRef === undefined && single && "durationSeconds" in fields) {
+        const value = fields.durationSeconds;
+        if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value <= 0 ||
+            !session.completedAt || value * 1000 > +session.completedAt - +session.startedAt))
+            throw new Error("Invalid corrected workout duration");
+        previous.durationSeconds = session.correctedDurationSeconds ?? null;
+        session.correctedDurationSeconds = value ?? undefined;
+    } else if (exerciseRef === undefined && setRef === undefined && single && "cardio" in fields) {
+        const patch=fields.cardio as Record<string,unknown>;
+        if(!patch || !Number.isSafeInteger(patch.index) || Object.keys(patch).length<2 ||
+            Object.keys(patch).some(k=>!["index","type","intensity","durationMinutes","calorieSource",...cardioNumericMetrics].includes(k)))
+            throw new Error("Invalid cardio correction");
+        const index=Number(patch.index);
+        const old=session.toObject().cardio[index];
+        if(!old) throw new Error("Cardio session not found");
+        const {index:_,...changes}=patch;
+        const next={...old,...changes};
+        validateCardio(next);
+        previous.cardio={index,...old};
+        session.cardio[index]=next;
+        session.markModified("cardio");
+    } else if (exerciseRef !== undefined && setRef === undefined && single && "exerciseSlug" in fields) {
+        if ((typeof exerciseRef!=="string" && typeof exerciseRef!=="number") ||
+            typeof fields.exerciseSlug!=="string" || !/^[a-z0-9-]{1,120}$/.test(fields.exerciseSlug))
+            throw new Error("Invalid exercise correction");
+        const index=getSessionExerciseIndex(session.exercises,exerciseRef);
+        const exercise=session.exercises[index];
+        const target=await getExerciseBySlug(userId,fields.exerciseSlug,true);
+        if (!target) throw new Error("Exercise not found");
+        if (target.trackingType!==exercise.trackingType || Boolean(target.perSide)!==exercise.perSide ||
+            target.equipment!==exercise.equipment || target.exerciseType!==exercise.exerciseType ||
+            session.feedback?.discomfort?.some(d=>d.exerciseSlug===exercise.exerciseSlug))
+            throw new Error("Invalid incompatible exercise correction");
+        const {sets:_,...old}=session.toObject().exercises[index];
+        previous.exercise={index,...old};
+        Object.assign(exercise,{exerciseSlug:target.slug,exerciseName:target.name,primaryMuscles:target.primaryMuscles,
+            secondaryMuscles:target.secondaryMuscles,equipmentContextId:undefined});
+        session.markModified("exercises");
+    } else if (exerciseRef === undefined && setRef === undefined) {
         const { notes } = fields;
         if (correction.fields.length !== 1 || (notes !== null && (typeof notes !== "string" || notes.length > 2000))) {
             throw new Error("Invalid workout notes correction");
@@ -45,6 +87,9 @@ export async function correctWorkoutRecord(
             ...correction, exerciseIndex, setId: set.setId, setNumber: set.setNumber, previous
         }];
         session.markModified("exercises");
+    }
+    if (Object.keys(previous).length) {
+        session.corrections=[...(session.corrections ?? []).slice(-19),{...correction,previous}];
     }
     await session.save();
     return session.toObject();
