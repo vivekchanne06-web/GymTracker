@@ -182,7 +182,11 @@ test("production shell, private API and training journal in Chromium", { timeout
     await click("details.exercise-options summary");
     const alternative = 'select[aria-label="Alternative exercise"]';
     await wait(q(alternative) + "?.options.length > 1 && !" + q(alternative) + ".matches(':disabled')");
-    const chosen = await evaluate(q(alternative) + ".options[1].text");
+    // The option initially shows a slug while the catalog is loading.
+    const slug = await evaluate(q(alternative) + ".options[1].value");
+    const chosen = exerciseSeed.find(exercise => exercise.slug === slug)?.name;
+    assert.ok(chosen, "The alternative must resolve to a seeded exercise");
+    await wait(q(alternative) + ".options[1].text === " + JSON.stringify(chosen));
     await evaluate(`const choice=${q(alternative)}; choice.value = choice.options[1].value; choice.dispatchEvent(new Event("change", {bubbles:true}));`);
     await wait(q(".exercise-heading h3") + ".textContent.trim() === " + JSON.stringify(chosen));
     await fill('form.set-editor input[name=weight]', "15");
