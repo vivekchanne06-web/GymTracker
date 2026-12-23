@@ -225,9 +225,10 @@ async function countCompletedWorkouts(
 // Retrieve the authenticated user's current workout schedule.
 export async function getCurrentWorkoutSchedule(
     userId: string,
-    now = new Date()
+    now = new Date(),
+    suppliedProfile?:Awaited<ReturnType<typeof getProfile>>
 ) {
-    const profile = await getProfile(userId);
+    const profile = suppliedProfile === undefined ? await getProfile(userId) : suppliedProfile;
 
     const preferences =
         profile?.preferences ?? await getPreferences(userId);
@@ -345,9 +346,10 @@ export async function getCurrentWorkoutSchedule(
 
 export async function getNextScheduledWorkout(
     userId: string,
-    now = new Date()
+    now = new Date(),
+    schedule?:Awaited<ReturnType<typeof getCurrentWorkoutSchedule>>
 ) {
-    const current = await getCurrentWorkoutSchedule(
+    const current = schedule ?? await getCurrentWorkoutSchedule(
         userId,
         now
     );

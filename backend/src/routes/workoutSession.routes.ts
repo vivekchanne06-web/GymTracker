@@ -38,7 +38,19 @@ import {
     removeCardioController
 } from "../controllers/workoutSession/cardio.controller.ts";
 
+import { getCurrentWorkoutContext } from "../services/analytics/history.ts";
+import { setEquipmentContext } from "../services/workoutSession/exercise.service.ts";
 const router = Router();
+
+router.get("/active/context",async (req,res)=>{
+    const ref=req.query.exerciseId;
+    if (ref !== undefined && (typeof ref !== "string" || !/^[a-f0-9]{24}$/.test(ref))) throw new Error("Invalid exercise ID");
+    res.json({success:true,data:await getCurrentWorkoutContext(req.auth!.userId,ref)});
+});
+router.patch("/:id/exercises/:ref/equipment",async (req,res)=>{
+    const data=await setEquipmentContext(req.auth!.userId,req.params.id,req.params.ref,req.body);
+    res.json({success:true,data});
+});
 
 
 // ==========================================

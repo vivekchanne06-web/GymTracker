@@ -15,11 +15,11 @@ interface WorkoutHistoryFilters {
   exerciseSlug?: unknown;
 }
 
-async function historyFilter(
-  userId: string, status: WorkoutStatus | "all", { from, to, programId, exerciseSlug }: WorkoutHistoryFilters
+export async function historyFilter(
+  userId: string, status: WorkoutStatus | "all" | "performed", { from, to, programId, exerciseSlug }: WorkoutHistoryFilters, zone?: string
 ) {
   const filter: QueryFilter<IWorkoutSession> = {
-    userId, status: status === "all" ? { $in: historyStatuses } : status
+    userId, status: status === "all" ? { $in: historyStatuses } : status === "performed" ? { $in: [WorkoutStatus.COMPLETED, WorkoutStatus.PARTIAL] } : status
   };
   if (programId !== undefined) {
     if (typeof programId !== "string" || !isObjectIdOrHexString(programId)) {
@@ -40,7 +40,7 @@ async function historyFilter(
         (typeof from === "string" && typeof to === "string" && from > to)) {
       throw new Error("Invalid workout date range");
     }
-    const { timezone } = await getPreferences(userId);
+    const timezone = zone ?? (await getPreferences(userId)).timezone;
     const legacyDate = { $dateToString: {
       format: "%Y-%m-%d", date: "$startedAt", timezone: { $ifNull: ["$timezone", timezone] }
     } };
@@ -61,7 +61,7 @@ export const getWorkoutHistory = async (
   userId: string,
   page: number = 1,
   limit: number = 10,
-  status: WorkoutStatus | "all" = WorkoutStatus.COMPLETED,
+  status: WorkoutStatus | "all" | "performed" = WorkoutStatus.COMPLETED,
   options: WorkoutHistoryFilters = {},
 ) => {
   // Validate pagination
@@ -72,10 +72,10 @@ export const getWorkoutHistory = async (
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
     throw new Error("Invalid page limit");
   }
-  if (!Number.isSafeInteger((page - 1) * limit)) throw new Error("Invalid page number");
+  if ((page - 1) * limit > 100000) throw new Error("Invalid page number");
 
   // Validate workout status
-  if (status !== "all" && !historyStatuses.includes(status)) {
+  if (status !== "all" && status !== "performed" && !historyStatuses.includes(status)) {
     throw new Error("Invalid workout history status");
   }
 

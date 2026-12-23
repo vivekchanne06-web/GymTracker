@@ -1,3 +1,4 @@
+import { captureSchedule } from "./analytics/schedule.ts";
 import { getExercisesBySlugs } from "./exercise.service.ts";
 import { validateWorkoutExerciseSlots } from "../validators/workoutProgram.validator.ts";
 import type { IWorkoutDay } from "../types/workoutPlan.types.ts";
@@ -280,7 +281,7 @@ export async function updateWorkoutProgram(
     program.set(data);
 
     await program.save();
-
+    await captureSchedule(userId,programId);
     return program.toObject();
 }
 
@@ -400,6 +401,7 @@ export async function activateWorkoutProgram(
         throw new Error("Workout plan not found");
     }
 
+    await captureSchedule(userId,programId);
     return {
         activeWorkoutPlanId: program._id
     };
@@ -428,6 +430,7 @@ export async function deactivateWorkoutProgram(
         }
     );
 
+    if (result.modifiedCount) await captureSchedule(userId);
     return {
         deactivated: result.modifiedCount > 0
     };
@@ -474,7 +477,7 @@ export async function archiveWorkoutProgram(
         await program.save();
     }
 
-    await Profile.updateOne(
+    const archived = await Profile.updateOne(
         {
             userId,
             activeWorkoutPlanId: program._id
@@ -486,6 +489,7 @@ export async function archiveWorkoutProgram(
         }
     );
 
+    if (archived.modifiedCount) await captureSchedule(userId);
     return program.toObject();
 }
 
@@ -596,6 +600,6 @@ export async function updateWorkoutProgramSchedule(
     });
 
     await program.save();
-
+    await captureSchedule(userId,programId);
     return program.toObject();
 }

@@ -24,39 +24,31 @@ import {
     getBodyComposition
 } from "./bodyComposition.service.ts";
 
-import {
-    getBodyMeasurementProgress
-} from "./bodyMeasurementProgress.service.ts";
+import { measurementProgress } from "./bodyMeasurementProgress.service.ts";
+import { context,type Input } from "./analytics/query.ts";
+import { goalProgress,meta,trainingReport } from "./analytics/report.ts";
+import { getCurrentWorkoutSchedule } from "./workoutSchedule.service.ts";
 
-import {
-    getProfile
-} from "./profile.service.ts";
-
-
-// Get complete dashboard information
-export const getDashboard = async (userId: string) => {
-    const [
-        profile,
-        today,
-        activeWorkout,
-        calendar,
-        workoutHistory,
-        bodyComposition,
-        bodyProgress
-    ] = await Promise.all([
-        getProfile(userId),
-        getTodayWorkoutStatus(userId),
+export const getDashboard = async (userId: string,query:Input={}) => {
+    if(query.asOf) throw new Error("Invalid dashboard cutoff");
+    const c = await context(userId,query);
+    const profile=c.profile;
+    const [schedule,activeWorkout,workoutHistory,bodyComposition,bodyProgress,report] = await Promise.all([
+        getCurrentWorkoutSchedule(userId,undefined,profile),
         getActiveWorkout(userId),
-        getWorkoutCalendar(userId),
-        getWorkoutHistory(userId, 1, 5),
-        getBodyComposition(userId),
-        getBodyMeasurementProgress(userId)
+        getWorkoutHistory(userId,1,5,"performed"),
+        getBodyComposition(userId,profile),
+        measurementProgress(Object.keys(query).length ? c : {...c,dates:{}}),
+        trainingReport(c)
+    ]);
+    const [today,calendar]=await Promise.all([
+        getTodayWorkoutStatus(userId,undefined,schedule),getWorkoutCalendar(userId,schedule)
     ]);
 
     // Retrieve the next planned workout when no session is active
     const nextWorkoutPlan = activeWorkout
         ? null
-        : await getNextWorkoutPlan(userId);
+        : await getNextWorkoutPlan(userId,schedule);
 
     // Allow planned and freestyle workouts
     const canStartWorkout =
@@ -96,6 +88,8 @@ export const getDashboard = async (userId: string) => {
 
     return {
         profile,
+        activeProgram:schedule.program ? {id:schedule.program._id,name:schedule.program.name,version:schedule.program.version} : null,
+        analytics:{...meta(c),...report,goals:goalProgress(c,report,bodyProgress)},
 
         today: {
             date: today.date,

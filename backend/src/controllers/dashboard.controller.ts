@@ -10,7 +10,7 @@ export const getDashboardController: RequestHandler = async (
     req,
     res
 ) => {
-    const dashboard = await getDashboard(req.auth!.userId);
+    const dashboard = await getDashboard(req.auth!.userId,req.query);
 
     res.status(200).json({
         success: true,

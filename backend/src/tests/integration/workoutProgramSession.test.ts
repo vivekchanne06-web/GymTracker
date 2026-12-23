@@ -146,6 +146,25 @@ describe("V2 Workout Program Sessions", () => {
     });
 
 
+    it("uses dated scheduling changes and preserves planned set context",async()=>{
+        const api=client(app);
+        const program=await createActiveProgram();
+        const schedule=programPath+"/"+program._id+"/schedule";
+        await api.post(workoutPath+"/start").send({mode:"scheduled"}).expect(200);
+        const current=(await api.get(workoutPath+"/active/context").expect(200)).body.data;
+        expect(current.exercises[0].remainingPlannedSets).toEqual([1,2,3]);
+        await api.patch(workoutPath+"/"+current.sessionId+"/cancel").send({}).expect(200);
+        vi.setSystemTime(new Date("2026-01-06T06:00:00Z"));
+        await api.patch("/api/preferences").send({restDays:[2]}).expect(200);
+        vi.setSystemTime(new Date("2026-01-07T06:00:00Z"));
+        await api.patch(schedule).send({version:program.version,paused:true}).expect(200);
+        const stats=(await api.get("/api/analytics/consistency?from=2026-01-04&to=2026-01-07").expect(200)).body.data.result;
+        expect(stats.calendar.map((d:{occurrence:string})=>d.occurrence)).toEqual(["unknown","missed","rest","paused"]);
+        expect(stats.adherencePercent).toBeNull();
+        expect(stats.scheduled).toBe(1);
+        expect((await api.get("/api/analytics/muscle-groups?range=current-week").expect(200)).body.data.result.planCoverage.planned).toHaveLength(2);
+    });
+
     it("starts a scheduled workout with a snapshot and advances after completion", async () => {
         const api = client(app);
         const program = await createActiveProgram();
@@ -299,6 +318,10 @@ describe("V2 Workout Program Sessions", () => {
         vi.setSystemTime(
             new Date("2026-01-07T06:00:00Z")
         );
+
+        const deferred = await api.get("/api/analytics/consistency?from=2026-01-06&to=2026-01-06").expect(200);
+        expect(deferred.body.data.result.calendar[0].occurrence).toBe("deferred");
+        expect(deferred.body.data.result.scheduled).toBe(0);
 
         const started = await api
             .post(`${workoutPath}/start`)

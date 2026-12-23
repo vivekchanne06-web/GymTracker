@@ -28,7 +28,7 @@ export const getBodyMeasurementProgressController: RequestHandler = async (
     req,
     res
 ) => {
-    const progress = await getBodyMeasurementProgress(req.auth!.userId);
+    const progress = await getBodyMeasurementProgress(req.auth!.userId,req.query);
 
     res.status(200).json({
         success: true,

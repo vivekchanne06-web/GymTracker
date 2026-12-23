@@ -1,8 +1,6 @@
 import { getProfile } from "./profile.service.ts";
 
-import {
-    getLatestBodyMeasurement
-} from "./bodyMeasurement.service.ts";
+import BodyMeasurement from "../models/bodyMeasurement.model.ts";
 
 import {
     calculateBMI,
@@ -14,15 +12,15 @@ import {
 
 
 // Calculate current body composition
-export const getBodyComposition = async (userId: string) => {
+export const getBodyComposition = async (userId: string, knownProfile?:Awaited<ReturnType<typeof getProfile>>) => {
 
     // Fetch profile and latest measurement concurrently
     const [profile, measurement] = await Promise.all([
-        getProfile(userId),
-        getLatestBodyMeasurement(userId)
+        knownProfile === undefined ? getProfile(userId) : knownProfile,
+        BodyMeasurement.findOne({userId,weight:{$gt:0}}).sort({date:-1,_id:-1}).lean()
     ]);
 
-    if (!profile?.height || !measurement) {
+    if (!profile?.height || !measurement?.weight) {
         return null;
     }
 
@@ -103,6 +101,7 @@ export const getBodyComposition = async (userId: string) => {
 
         bmi,
         bodyFatPercentage: bodyFatPercentage ?? null,
+        bodyFatSource: bodyFatPercentage == null ? "unavailable" : measurement.bodyFatPercentage == null ? "estimated" : "user-reported",
         fatMass,
         leanBodyMass,
         waistToHeightRatio,

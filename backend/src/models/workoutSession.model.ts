@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 
-import { Equipment, ExerciseType, TrackingType } from "../types/exercise.types.ts";
+import { MuscleGroup, Equipment, ExerciseType, TrackingType } from "../types/exercise.types.ts";
 
 import {
     CardioType,
@@ -40,6 +40,8 @@ const cardioMetrics = {
 };
 
 const exerciseMetadata = {
+    primaryMuscles: { type: [String], enum: Object.values(MuscleGroup), default: undefined },
+    secondaryMuscles: { type: [String], enum: Object.values(MuscleGroup), default: undefined },
     exerciseType: { type: String, enum: Object.values(ExerciseType) },
     equipment: { type: String, enum: Object.values(Equipment) }
 };
@@ -107,6 +109,7 @@ const workoutSetSchema = new Schema<IWorkoutSet>(
 
 const sessionExerciseSchema = new Schema<IWorkoutSessionExercise>(
     {
+        equipmentContextId: { type: String, match: /^[A-Za-z0-9_-]{1,64}$/ },
         exerciseId: Schema.Types.ObjectId,
         exerciseSlug: {
             type: String,
@@ -259,6 +262,7 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
             immutable: true
         },
 
+        correctedDurationSeconds: { type: Number, min: 0 },
         localDate: String,
         scheduledDate: { type: String, validate: isLocalDate, immutable: true },
         startMode: { type: String, enum: Object.values(WorkoutStartMode), immutable: true },

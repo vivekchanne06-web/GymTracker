@@ -23,6 +23,7 @@ import workoutHistoryRoutes from "./routes/workoutHistory.routes.ts";
 import profileRoutes from "./routes/profile.routes.ts";
 import bodyMeasurementRoutes from "./routes/bodyMeasurement.routes.ts";
 import bodyAnalyticsRoutes from "./routes/bodyAnalytics.routes.ts";
+import analyticsRoutes from "./routes/analytics.routes.ts";
 import dashboardRoutes from "./routes/dashboard.routes.ts";
 import workoutProgramRoutes from "./routes/workoutProgram.routes.ts";
 
@@ -124,6 +125,7 @@ api.use("/body-measurements", bodyMeasurementRoutes);
 api.use("/body-analytics", bodyAnalyticsRoutes);
 
 api.use("/dashboard", dashboardRoutes);
+api.use("/analytics", analyticsRoutes);
 
 
 

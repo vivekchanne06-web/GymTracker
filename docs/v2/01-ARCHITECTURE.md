@@ -1,6 +1,6 @@
 # GymTracker V2 — System Architecture
 
-**V2 development architecture through Phase 05.** One Express backend authenticates Google users, stores revocable per-device sessions in MongoDB, and scopes private fitness records to the authenticated account. The backend also provides shared/private exercise lookup, user-owned workout programs, static shared templates, flexible scheduling, session logging and historical snapshots.
+**V2 development architecture through Phase 06.** One Express backend authenticates Google users, stores revocable per-device sessions in MongoDB, and scopes private fitness records to the authenticated account. The backend also provides shared/private exercise lookup, user-owned workout programs, static shared templates, flexible scheduling, session logging and historical snapshots.
 
 The diagrams and module layout below also describe the longer-term design. AI, health integrations, workers, distributed caches and offline synchronization remain planned or conditional. V2 frontend integration and public-release reviews remain open. [Implemented routes](06-API-CONTRACTS.md) · [Release gates](05-SECURITY-REQUIREMENTS.md#public-release-requirements)
 
@@ -465,3 +465,9 @@ Attendance and rotation are derived from sessions. A paused workout retains the 
 Rest countdowns run in the client. The active-workout response returns the latest completed set's known planned interval and an absolute deadline. A second signed-in device can recover that same deadline. No separate timer storage or process is required.
 
 The existing history and previous-performance APIs expose the data needed for later strength calibration. Use completed working sets with known tracking and load metadata, per-side performance, the recorded exercise order and rest, and the session's pause time and feedback. Distinguish a program's original exercise from substitutions via the snapshot and replacement links. Existing athletes can continue logging normal training alongside their profile's prior strength information. New athletes can log a starter program using the same contract. A future calibration phase should assess coverage and quality by exercise. [Tracking API](06-API-CONTRACTS.md#phase-05--workout-tracking) · [Database design](03-DATABASE-DESIGN.md#phase-05--workout-session-storage).
+
+## Phase 06 — Analytics read services
+
+The modular Express backend now shares [calculation primitives](../../backend/src/utils/analytics.ts) and [owner-scoped application services](../../backend/src/services/analytics). Controllers supply the authenticated principal. The query layer validates windows and cursor bounds. History returns specific sets with source records. Reports stream projected sessions through reducers for performance, workload, cardio, attendance and muscle distribution. Dashboard calls reuse the loaded schedule. Archived catalog metadata is resolved in batches. Derived values have no separate cache or write path.
+
+Current workout context uses the session snapshot, active exercise reference supplied by the caller, performed sets and rest state. Historical queries remain available independently. Future tools must pass through these same ownership and consent boundaries. See [calculation and replay rules](08-ANALYTICS.md).

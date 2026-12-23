@@ -1,5 +1,5 @@
 import { getWorkoutById } from "./workoutHistory.service.ts";
-import { getWorkoutSetTotals } from "../utils/workoutSetTotals.ts";
+import { completed, duration, normalizeSet, Sample, formulaVersion } from "../utils/analytics.ts";
 import { WorkoutStatus } from "../types/workoutSession.types.ts";
 
 export const getWorkoutSummary = async (userId: string, sessionId: string) => {
@@ -12,15 +12,16 @@ export const getWorkoutSummary = async (userId: string, sessionId: string) => {
 
     let totalExercisesPerformed = 0;
     let totalCompletedSets = 0;
-    let totalReps = 0;
-    let totalVolume = 0;
-    let totalExerciseDurationSeconds = 0;
+    const reps = new Sample();
+    const volume = new Sample(), rest = new Sample(), work = new Sample();
+    let workingSets=0, missingLoads=0;
+    const execution = new Sample();
 
     // Calculate exercise statistics
     for (const exercise of session.exercises) {
 
         const completedSets = exercise.sets.filter(
-            set => set.completed
+            completed
         );
 
         if (completedSets.length > 0) {
@@ -28,11 +29,14 @@ export const getWorkoutSummary = async (userId: string, sessionId: string) => {
         }
 
         for (const set of completedSets) {
-            const totals = getWorkoutSetTotals(set, exercise.perSide);
+            const totals = normalizeSet(exercise,set);
+            rest.add(set.actualRestSeconds);
+            if (totals.working) { workingSets++; work.add(totals.volumeKgReps); }
+            if (totals.volumeStatus==="missing") missingLoads++;
             totalCompletedSets++;
-            totalReps += totals.reps;
-            totalVolume += totals.volume;
-            totalExerciseDurationSeconds += totals.duration;
+            reps.add(totals.reps);
+            volume.add(totals.volumeKgReps);
+            execution.add(totals.seconds);
         }
     }
 
@@ -43,22 +47,16 @@ export const getWorkoutSummary = async (userId: string, sessionId: string) => {
     );
 
     // Calculate recorded cardio distance
-    const totalCardioDistance = session.cardio.reduce(
-        (total, cardio) => total + (cardio.distance ?? 0),
-        0
-    );
-
-    // Calculate elapsed workout duration
-    const workoutDurationMinutes = session.completedAt
-        ? Math.round(
-            (
-                session.completedAt.getTime() -
-                session.startedAt.getTime()
-            ) / 60000
-        )
-        : 0;
+    const distance = new Sample();
+    for (const entry of session.cardio) distance.add(entry.distance);
+    const totalCardioDistance = distance.total;
+    const time = duration(session);
+    const seconds = time.unpausedSeconds ?? time.elapsedSeconds;
+    const workoutDurationMinutes = seconds === null ? null : Math.round(seconds / 60);
 
     return {
+        formulaVersion, time, workingSets, workingVolume:work.total, missingLoads,
+        actualRestSeconds:rest.total, averageRestSeconds:rest.mean,
         sessionId: session._id,
         split: session.split,
         day: session.day,
@@ -77,9 +75,9 @@ export const getWorkoutSummary = async (userId: string, sessionId: string) => {
         ).length,
 
         totalCompletedSets,
-        totalReps,
-        totalVolume,
-        totalExerciseDurationSeconds,
+        totalReps:reps.total,
+        totalVolume:volume.total,
+        totalExerciseDurationSeconds:execution.total,
 
         totalCardioSegments: session.cardio.length,
         totalCardioMinutes,

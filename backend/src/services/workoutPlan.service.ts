@@ -143,11 +143,11 @@ export async function getVisibleWorkoutPlans(userId: string) {
 
 
 // Retrieve the next workout with exercise details
-export const getNextWorkoutPlan = async (userId: string) => {
-    const program = await getActiveProgram(userId);
+export const getNextWorkoutPlan = async (userId: string,schedule?:Parameters<typeof getNextScheduledWorkout>[2]) => {
+    const program = schedule ? schedule.program : await getActiveProgram(userId);
 
     const scheduled = program
-        ? await getNextScheduledWorkout(userId)
+        ? await getNextScheduledWorkout(userId,undefined,schedule)
         : null;
 
     const scheduledDay = scheduled?.day

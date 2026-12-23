@@ -709,3 +709,19 @@ The `unique_user_active_workout` index still covers running and paused sessions 
 Compatibility fields include `completed`, `isWarmup` and positional selectors. Older records can lack exercise and set IDs, per-set timestamps, disposition, exertion, rest data or explicit load basis. The backend reads those records without a bulk backfill of optional values. Existing snapshot and exercise references also remain readable after archiving or plan switching.
 
 The write paths retain the 30-set limit per exercise, cap new session exercises and cardio segments at 100 each, and allow 512 durable set creation receipts per session. Session saves enforce a 15 MiB document budget below MongoDB's limit. [Migration strategy](04-MIGRATION-STRATEGY.md#phase-05--workout-session-index-migration).
+
+## Phase 06 — Analytics storage and measurements
+
+No new collections. Sessions preserve optional primary and secondary muscle arrays on new exercise entries and plan metadata, an optional equipmentContextId and a corrected unpaused duration. New starts explicitly initialize pause time. Old records retain missing fields. Body entries require at least one supported numeric observation. Units remain kg for weight, cm for height and inches for circumferences. The private profile retains the last 512 prospective schedule snapshots, excluded from normal profile queries. Capture follows applicable program and preference changes. The latest applicable local-date snapshot supplies context. Pre-capture dates can be unknown. Source mutation and snapshot capture are separate writes, so interrupted writes and concurrent edits remain a limitation.
+
+Run `npm run benchmark:analytics --prefix backend`. Disposable MongoDB, synthetic owner, five movements and three sets per movement per session. One in three workouts contains the target exercise. Local medians of three calls in milliseconds on 23 December 2026 before the optional index follow.
+
+| Sessions | History page | Strength profile | 365-day workload |
+|---:|---:|---:|---:|
+| 0 | 3.0 | 3.0 | 8.7 |
+| 20 | 4.3 | 3.5 | 19.7 |
+| 250 | 8.6 | 12.1 | 99.1 |
+| 1,000 | 10.8 | 34.2 | 161.1 |
+| 3,000 | 20.6 | 93.3 | 172.1 |
+
+At 3,000 sessions the candidate (userId ASC, exercises.exerciseSlug ASC, startedAt DESC, _id DESC) reduced documents and keys examined from 3,000 to 21 for a 20-row page with lookahead. Median page time was 5.6 ms. This supports one optional nonunique multikey index. Times are local observations, not a hosted latency guarantee. Aggregation budgets and explicit pagination avoid loading full history. Persisted summaries, duplicate AI datasets and additional indexes were deferred.

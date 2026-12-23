@@ -24,7 +24,20 @@ export interface Preferences {
     cardio: string[];
 }
 
+export interface ScheduleEpoch {
+    recordedAt: Date;
+    effectiveDate: string;
+    timezone: string;
+    restDays: number[];
+    target: number;
+    programId?: Types.ObjectId;
+    version?: number;
+    mode?: string;
+    weekdays: number[];
+    paused: boolean;
+}
 export interface IProfile {
+    scheduleHistory?: ScheduleEpoch[];
     userId: Types.ObjectId;
     name?: string;
     dateOfBirth?: Date;

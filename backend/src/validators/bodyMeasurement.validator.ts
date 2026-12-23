@@ -1,5 +1,5 @@
-import type {
-    IBodyMeasurement
+import {
+    measurementFields, type IBodyMeasurement
 } from "../types/bodyMeasurement.types.ts";
 
 type BodyMeasurementInput = Omit<IBodyMeasurement, "date"> & {
@@ -22,24 +22,8 @@ export const validateBodyMeasurement = (
     const result: Partial<BodyMeasurementInput> = {};
 
     // Numeric measurement fields
-    const numericFields = [
-        "weight",
-        "waist",
-        "neck",
-        "hip",
-        "chest",
-        "shoulders",
-        "arms",
-        "thighs",
-        "calves",
-        "bodyFatPercentage"
-    ] as const;
-
-    // Weight is compulsory when creating a record
-    if (!isUpdate && data.weight === undefined) {
-        throw new Error("Weight is required");
-    }
-
+    const numericFields = measurementFields;
+    if (!isUpdate && !numericFields.some(key=>data[key] !== undefined)) throw new Error("A measurement is required");
     // Validate numeric measurements
     for (const field of numericFields) {
 

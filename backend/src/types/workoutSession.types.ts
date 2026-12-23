@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-import type { Equipment, ExerciseType, TrackingType } from "./exercise.types.ts";
+import type { MuscleGroup, Equipment, ExerciseType, TrackingType } from "./exercise.types.ts";
 import type {
     CardioType,
     CardioIntensity
@@ -107,6 +107,7 @@ export interface IWorkoutSet extends ICardioMetrics {
 
 export interface IWorkoutSessionExercise {
     exerciseId?: Types.ObjectId;
+    equipmentContextId?: string;
     exerciseSlug: string;
     exerciseName?: string;
     slotName?: string;
@@ -119,6 +120,8 @@ export interface IWorkoutSessionExercise {
     trackingType: TrackingType;
     exerciseType?: ExerciseType;
     equipment?: Equipment;
+    primaryMuscles?: MuscleGroup[];
+    secondaryMuscles?: MuscleGroup[];
     perSide: boolean;
     sets: IWorkoutSet[];
     skipped: boolean;
@@ -148,7 +151,7 @@ export interface IWorkoutCorrection {
     setNumber?: number;
     setId?: Types.ObjectId;
     fields: string[];
-    previous: Partial<IWorkoutSet> | { notes?: string };
+    previous: Partial<IWorkoutSet> | Record<string, unknown>;
 }
 
 export interface IWorkoutSession {
@@ -172,6 +175,7 @@ export interface IWorkoutSession {
     pausedAt?: Date;
     resumedAt?: Date;
     pausedDurationMs?: number;
+    correctedDurationSeconds?: number;
     pauseTransitionVersion?: number;
     notes?: string;
     feedback?: IWorkoutFeedback;
@@ -192,6 +196,8 @@ export interface IWorkoutSnapshotExerciseMetadata {
     trackingType: TrackingType;
     exerciseType?: ExerciseType;
     equipment?: Equipment;
+    primaryMuscles?: MuscleGroup[];
+    secondaryMuscles?: MuscleGroup[];
 }
 
 export interface IWorkoutPlanSnapshot {

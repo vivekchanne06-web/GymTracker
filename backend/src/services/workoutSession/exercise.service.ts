@@ -22,6 +22,17 @@ async function saveExercises(session: Awaited<ReturnType<typeof editable>>) {
     return session.toObject();
 }
 
+export async function setEquipmentContext(userId:string,id:string,ref:string,body:{version?:number;equipmentContextId?:string}) {
+    const context = body?.equipmentContextId;
+    if (!Number.isSafeInteger(body?.version) || typeof context !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(context))
+        throw new Error("Invalid equipment context");
+    const session = await editable(userId,id,body.version);
+    const exercise = getSessionExercise(session.exercises,ref);
+    if (exercise.sets.some(recorded)) throw new Error("Invalid equipment change after logging");
+    exercise.equipmentContextId=context;
+    return saveExercises(session);
+}
+
 function recorded(set: IWorkoutSet) {
     return set.completed || set.status === WorkoutSetStatus.INCOMPLETE || set.status === WorkoutSetStatus.SKIPPED;
 }
@@ -68,6 +79,8 @@ export async function replaceExercise(
         trackingType: saved?.trackingType ?? catalog!.trackingType,
         exerciseType: saved?.exerciseType ?? catalog?.exerciseType,
         equipment: saved?.equipment ?? catalog?.equipment,
+        primaryMuscles: saved?.primaryMuscles ?? catalog?.primaryMuscles,
+        secondaryMuscles: saved?.secondaryMuscles ?? catalog?.secondaryMuscles,
         slotName: current.slotName,
         plannedSlotIndex: current.plannedSlotIndex,
         plannedExerciseSlug: current.plannedExerciseSlug ?? slot?.options[0]?.exerciseSlug,
@@ -112,6 +125,8 @@ export async function addExercise(
         trackingType: exercise.trackingType,
         exerciseType: exercise.exerciseType,
         equipment: exercise.equipment,
+        primaryMuscles: exercise.primaryMuscles,
+        secondaryMuscles: exercise.secondaryMuscles,
         plannedRestSeconds: plannedRestSeconds ?? (await getPreferences(userId)).defaultRestSeconds,
         perSide: perSide ?? exercise.perSide ?? false,
         skipped: false,

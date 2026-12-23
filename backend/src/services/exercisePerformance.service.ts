@@ -1,3 +1,5 @@
+import { getStrengthProfile } from "./analytics/performance.ts";
+import { normalizeSet } from "../utils/analytics.ts";
 import WorkoutSession from "../models/workoutSession.model.ts";
 
 import { getWorkoutSetTotals } from "../utils/workoutSetTotals.ts";
@@ -15,9 +17,7 @@ export const getPreviousExercisePerformance = async (
         { setType: { $exists: false }, isWarmup: { $ne: true } }
     ] };
     const session = await WorkoutSession.findOne({
-        userId, status: workingOnly
-            ? { $in: [WorkoutStatus.COMPLETED, WorkoutStatus.PARTIAL] }
-            : WorkoutStatus.COMPLETED,
+        userId, status: { $in: [WorkoutStatus.COMPLETED, WorkoutStatus.PARTIAL] },
 
         exercises: {
             $elemMatch: {
@@ -26,6 +26,7 @@ export const getPreviousExercisePerformance = async (
             }
         }
     })
+        .select("exercises split startedAt __v").maxTimeMS(5000)
         .sort({ completedAt: -1, startedAt: -1, _id: -1 })
         .lean();
 
@@ -56,6 +57,8 @@ export const getPreviousExercisePerformance = async (
         const { completed: _completed, status: _status, isWarmup: _isWarmup, ...actual } = set;
         return {
             ...actual,
+            normalized: normalizeSet(exercise,set),
+            equipmentContextId:exercise.equipmentContextId,
             setNumber: index + 1,
             exerciseIndex: session.exercises.indexOf(exercise),
             exerciseId: exercise.exerciseId,
@@ -67,6 +70,7 @@ export const getPreviousExercisePerformance = async (
 
     return {
         sessionId: session._id,
+        revision:session.__v,
         exerciseSlug: slug,
         split: session.split,
         performedAt: session.startedAt,
@@ -82,94 +86,4 @@ export const getPreviousExercisePerformance = async (
 
 
 // Get exercise progress history and personal records
-export const getExerciseProgress = async (
-    userId: string, exerciseSlug: string
-) => {
-    const slug = exerciseSlug.trim().toLowerCase();
-
-    // Find all completed workouts containing this exercise
-    const sessions = await WorkoutSession.find({
-        userId, status: WorkoutStatus.COMPLETED,
-
-        exercises: {
-            $elemMatch: {
-                exerciseSlug: slug,
-                "sets.completed": true
-            }
-        }
-    })
-        .select("split startedAt completedAt exercises")
-        .sort({ startedAt: 1, _id: 1 })
-        .lean();
-
-    // Initialize personal records
-    let personalBestWeight: number | null = null;
-    let personalBestReps = 0;
-    let personalBestVolume = 0;
-    let personalBestDuration = 0;
-
-    // Calculate performance for each workout
-    const history = sessions.map(session => {
-
-        const exercises = session.exercises.filter(
-            exercise => exercise.exerciseSlug === slug
-        );
-
-        let totalSets = 0;
-        let totalReps = 0;
-        let totalVolume = 0;
-        let totalDurationSeconds = 0;
-        let maxWeight: number | null = null;
-
-        for (const exercise of exercises) {
-
-            for (const set of exercise.sets) {
-                if (!set.completed) continue;
-                totalSets++;
-                const totals = getWorkoutSetTotals(set, exercise.perSide);
-                totalReps += totals.reps;
-                totalVolume += totals.volume;
-                totalDurationSeconds += totals.duration;
-                if (totals.maxWeight !== undefined) {
-                    maxWeight = Math.max(maxWeight ?? 0, totals.maxWeight);
-                    personalBestWeight = Math.max(personalBestWeight ?? 0, totals.maxWeight);
-                }
-                personalBestReps = Math.max(personalBestReps, totals.maxReps);
-                personalBestDuration = Math.max(personalBestDuration, totals.maxDuration);
-            }
-        }
-
-        // Track highest training volume in one workout
-        personalBestVolume = Math.max(
-            personalBestVolume,
-            totalVolume
-        );
-
-        return {
-            sessionId: session._id,
-            date: session.startedAt,
-            split: session.split,
-            totalSets,
-            totalReps,
-            totalVolume,
-            totalDurationSeconds,
-            maxWeight
-        };
-    });
-
-    // Return exercise history and personal records
-    return {
-        exerciseSlug: slug,
-
-        totalWorkouts: history.length,
-
-        personalRecords: {
-            maxWeight: personalBestWeight,
-            maxReps: personalBestReps,
-            maxVolume: personalBestVolume,
-            maxDurationSeconds: personalBestDuration
-        },
-
-        history
-    };
-};
+export const getExerciseProgress = getStrengthProfile;

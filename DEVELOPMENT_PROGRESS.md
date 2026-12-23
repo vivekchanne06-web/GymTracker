@@ -1,6 +1,6 @@
 # GymTracker development progress
 
-Earlier entries are dated V1 and V2 implementation/design records. The [Phase 05 verification record](#phase-05--workout-tracking-engine) gives the current development status.
+Earlier entries are dated V1 and V2 implementation/design records. See the [Phase 06 verification record](#phase-06--progress-and-analytics) for the latest backend status.
 
 ## Scope
 Steps 77–94 continue the existing React and Express implementation. Production records and API contracts are preserved. Test runs use disposable databases or fixtures.
@@ -356,4 +356,23 @@ The development backend now supports scheduled, freestyle and unscheduled workou
 | Existing frontend | Lint, 7 unit tests, production and E2E builds, and 1 Chromium end-to-end test passed |
 | Schedule-date migration | Isolated MongoDB preview, apply, repeat apply, conflicting-date rejection and history preservation passed |
 
-The live development database backup, migration and startup check require the configured `gymtracker_v2_dev` connection. Pull request approval and post-merge CI are release checkpoints. Phase 05 adds backend contracts for later frontend and offline work. Strength calibration, recommendations and broader analytics remain future work. [Tracking API](docs/v2/06-API-CONTRACTS.md#phase-05--workout-tracking) · [Development migration](docs/v2/04-MIGRATION-STRATEGY.md#phase-05--workout-session-index-migration).
+**Verified on 23 December 2026.** [PR #9](https://github.com/vivekchanne06-web/GymTracker/pull/9) merged into develop/v2 at 4c6f0cd. [Backend](https://github.com/vivekchanne06-web/GymTracker/actions/runs/51068302620) and [frontend](https://github.com/vivekchanne06-web/GymTracker/actions/runs/51068302619) passed. The live development database passed ownership, program and session index readiness. Preview returned zero backfills and no legacy index replacement. A temporary Express listener and two authenticated sessions for a disposable account verified two workouts on the same local date, one attendance day, advancement only for the scheduled finish and 409 responses for stale edits and duplicate scheduled start. Fixture cleanup was verified. The original archive, restore rehearsal and a fresh browser OAuth flow were outside that verification.
+
+## Phase 06 — Progress and Analytics
+
+**23 December 2026 · feature/v2-progress-analytics · implementation 92f32d5.** Local verification passed. Merge and development cutover await approval.
+
+| Steps | Backend result |
+|---|---|
+| 01 | Audited the clean integration branch, verified Phase 05 readiness and reran 717 baseline tests. |
+| 02–06 | Shared eligibility, units, duration and availability, bounded exercise history, dashboard, exercise and workout volume. |
+| 07–11 | Muscle snapshots, dynamic records, conservative Epley estimates, exercise-specific profiles and live workout context. |
+| 12–18 | Partial measurements, goals, schedule history, cardio, workload, period comparisons and internal context services. |
+| 19–24 | Synthetic benchmark, authenticated routes, correction support, owner export, isolated index migration, replay cutoff and Phase 07 inputs. |
+| 25 | Backend build and no-emit TypeScript passed. 439 unit and 293 integration tests passed. Full coverage suite passed 732 tests in 52 files. Statements 91.80%, branches 86.38%, functions 97.31%, lines 93.71%. Existing thresholds retained. |
+| 25 | Unchanged frontend passed lint, seven tests, production and E2E builds and one Chromium regression. |
+| 26–27 | Documentation and PR preparation. Verify the PR checks on GitHub. Approval, merge, post-merge CI, local synchronization, backup, optional development index apply, restart, analytics smoke and record comparison are outstanding. |
+
+[Calculation rules](docs/v2/08-ANALYTICS.md) · [Measured queries](docs/v2/03-DATABASE-DESIGN.md#phase-06--analytics-storage-and-measurements) · [Migration](docs/v2/04-MIGRATION-STRATEGY.md#phase-06--optional-exercise-history-index)
+
+No frontend implementation, recommendations, AI integrations, new infrastructure or production changes. Legacy clients still require weight in the form and do not follow new measurement cursors. Future UI integration must handle nullable values, pagination, display units and new metrics. The isolated backup restoration rehearsal and other [public release gates](docs/v2/05-SECURITY-REQUIREMENTS.md#public-release-requirements) remain open.
