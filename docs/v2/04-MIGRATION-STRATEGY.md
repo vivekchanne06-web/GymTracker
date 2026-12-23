@@ -344,4 +344,19 @@ The developer verified the migration output and startup. A live field-by-field c
 4. The script installs the new indexes, copies existing scheduled-eligible `localDate` values into `scheduledDate` and then removes the known old training-date index. Review the second preview for zero further backfills and no old index. Compare counts, IDs, and original exercise, cardio, notes and snapshot payloads to the archive. Start the V2 backend, check readiness and verify a planned and unscheduled session on the same local date in a disposable test account.
 5. For rollback, keep writers offline and preserve a copy of the current development database. Before new writes, restore the pre-change archive into an isolated database and verify it before redirecting the previous application. After new writes, preserve and reconcile them before rollback. Several records on one date can make the old unique index impossible to recreate. Avoid restoring over that history.
 
-The isolated MongoDB integration tests passed preview, apply, repeat apply, history preservation and conflicting-date rejection. Live backup, apply and readiness verification are pending access to the development MongoDB connection. [Migration source](../../backend/src/migrations/workoutSessions.ts).
+The isolated MongoDB integration tests passed preview, apply, repeat apply, history preservation and conflicting-date rejection. On 23 December 2026 the live development database passed all startup gates, returned a clean preview and passed the same-day smoke test. The original backup and isolated restore have not been independently verified. [Migration source](../../backend/src/migrations/workoutSessions.ts).
+
+## Phase 06 — Optional exercise history index
+
+No data conversion or historical backfill is required. The optional index is independent of startup readiness. A live **read-only** preview on 23 December 2026 reported needsCreation true. Isolated preview, apply, repeat apply, readiness and exact fixture preservation passed.
+
+After merge approval and post-merge CI, verify the host and gymtracker_v2_dev, stop writers, create a private development backup and checksum, and capture baseline indexes, counts and private comparison digests. Keep the isolated restore rehearsal tracked. Follow the preceding backup procedure. Never use the V1 production database.
+
+```powershell
+npm run migrate:analytics --prefix backend
+# Only after backup and independent MIGRATION_HOST verification
+npm run migrate:analytics --prefix backend -- --apply
+npm run migrate:analytics --prefix backend
+```
+
+The preview must then report needsCreation false. Compare the original IDs and payloads, restart V2, verify readiness and smoke-test with disposable records. On rollback, earlier code can ignore the index. If removal is necessary, obtain explicit approval and verify the exact newly created nonunique user_exercise_history index before removing it. Keep new measurements and correction fields intact. Earlier clients may require weight-bearing entries.

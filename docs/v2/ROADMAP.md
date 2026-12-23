@@ -17,8 +17,8 @@ The numbering below retains the Phase 01 design roadmap. In the active implement
 | 04 | User Profile and Fitness Onboarding | Backend implemented in Phase 02; frontend integration deferred |
 | 05 (execution 03) | Exercise Library Management | Completed: backend, CI, development reseed, ID preservation and startup verified |
 | 06 (execution 04) | Personalized Workout Plans and Flexible Splits | Backend, development migration and CI verified. Merged into `develop/v2` at `8d5b01b`. |
-| 07 (execution 05) | Workout Tracking and Session Management | Backend and regression checks passed locally. Live development index migration and pull request approval are pending. |
-| 08 | Progress Analytics and Body Measurements | Existing views and measurements scoped to the owner; later enhancements pending |
+| 07 (execution 05) | Workout Tracking and Session Management | Merged at 4c6f0cd. Development readiness, smoke test and both CI workflows verified. |
+| 08 (execution 06) | Progress Analytics and Body Measurements | Backend implemented and verified locally. PR approval and development cutover pending. |
 | 09 | AI Workout Recommendation Engine | Pending |
 | 10 | Fitness Knowledge and RAG | Planned |
 | 11 | MCP Integration | Conditional |
@@ -71,6 +71,4 @@ Each chat must review the existing codebase and V2 documentation before implemen
 
 ## Current priority
 
-Execution Phase 05 — Workout Tracking Engine.
-
-The backend work is ready for review. Complete the development index migration with a verified backup, then verify the merge and CI. Frontend integration and the offline sync engine remain future work. Later strength calibration will use actual exercise performance, coverage and reported effort. [Phase 05 verification](../../DEVELOPMENT_PROGRESS.md#phase-05--workout-tracking-engine) · [Public-release requirements](05-SECURITY-REQUIREMENTS.md#public-release-requirements)
+Execution Phase 06 — Progress and Analytics. Review the backend PR, verify CI and complete the [development checklist](../../DEVELOPMENT_PROGRESS.md#phase-06--progress-and-analytics) after approval. The next execution phase is the Intelligent Progression Engine. Its inputs and limitations are described in the [analytics guide](08-ANALYTICS.md). No frontend implementation or external AI integration is included in Phase 06.

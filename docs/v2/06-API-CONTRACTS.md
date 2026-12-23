@@ -524,3 +524,28 @@ The set `status` is `pending`, `completed`, `skipped` or `incomplete`. The legac
 For unilateral work, `left` and `right` can record actual side metrics and an explicit side-specific weight. Each present side contributes only its recorded work. Supply either combined repetitions or side-specific repetitions. The legacy `perSide` flag continues to interpret undifferentiated repetitions as equal work on both sides. Existing ambiguous loads retain legacy behavior. A bilateral per-side load with unknown equipment weight remains visible as raw data and contributes no derived external-load volume.
 
 A full scheduled finish advances the rotation once. Partial scheduled work records attendance and consumes the current occurrence while leaving that rotation day due next. Explicit freestyle and unscheduled workouts can share a local date with scheduled work and do not advance rotation. Attendance is one record per local training date. A workout started before midnight retains its original date and timezone.
+
+## Phase 06 — Analytics
+
+Paths below are relative to /api/v1 or the existing /api alias. Successful reads use {success, data}. Authentication and owner checks are mandatory. Invalid inputs return 400, inaccessible private resources 404, stale edits 409 and missing authentication 401. The existing CSRF origin check applies to mutations.
+
+| Method and path | Result or input |
+|---|---|
+| GET /dashboard | Retains legacy fields and adds activeProgram and analytics. Recent work includes partial sessions. Current state and recent activity remain current even when range analytics are filtered. |
+| GET /analytics/workouts, /analytics/volume, /analytics/workload | Read data.result for typed set counts, volume by exercise, duration, effort, feedback, daily, weekly and monthly series and equal-period comparisons. |
+| GET /analytics/muscle-groups, /analytics/consistency | Involvement, metadata sources and program coverage, or observed attendance, known occurrences, weekly targets and interruptions. |
+| GET /analytics/cardio, /analytics/goals | Per-modality pace, speed, records and reported calories, or selected goal signals. |
+| GET /analytics/personal-records | Lifetime by default. An explicit window returns selected-period bests. Inspect scope. |
+| GET /exercises/:slug/history | Complete paginated completed and partial sessions for the performed slug. Include set details, raw and normalized values, plan and substitution lineage. workingOnly=true selects strict completed working sets. |
+| GET /exercises/:slug/previous, /progress, /strength-profile | Previous retains workingOnly. Progress and strength profile return per-comparison-group records, sufficiency, effort, latest sets and trends. Compact history retains 90 session rows. Follow history cursors for older details. |
+| GET /workouts/active/context | Optional exerciseId selects an existing instance. Returns active context or null. |
+| PATCH /workouts/:id/exercises/:ref/equipment | Send version and equipmentContextId of 1–64 letters, digits, underscores or hyphens before logging. |
+| GET /workout-history/:id/summary | Distinct time fields, rest, working totals, missing load count and legacy summary. |
+| PATCH /workout-history/:id/correction | Existing version and fields contract. Without set refs send durationSeconds for corrected unpaused time within elapsed time, null to reset, or cardio with zero-based index and changed metrics. With exercise alone send exerciseSlug for a compatible movement with the same tracking, equipment, type and laterality. Discomfort references block identity changes. Attendance and original targets remain fixed. |
+| POST /body-measurements | At least one supported metric, for example {"waist":32}. Weight is optional. |
+| GET /body-measurements, /body-analytics/progress, /body-analytics/composition | List retains data array with top-level nextCursor. Progress exposes metrics independently and the most recent 365 rows. Composition labels bodyFatSource. |
+| GET /account/export/:section | profile, exercises, workouts, programs or measurements. Use returned data.nextCursor as cursor for subsequent pages. Up to 20 entries. |
+
+Use range=current-week, previous-week, current-month, last-7, last-30, last-90, last-180 or last-365. Alternatively provide inclusive from and to dates in YYYY-MM-DD. Reports default to 30 local days with a 366-day maximum. History, exercise profiles and measurement progress allow older windows. Use programId and exerciseSlug on applicable reports. Historical reads support a UTC asOf timestamp ending in Z. See [replay limitations](08-ANALYTICS.md).
+
+Exercise history and measurement pages accept order=asc or desc and limit=1–50, default 20 descending. Repeat the same filters with the returned cursor until null. Cursors use date milliseconds and an ID tie-breaker. Detailed exercise and export pages can end early around 4 MiB. The first item is always eligible. Aggregate scans have time limits and a 10,000-document budget including comparison windows. Narrow the query on overflow. A maximum of 500 comparison groups and 500 record keys per group applies. Zero matching rows produce empty lists, zero counts and unavailable observed metrics. The existing client does not yet consume these additions.
