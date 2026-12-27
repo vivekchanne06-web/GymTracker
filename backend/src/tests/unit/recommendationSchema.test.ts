@@ -9,6 +9,8 @@ import {
 } from "../../services/ai/recommendation.schema.ts";
 import { validateWorkoutRecommendation } from "../../services/ai/recommendation.validator.ts";
 import { createGroqProvider, GROQ_MODEL } from "../../services/ai/groq.provider.ts";
+import { workoutRecommendationRequest } from "../../services/ai/recommendation.prompt.ts";
+import { AI_REQUEST_BUDGET } from "../../services/ai/tokenBudget.ts";
 
 type Prepared = Awaited<ReturnType<typeof buildUpcomingWorkoutContext>>;
 
@@ -165,6 +167,35 @@ describe("recommendation binding to owner-scoped upcoming options", () => {
         o.exercises = Array.from({ length: 20 }, (_, i) => [bench(i), bench(i, 1)]).flat();
         o.cardio = Array.from({ length: 8 }, (_, i) => walking(i));
         expect(validateWorkoutRecommendation(o, c)).toEqual(o);
+    });
+
+    it("uses one fixed-budget SDK request for all 48 synthetic planned alternatives, never truncating or batching", async () => {
+        const o = response(), c = prepared();
+        c.providerContext.upcomingWorkout.slots = Array.from({ length: 20 }, (_, slotIndex) => ({
+            slotIndex, options: [{ optionIndex: 0, exerciseRef: "exercise1", perSide: false },
+                { optionIndex: 1, exerciseRef: "exercise1", perSide: false }],
+        })) as typeof c.providerContext.upcomingWorkout.slots;
+        c.providerContext.upcomingWorkout.cardio = Array.from({ length: 8 }, (_, cardioIndex) => ({
+            cardioIndex, type: CardioType.WALKING,
+        })) as typeof c.providerContext.upcomingWorkout.cardio;
+        o.exercises = Array.from({ length: 20 }, (_, i) => [bench(i), bench(i, 1)]).flat();
+        o.cardio = Array.from({ length: 8 }, (_, i) => walking(i));
+        const context = JSON.stringify(c.providerContext);
+        const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({
+            id: "synthetic-full-workout", object: "chat.completion", created: 1, model: GROQ_MODEL,
+            choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(o) } }],
+            // Synthetic usage only, not measured tokenization or proof of live model capacity.
+            usage: { prompt_tokens: 3000, completion_tokens: 8000, total_tokens: 11000 },
+        }));
+        const provider = createGroqProvider({ GROQ_API_KEY: "synthetic-not-a-real-key" }, { fetch });
+        const result = await provider.generateStructured({ ...workoutRecommendationRequest(), context });
+        expect(fetch).toHaveBeenCalledTimes(1);
+        const wire = String(fetch.mock.calls[0][1]?.body), body = JSON.parse(wire);
+        expect(body.messages[1].content).toBe(context);
+        expect(body.max_completion_tokens).toBe(AI_REQUEST_BUDGET.maxCompletionTokens);
+        expect(result.requestBudget.requestBytes).toBe(Buffer.byteLength(wire, "utf8"));
+        expect(result.usage).toEqual({ inputTokens: 3000, outputTokens: 8000, totalTokens: 11000 });
+        expect(validateWorkoutRecommendation(result.output, c)).toEqual(o);
     });
 
     it("accepts complete no-target recommendations with explicitly null metrics", () => {

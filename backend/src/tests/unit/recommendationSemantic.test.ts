@@ -11,6 +11,7 @@ import { generateValidatedWorkoutRecommendation } from "../../services/ai/recomm
 import { generateConsentedStructured } from "../../services/ai/consented.provider.ts";
 import type { AIConsentSnapshot } from "../../services/ai/consent.service.ts";
 import { GROQ_MODEL } from "../../services/ai/provider.ts";
+import { buildBudgetedGroqRequest, AI_REQUEST_BUDGET } from "../../services/ai/tokenBudget.ts";
 vi.mock("../../services/ai/consented.provider.ts");
 
 const endurance = () => ({ durationSeconds: null, distanceKm: null, speedKmh: null, paceSecondsPerKm: null, inclinePercent: null, resistance: null });
@@ -385,23 +386,26 @@ describe("non-load endurance bounds", () => {
 
 describe("fixed prompt and semantic result boundary", () => {
     const consent = { owner: "owner", revision: 1, disclosureVersion: "fixture" } as AIConsentSnapshot;
-    const result = (output: unknown) => ({ provider: "groq", model: GROQ_MODEL, output, usage: { inputTokens: 100, outputTokens: 200, totalTokens: 300 }, latencyMs: 10 });
+    const result = (output: unknown) => ({ provider: "groq", model: GROQ_MODEL, output, usage: { inputTokens: 100, outputTokens: 200, totalTokens: 300 }, requestBudget: buildBudgetedGroqRequest({ ...workoutRecommendationRequest(), context: "{}" }).requestBudget, latencyMs: 10 });
     it("uses the versioned prompt, exact schema and no caller-defined context or instructions", async () => {
         const f = fixture(); vi.mocked(generateConsentedStructured).mockResolvedValueOnce(result(f.o));
-        const r = await generateValidatedWorkoutRecommendation("owner", consent, f.c, 4000);
-        expect(generateConsentedStructured).toHaveBeenLastCalledWith("owner", consent, f.c, {
-            systemPrompt: RECOMMENDATION_SYSTEM_PROMPT, schemaName: RECOMMENDATION_SCHEMA_NAME, schema: RECOMMENDATION_SCHEMA, maxCompletionTokens: 4000,
+        const r = await generateValidatedWorkoutRecommendation("owner", consent, f.c);
+        expect(generateConsentedStructured).toHaveBeenLastCalledWith("owner", consent, f.c);
+        expect(workoutRecommendationRequest()).toEqual({
+            systemPrompt: RECOMMENDATION_SYSTEM_PROMPT, schemaName: RECOMMENDATION_SCHEMA_NAME, schema: RECOMMENDATION_SCHEMA,
+            maxCompletionTokens: AI_REQUEST_BUDGET.maxCompletionTokens,
         });
+        expect(r.requestBudget).toEqual(result(f.o).requestBudget);
         expect(r.promptVersion).toBe(RECOMMENDATION_PROMPT_VERSION);
         expect(r.recommendation.exercises[0].targets).toEqual(f.rec.targets);
         expect(r).not.toHaveProperty("output");
-        expect(workoutRecommendationRequest(4000)).not.toHaveProperty("context");
+        expect(workoutRecommendationRequest()).not.toHaveProperty("context");
     });
     it("fails closed for unsafe model output and does not retry", async () => {
         vi.mocked(generateConsentedStructured).mockClear();
         const f = fixture(); f.e.recent.sessions = []; f.rec.evidenceRefs = [];
         vi.mocked(generateConsentedStructured).mockResolvedValueOnce(result(f.o));
-        await expect(generateValidatedWorkoutRecommendation("owner", consent, f.c, 4000)).rejects.toMatchObject({ code: "INSUFFICIENT_EVIDENCE" });
+        await expect(generateValidatedWorkoutRecommendation("owner", consent, f.c)).rejects.toMatchObject({ code: "INSUFFICIENT_EVIDENCE" });
         expect(generateConsentedStructured).toHaveBeenCalledTimes(1);
     });
 });

@@ -7,10 +7,10 @@ import {
     type StructuredAIResult,
 } from "./provider.ts";
 
+import { buildBudgetedGroqRequest, assertReportedUsageWithinBudget } from "./tokenBudget.ts";
 export { GROQ_MODEL } from "./provider.ts";
 const GROQ_BASE_URL = "https://api.groq.com";
 const DEFAULT_TIMEOUT_MS = 30_000;
-const MAX_COMPLETION_TOKENS = 65_536;
 
 function providerError(error: unknown): AIProviderError {
     if (error instanceof Groq.APIConnectionTimeoutError) {
@@ -38,20 +38,6 @@ function tokenCount(value: unknown): number | null {
         : null;
 }
 
-function validateRequest(request: StructuredAIRequest): void {
-    if (
-        !request.systemPrompt.trim() ||
-        !request.context.trim() ||
-        !/^[a-zA-Z0-9_-]{1,64}$/.test(request.schemaName) ||
-        request.schema.type !== "object" ||
-        !Number.isInteger(request.maxCompletionTokens) ||
-        request.maxCompletionTokens < 1 ||
-        request.maxCompletionTokens > MAX_COMPLETION_TOKENS
-    ) {
-        throw new AIProviderError("INVALID_REQUEST");
-    }
-}
-
 // Test-only transport injection allows exercising the actual SDK without a key,
 // paid API calls, or external processing. Normal callers use defaults.
 export function createGroqProvider(
@@ -74,26 +60,9 @@ export function createGroqProvider(
 
     return {
         async generateStructured(request: StructuredAIRequest): Promise<StructuredAIResult> {
-            validateRequest(request);
+            const { body, requestBudget } = buildBudgetedGroqRequest(request);
             const start = performance.now();
-            const response = await client.chat.completions.create({
-                model: GROQ_MODEL,
-                messages: [
-                    { role: "system", content: request.systemPrompt },
-                    { role: "user", content: request.context },
-                ],
-                response_format: {
-                    type: "json_schema",
-                    json_schema: {
-                        name: request.schemaName,
-                        strict: true,
-                        schema: request.schema,
-                    },
-                },
-                max_completion_tokens: request.maxCompletionTokens,
-                include_reasoning: false,
-                stream: false,
-            }).catch((error: unknown) => {
+            const response = await client.chat.completions.create(body).catch((error: unknown) => {
                 throw providerError(error);
             });
 
@@ -103,8 +72,13 @@ export function createGroqProvider(
                 response?.model !== GROQ_MODEL ||
                 !Array.isArray(response.choices) ||
                 response.choices.length !== 1 ||
-                choice?.message?.role !== "assistant" ||
-                choice?.finish_reason !== "stop" ||
+                choice?.message?.role !== "assistant"
+            ) {
+                throw new AIProviderError("INVALID_RESPONSE");
+            }
+            if (choice.finish_reason === "length") throw new AIProviderError("COMPLETION_LIMIT_REACHED");
+            if (
+                choice.finish_reason !== "stop" ||
                 typeof content !== "string" ||
                 !content.trim()
             ) {
@@ -121,15 +95,16 @@ export function createGroqProvider(
                 throw new AIProviderError("INVALID_RESPONSE");
             }
 
+            const usage = {
+                inputTokens: tokenCount(response.usage?.prompt_tokens),
+                outputTokens: tokenCount(response.usage?.completion_tokens),
+                totalTokens: tokenCount(response.usage?.total_tokens),
+            };
+            assertReportedUsageWithinBudget(usage, requestBudget);
             return {
                 provider: "groq",
                 model: GROQ_MODEL,
-                output,
-                usage: {
-                    inputTokens: tokenCount(response.usage?.prompt_tokens),
-                    outputTokens: tokenCount(response.usage?.completion_tokens),
-                    totalTokens: tokenCount(response.usage?.total_tokens),
-                },
+                output, usage, requestBudget,
                 latencyMs: Math.round(performance.now() - start),
             };
         },

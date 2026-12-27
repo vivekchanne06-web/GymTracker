@@ -1,7 +1,8 @@
 import { AIConsentError } from "./consent.policy.ts";
 import { requireAIConsent, type AIConsentSnapshot } from "./consent.service.ts";
 import { createGroqProvider } from "./groq.provider.ts";
-import type { StructuredAIRequest } from "./provider.ts";
+import { workoutRecommendationRequest } from "./recommendation.prompt.ts";
+import { buildBudgetedGroqRequest } from "./tokenBudget.ts";
 import { checkedContextForInference, consumeCheckedWorkoutContext, revalidateCheckedWorkoutContext, type PreparedAIWorkout } from "./safety.service.ts";
 
 // Internal inference boundary for the future recommendation orchestrator.
@@ -10,16 +11,18 @@ import { checkedContextForInference, consumeCheckedWorkoutContext, revalidateChe
 // withdrawn, replaced or the account became inactive while it was in flight.
 // No auto retry, no persistence; recheck again before any eventual save/apply.
 export async function generateConsentedStructured(
-    owner: string, snapshot: AIConsentSnapshot, prepared: PreparedAIWorkout, request: Omit<StructuredAIRequest, "context">,
+    owner: string, snapshot: AIConsentSnapshot, prepared: PreparedAIWorkout,
 ) {
     if (!snapshot || snapshot.owner !== owner) throw new AIConsentError("STATE_CHANGED");
     await consumeCheckedWorkoutContext(owner, snapshot, prepared);
     await requireAIConsent(owner, snapshot);
     const context = checkedContextForInference(owner, snapshot, prepared);
-    const result = await createGroqProvider().generateStructured({
-        systemPrompt: request.systemPrompt, schemaName: request.schemaName, schema: request.schema,
-        maxCompletionTokens: request.maxCompletionTokens, context,
-    });
+    // Budget the complete authorized projection before even constructing the
+    // provider. A failed preflight consumes the single-use receipt; no retry,
+    // truncation, alternate prompt/schema or client-selected token cap.
+    const request = { ...workoutRecommendationRequest(), context };
+    buildBudgetedGroqRequest(request);
+    const result = await createGroqProvider().generateStructured(request);
     await revalidateCheckedWorkoutContext(owner, snapshot, prepared);
     await requireAIConsent(owner, snapshot);
     checkedContextForInference(owner, snapshot, prepared);

@@ -5,8 +5,11 @@ import { AIContextError, resolveUpcomingAIWorkout, type AIWorkoutTarget } from "
 import { requireAIConsent } from "../../services/ai/consent.service.ts";
 import { buildUpcomingWorkoutContext } from "../../services/ai/context.builder.ts";
 import { AI_CONSENT_VERSION, AIConsentError } from "../../services/ai/consent.policy.ts";
+import { generateConsentedStructured } from "../../services/ai/consented.provider.ts";
+import { createGroqProvider } from "../../services/ai/groq.provider.ts";
 
 vi.mock("../../services/ai/consent.service.ts");
+vi.mock("../../services/ai/groq.provider.ts");
 vi.mock("../../services/ai/workoutTarget.ts", async importOriginal => ({
     ...await importOriginal<typeof import("../../services/ai/workoutTarget.ts")>(), resolveUpcomingAIWorkout: vi.fn(),
 }));
@@ -192,5 +195,21 @@ describe("checked preparation and single-use local authorization", () => {
             return resolved();
         });
         await expect(consumeCheckedWorkoutContext(owner, consent, prepared)).rejects.toMatchObject({ code: "CHECK_IN_EXPIRED" });
+    });
+});
+
+describe("whole-workout budget with a real single-use check-in receipt", () => {
+    it("checks the full authorized projection, not client/DTO byte metadata, and consumes a rejected receipt without external processing", async () => {
+        const fake = built();
+        const data = { synthetic: '"'.repeat(32_750) };
+        Object.assign(fake, { providerContext: data });
+        expect(Buffer.byteLength(JSON.stringify(data))).toBeLessThanOrEqual(64 * 1024);
+        vi.mocked(buildUpcomingWorkoutContext).mockResolvedValueOnce(fake);
+        const checked = await prepareCheckedWorkoutContext(owner, answer());
+        await expect(generateConsentedStructured(owner, checked.consent, checked.prepared)).rejects.toMatchObject({ code: "REQUEST_BUDGET_EXCEEDED" });
+        expect(createGroqProvider).not.toHaveBeenCalled();
+        // No re-use even when the previous attempt failed before transport.
+        await expect(generateConsentedStructured(owner, checked.consent, checked.prepared)).rejects.toMatchObject({ code: "CHECK_IN_USED" });
+        expect(createGroqProvider).not.toHaveBeenCalled();
     });
 });

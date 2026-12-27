@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createGroqProvider, GROQ_MODEL } from "../../services/ai/groq.provider.ts";
+import { buildBudgetedGroqRequest, AI_REQUEST_BUDGET } from "../../services/ai/tokenBudget.ts";
 import { AIProviderError, type StructuredAIRequest } from "../../services/ai/provider.ts";
 
 const testKey = "synthetic-key-not-a-real-credential";
@@ -70,6 +71,7 @@ describe("Groq structured output provider", () => {
                 },
             },
             max_completion_tokens: 200,
+            reasoning_effort: AI_REQUEST_BUDGET.reasoningEffort,
             include_reasoning: false,
             stream: false,
         });
@@ -78,6 +80,7 @@ describe("Groq structured output provider", () => {
             model: GROQ_MODEL,
             output: { example: "test" },
             usage: { inputTokens: 20, outputTokens: 7, totalTokens: 27 },
+            requestBudget: buildBudgetedGroqRequest(request).requestBudget,
             latencyMs: expect.any(Number),
         });
         expect(result.latencyMs).toBeGreaterThanOrEqual(0);
@@ -112,6 +115,36 @@ describe("Groq structured output provider", () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    it("refuses a provider-valid but application-over-budget completion cap before network access", async () => {
+        const { provider, fetch } = mockedProvider(completion());
+        await expect(provider.generateStructured({ ...request, maxCompletionTokens: AI_REQUEST_BUDGET.maxCompletionTokens + 1 }))
+            .rejects.toMatchObject({ code: "REQUEST_BUDGET_EXCEEDED" });
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("refuses oversized prompt, schema or context before network access", async () => {
+        const { provider, fetch } = mockedProvider(completion());
+        const big = "x".repeat(AI_REQUEST_BUDGET.maxInputTokens);
+        for (const override of [{ context: big }, { systemPrompt: big }, { schema: { type: "object", description: big } }]) {
+            await expect(provider.generateStructured({ ...request, ...override })).rejects.toMatchObject({ code: "REQUEST_BUDGET_EXCEEDED" });
+        }
+        expect(fetch).not.toHaveBeenCalled();
+    });
+    it("rejects incomplete responses on length exhaustion without retrying or accepting partial JSON", async () => {
+        const { provider, fetch } = mockedProvider(completion('{"example":"test"}', "length"));
+        await expect(provider.generateStructured(request)).rejects.toMatchObject({ code: "COMPLETION_LIMIT_REACHED" });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+    it.each([
+        { prompt_tokens: AI_REQUEST_BUDGET.maxInputTokens + 1, completion_tokens: 10, total_tokens: 20 },
+        { prompt_tokens: 20, completion_tokens: request.maxCompletionTokens + 1, total_tokens: 20 },
+        { prompt_tokens: 20, completion_tokens: 10, total_tokens: AI_REQUEST_BUDGET.maxTotalTokens + 1 },
+    ])("discards over-budget reported usage even if JSON is otherwise valid", async usage => {
+        const { provider, fetch } = mockedProvider({ ...completion(), usage });
+        await expect(provider.generateStructured(request)).rejects.toMatchObject({ code: "USAGE_BUDGET_EXCEEDED" });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
         completion(null),
         completion(" "),
@@ -119,7 +152,6 @@ describe("Groq structured output provider", () => {
         completion("[]"),
         completion("null"),
         completion("42"),
-        completion('{"example":"test"}', "length"),
         completion('{"example":"test"}', "tool_calls"),
         { ...completion(), model: "unexpected-model" },
         { ...completion(), choices: [] },
