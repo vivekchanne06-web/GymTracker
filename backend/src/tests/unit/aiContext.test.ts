@@ -146,6 +146,7 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(l.evidence[oldPR.source.evidence].sessionId).toBe(String(oldId));
         expect(l.evidence[benchData.recent.sessions[0].sets[0].evidence]).toMatchObject({ sessionId: String(sessionId), setId: String(setId), revision: 2 });
         expect(p.exercises[1]).toMatchObject({ name: null, customExercise: true, lifetime: { availability: "NO_DATA", groups: [] } });
+        expect(l.evidence[p.feedback.recent[0].evidence]).toMatchObject({ sessionId: String(sessionId), revision: 2 });
         expect(p.feedback.recent[0].unstructuredFeedbackPresent).toBe(true);
         expect(p.feedback.recent[0].discomfort).toEqual([{ exerciseRef: "exercise1", severity: 4 }]);
         expect(l.exercises.exercise2).toBe(privateSlug);
@@ -157,7 +158,7 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(getExerciseHistory).toHaveBeenCalledWith(String(owner), bench.slug, { workingOnly: "true", limit: "5", order: "desc" });
         expect(getStrengthProfile).toHaveBeenCalledWith(String(owner), privateSlug);
         expect(getExercisesBySlugs).toHaveBeenCalledWith(String(owner), [bench.slug, privateSlug]);
-        expect(getWorkoutHistory).toHaveBeenCalledWith(String(owner), 1, 5, "performed");
+        expect(getWorkoutHistory).toHaveBeenCalledWith(String(owner), 1, 5, "performed", {}, true);
     });
 
     it("binds a complete recommendation directly to the real builder projection and evidence map", async () => {
@@ -243,6 +244,7 @@ describe("fixed recent/lifetime AI context builder", () => {
             equipmentContextRef: p.exercises[0].recent.sessions[0].occurrences[0].equipmentContext, unit: "kg", basis: WorkoutLoadBasis.TOTAL });
         expect(p.upcomingWorkout.slots[0].options[1].loadProgression).toBeNull();
         expect(JSON.stringify(p)).not.toContain(equipmentContextId);
+        expect(built.localOnly.equipment[declared.equipmentContextRef]).toBe(equipmentContextId);
         const output: WorkoutRecommendationOutput = {
             schemaVersion: RECOMMENDATION_SCHEMA_VERSION, cardio: [], optionalSuggestions: [],
             exercises: p.upcomingWorkout.slots[0].options.map(o => {
@@ -315,7 +317,7 @@ describe("fixed recent/lifetime AI context builder", () => {
             nextCursor: null,
             sessions: [{ ...s, exercises: [{ ...ex, sets: ex.sets.map((set) => ({ ...set, normalized: normalizeSet(ex, set) })) }] }],
         }));
-        const { providerContext: p } = await buildUpcomingWorkoutContext(String(owner), now);
+        const { providerContext: p, localOnly } = await buildUpcomingWorkoutContext(String(owner), now);
         const recent = p.exercises[0].recent.sessions[0];
         expect(recent.sets).toHaveLength(AI_CONTEXT_LIMITS.workingSetsPerSession);
         expect(recent.omittedWorkingSets).toBe(3);
@@ -323,6 +325,8 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(recent.sets[0]).toMatchObject({ occurrenceIndex: 0, band: "band1", rpe: null });
         expect(JSON.stringify(p)).not.toContain("private-machine");
         expect(JSON.stringify(p)).not.toContain("private-band");
+        expect(localOnly.equipment.equipment1).toBe("private-machine");
+        expect(localOnly.bands.band1).toBe("private-band");
     });
 
     it("does not retrieve body measurements for a normal strength-only plan", async () => {

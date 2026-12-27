@@ -72,6 +72,14 @@ class References {
         return this.equipmentKeys.get(value)!;
     }
 
+    localEquipmentBindings() {
+        return Object.fromEntries([...this.equipmentKeys].map(([value, ref]) => [ref, value]));
+    }
+
+    localBandBindings() {
+        return Object.fromEntries([...this.bandKeys].map(([value, ref]) => [ref, value]));
+    }
+
     band(value?: string) {
         if (!value) return null;
         if (!this.bandKeys.has(value)) this.bandKeys.set(value, "band" + (this.bandKeys.size + 1));
@@ -282,11 +290,11 @@ async function cardioContext(userId: string, plannedTypes: string[], refs: Refer
 }
 
 async function recentFeedback(userId: string, refs: References, exerciseRefs: Map<string, string>, today: string, zone: string) {
-    const { workouts } = await getWorkoutHistory(userId, 1, AI_CONTEXT_LIMITS.recentSessions, "performed");
+    const { workouts } = await getWorkoutHistory(userId, 1, AI_CONTEXT_LIMITS.recentSessions, "performed", {}, true);
     const recent = workouts.map((s) => ({
-        // The history list does not project __v; actual metrics and evidence are
-        // revalidated by the future recommendation service before applying changes.
-        evidence: refs.source({ sessionId: String(s._id), revision: null }),
+        // The AI-only internal history projection includes the stored revision.
+        // Legacy records without one retain null rather than inventing a revision.
+        evidence: refs.source({ sessionId: String(s._id), revision: Number.isSafeInteger(s.__v) && s.__v >= 0 ? s.__v : null }),
         daysAgo: dayAge(s.localDate ?? getLocalDate(s.timezone ?? zone, s.startedAt), today),
         status: s.status,
         unstructuredFeedbackPresent: !!(s.notes?.trim() || s.feedback?.notes?.trim() || s.feedback?.discomfort?.some((item) => item.notes?.trim())),
@@ -388,6 +396,8 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
                 target,
                 exercises: Object.fromEntries([...exerciseRefs].map(([slug, ref]) => [ref, slug])),
                 evidence: refs.evidence,
+                equipment: refs.localEquipmentBindings(),
+                bands: refs.localBandBindings(),
                 bytes,
             },
         };

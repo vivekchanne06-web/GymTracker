@@ -1,3 +1,4 @@
+import AIRecommendationHistory from "../models/aiRecommendation.model.ts";
 import CustomExercise from "../models/customExercise.model.ts";
 import AuthSession from "../models/authSession.model.ts";
 import Profile from "../models/profile.model.ts";
@@ -71,6 +72,7 @@ export const deleteAccount = async ({ userId, sessionId }: AuthContext) => {
 // A verified sign-in can finish an interrupted, already-confirmed deletion.
 async function finishDeletion(userId: string) {
     await AuthSession.deleteMany({ userId });
+    await AIRecommendationHistory.deleteMany({ userId });
     await WorkoutSession.deleteMany({ userId });
     await WorkoutPlan.deleteMany({ userId });
     await CustomExercise.deleteMany({ userId });

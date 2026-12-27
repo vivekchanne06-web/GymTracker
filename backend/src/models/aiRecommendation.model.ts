@@ -1,0 +1,79 @@
+import mongoose, { Schema, type Types } from "mongoose";
+import type { AIConsentSnapshot } from "../services/ai/consent.service.ts";
+import type { PreparedAIWorkout } from "../services/ai/safety.service.ts";
+import type { generateValidatedWorkoutRecommendation } from "../services/ai/recommendation.service.ts";
+
+// A deliberately bounded aggregate. No eviction/overwrite of successful versions.
+// 24 * 128 KiB BSON leaves ample room below MongoDB's 16 MiB document limit,
+// and below the existing private export page budget.
+export const AI_HISTORY_LIMITS = Object.freeze({
+    revisionsPerOccurrence: 24,
+    bytesPerRevision: 128 * 1024,
+    claimLeaseMs: 10 * 60 * 1000,
+});
+
+type Result = Awaited<ReturnType<typeof generateValidatedWorkoutRecommendation>>;
+type Local = PreparedAIWorkout["localOnly"];
+export type RecommendationRevision = Result & {
+    version: number;
+    attemptNumber: number;
+    generatedAt: Date;
+    planVersion: number;
+    contextVersion: string;
+    contextFingerprint: string;
+    consent: Pick<AIConsentSnapshot, "revision" | "disclosureVersion">;
+    bindings: Pick<Local, "exercises" | "evidence" | "equipment" | "bands">;
+};
+
+export type GenerationAttempt = {
+    id: string;
+    state: "running" | "failed" | "succeeded";
+    startedAt: Date;
+    expiresAt: Date;
+};
+
+export interface AIRecommendationHistory {
+    _id: Types.ObjectId;
+    userId: Types.ObjectId;
+    programId: Types.ObjectId;
+    dayId: Types.ObjectId;
+    scheduledDate: string;
+    currentVersion: number;
+    attemptNumber: number;
+    attempt: GenerationAttempt;
+    revisions: RecommendationRevision[];
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+const attemptSchema = new Schema<GenerationAttempt>({
+    id: { type: String, required: true, match: /^[a-f0-9-]{36}$/ },
+    state: { type: String, required: true, enum: ["running", "failed", "succeeded"] },
+    startedAt: { type: Date, required: true },
+    expiresAt: { type: Date, required: true },
+}, { _id: false });
+
+const nonnegativeInteger = { type: Number, required: true, min: 0, validate: Number.isSafeInteger } as const;
+const schema = new Schema<AIRecommendationHistory>({
+    userId: { type: Schema.Types.ObjectId, required: true, immutable: true, ref: "User" },
+    programId: { type: Schema.Types.ObjectId, required: true, immutable: true, ref: "WorkoutProgram" },
+    dayId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+    scheduledDate: { type: String, required: true, immutable: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+    currentVersion: { ...nonnegativeInteger, max: AI_HISTORY_LIMITS.revisionsPerOccurrence },
+    attemptNumber: { ...nonnegativeInteger, min: 1 },
+    attempt: { type: attemptSchema, required: true, select: false },
+    // Only the internal, validated generation orchestrator appends these
+    // versioned heterogeneous schema payloads. It checks concrete BSON size,
+    // verifies all bindings and never accepts an arbitrary client write.
+    revisions: { type: Schema.Types.Mixed, required: true, default: () => [], select: false,
+        validate: (rows: RecommendationRevision[]) => Array.isArray(rows) && rows.length <= AI_HISTORY_LIMITS.revisionsPerOccurrence },
+}, { timestamps: true, versionKey: false });
+
+// Exclude planVersion: editing the same scheduled occurrence supersedes the
+// current recommendation, rather than creating a second current history.
+schema.index({ userId: 1, programId: 1, dayId: 1, scheduledDate: 1 }, {
+    unique: true, name: "unique_ai_workout_occurrence",
+});
+schema.index({ userId: 1, _id: 1 }, { name: "owner_ai_history_export" });
+
+export default mongoose.model<AIRecommendationHistory>("AIRecommendationHistory", schema);

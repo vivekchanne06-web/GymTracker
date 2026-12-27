@@ -7,6 +7,7 @@ import connectDB from "./src/config/db.ts";
 import User from "./src/models/user.model.ts";
 import AuthSession from "./src/models/authSession.model.ts";
 import OAuthTransaction from "./src/models/oauthTransaction.model.ts";
+import AIRecommendationHistory from "./src/models/aiRecommendation.model.ts";
 import CustomExercise from "./src/models/customExercise.model.ts";
 import { workoutProgramsReady } from "./src/migrations/workoutPrograms.ts";
 import { workoutSessionIndexesReady } from "./src/migrations/workoutSessions.ts";
@@ -18,12 +19,13 @@ const startServer = async (): Promise<void> => {
     console.log("Connecting to MongoDB...");
     await connectDB();
 
-    console.log("Creating authentication and custom exercise indexes...");
+    console.log("Creating authentication, custom exercise and AI history indexes...");
     await Promise.all([
       User.createIndexes(),
       AuthSession.createIndexes(),
       OAuthTransaction.createIndexes(),
       CustomExercise.createIndexes(),
+      AIRecommendationHistory.createIndexes(),
     ]);
 
     console.log("Checking database ownership...");
