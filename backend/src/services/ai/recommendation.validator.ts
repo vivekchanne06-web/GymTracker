@@ -25,8 +25,9 @@ function validateEndurance(targets: CardioRecommendation["targets"]) {
 }
 
 // Basic representation and tracking-mode compatibility, not a progression
-// algorithm and not final workout safety validation. Upper safe bounds,
-// increment rules, pain/recovery gating and evidence sufficiency come later.
+// algorithm and not final workout safety validation. The separate semantic
+// policy enforces evidence and the current conservative envelope; callers
+// must use the validated recommendation service, not this binding stage.
 const core: Record<TrackingType, readonly (keyof Targets)[]> = {
     [TrackingType.WEIGHT_REPS]: ["load", "reps"],
     [TrackingType.REPS]: ["reps"],

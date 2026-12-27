@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
+import { validateRecommendationSemantics } from "../../services/ai/recommendation.semantic.ts";
 import { validateWorkoutRecommendation } from "../../services/ai/recommendation.validator.ts";
 import { RECOMMENDATION_SCHEMA_VERSION, type WorkoutRecommendationOutput } from "../../services/ai/recommendation.schema.ts";
 import { buildUpcomingWorkoutContext, AI_CONTEXT_LIMITS } from "../../services/ai/context.builder.ts";
@@ -183,6 +184,40 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(output.exercises).toHaveLength(2);
         output.exercises[1].evidenceRefs = output.exercises[0].evidenceRefs;
         expect(() => validateWorkoutRecommendation(output, built)).toThrow(expect.objectContaining({ code: "INVALID_EVIDENCE" }));
+    });
+
+    it("gates numerical targets against actual builder-normalized explicit working sets, not old PRs or legacy readings", async () => {
+        vi.mocked(getWorkoutHistory).mockResolvedValue(stub({ workouts: [] }));
+        const recorded = history();
+        const entry = recorded.sessions[0].exercises[0];
+        const explicit = { ...entry.sets[0], loadUnit: "kg" as const, loadBasis: WorkoutLoadBasis.TOTAL };
+        entry.sets[0] = { ...explicit, normalized: normalizeSet(entry, explicit) };
+        vi.mocked(getExerciseHistory).mockImplementation(async (_owner, slug) =>
+            stub(slug === bench.slug ? recorded : { sessions: [], nextCursor: null }));
+        const built = await buildUpcomingWorkoutContext(String(owner), now);
+        const exercises: WorkoutRecommendationOutput["exercises"] = built.providerContext.upcomingWorkout.slots.flatMap(slot =>
+            slot.options.map(option => {
+                const exercise = built.providerContext.exercises.find(e => e.ref === option.exerciseRef)!;
+                const first = exercise.recent.sessions[0]?.sets[0];
+                return {
+                    slotIndex: slot.slotIndex, optionIndex: option.optionIndex, exerciseRef: option.exerciseRef,
+                    trackingType: exercise.trackingType, perSide: option.perSide, action: first ? "maintain" : "collect-data",
+                    usesSelfReportedStrength: false, reason: "test", limitations: [], safetyNotes: [],
+                    evidenceRefs: first ? [first.evidence] : [],
+                    targets: {
+                        load: first ? { min: 40, max: 40, unit: "kg", basis: WorkoutLoadBasis.TOTAL, implementCount: null } : null,
+                        reps: null, sets: null, restSeconds: null, durationSeconds: null, distanceKm: null, speedKmh: null,
+                        paceSecondsPerKm: null, inclinePercent: null, resistance: null, assistanceLevel: null,
+                        equipmentContextRef: null, bandRef: null,
+                    },
+                };
+            }));
+        const output = { schemaVersion: RECOMMENDATION_SCHEMA_VERSION, exercises, cardio: [], optionalSuggestions: [] };
+        expect(validateRecommendationSemantics(output, built).exercises[0].targets.load?.max).toBe(40);
+        exercises[0].evidenceRefs = [built.providerContext.exercises[0].lifetime.groups[0].records.find(r => r.metric === "maxWeight")!.source.evidence];
+        expect(() => validateRecommendationSemantics(output, built)).toThrow(expect.objectContaining({ code: "INSUFFICIENT_EVIDENCE" }));
+        exercises[0].evidenceRefs = [built.providerContext.exercises[0].recent.sessions[0].sets[1].evidence];
+        expect(() => validateRecommendationSemantics(output, built)).toThrow(expect.objectContaining({ code: "INSUFFICIENT_EVIDENCE" }));
     });
 
     it("projects only relevant provisional readings without changing actual or lifetime evidence", async () => {

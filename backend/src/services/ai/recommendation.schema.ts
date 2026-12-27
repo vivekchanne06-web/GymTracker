@@ -91,7 +91,7 @@ export type ExerciseRecommendation = WorkoutRecommendationOutput["exercises"][nu
 export type CardioRecommendation = WorkoutRecommendationOutput["cardio"][number];
 
 export class RecommendationValidationError extends Error {
-    constructor(readonly code: "INVALID_STRUCTURE" | "INVALID_TARGET" | "INVALID_EVIDENCE" | "INVALID_METRICS") {
+    constructor(readonly code: "INVALID_STRUCTURE" | "INVALID_TARGET" | "INVALID_EVIDENCE" | "INVALID_METRICS" | "INSUFFICIENT_EVIDENCE" | "UNSAFE_TARGET") {
         // Never include model text, raw values, IDs or context in error messages.
         super("The AI workout recommendation is invalid.");
         this.name = "RecommendationValidationError";
