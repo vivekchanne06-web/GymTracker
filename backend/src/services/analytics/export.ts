@@ -39,7 +39,7 @@ export async function exportFitness(userId: string, section: string, input: Inpu
                 ...(cursor ? { _id: { $gt: new Types.ObjectId(cursor) } } : {}),
             },
             { projection: section === "recommendations"
-                ? { userId: 1, programId: 1, dayId: 1, scheduledDate: 1, currentVersion: 1, revisions: 1, createdAt: 1, updatedAt: 1 }
+                ? { userId: 1, programId: 1, dayId: 1, scheduledDate: 1, currentVersion: 1, revisions: 1, decisionSequence: 1, decisions: 1, createdAt: 1, updatedAt: 1 }
                 : { startRequestKey: 0, startRequestSignature: 0, setRequests: 0 }, maxTimeMS: 10000 },
         )
         .sort({ _id: 1 })

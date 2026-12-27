@@ -283,6 +283,16 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
             immutable: true
         },
 
+        // Private server-derived reference; no target or actual metrics copied.
+        aiRecommendationLink: {
+            type: new Schema({
+                historyId: { type: Schema.Types.ObjectId, required: true, ref: "AIRecommendationHistory" },
+                version: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+                decisionSequence: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+            }, { _id: false }),
+            immutable: true, default: undefined,
+        },
+
         // Phase 04 scheduling metadata
         workoutDayId: {
             type: Schema.Types.ObjectId

@@ -1,6 +1,7 @@
 import mongoose, { Schema, type Types } from "mongoose";
 import type { AIConsentSnapshot } from "../services/ai/consent.service.ts";
 import type { PreparedAIWorkout } from "../services/ai/safety.service.ts";
+import type { RecommendationDecisionEvent } from "../types/aiRecommendation.types.ts";
 import type { generateValidatedWorkoutRecommendation } from "../services/ai/recommendation.service.ts";
 
 // A deliberately bounded aggregate. No eviction/overwrite of successful versions.
@@ -10,6 +11,8 @@ export const AI_HISTORY_LIMITS = Object.freeze({
     revisionsPerOccurrence: 24,
     bytesPerRevision: 128 * 1024,
     claimLeaseMs: 10 * 60 * 1000,
+    decisionEventsPerOccurrence: 1024,
+    bytesPerDecision: 1024,
 });
 
 type Result = Awaited<ReturnType<typeof generateValidatedWorkoutRecommendation>>;
@@ -42,6 +45,8 @@ export interface AIRecommendationHistory {
     attemptNumber: number;
     attempt: GenerationAttempt;
     revisions: RecommendationRevision[];
+    decisionSequence?: number; // absent on earlier records == 0
+    decisions?: RecommendationDecisionEvent[];
     createdAt: Date;
     updatedAt: Date;
 }
@@ -67,6 +72,9 @@ const schema = new Schema<AIRecommendationHistory>({
     // verifies all bindings and never accepts an arbitrary client write.
     revisions: { type: Schema.Types.Mixed, required: true, default: () => [], select: false,
         validate: (rows: RecommendationRevision[]) => Array.isArray(rows) && rows.length <= AI_HISTORY_LIMITS.revisionsPerOccurrence },
+    decisionSequence: { type: Number, min: 0, max: AI_HISTORY_LIMITS.decisionEventsPerOccurrence, validate: Number.isSafeInteger, default: undefined },
+    decisions: { type: Schema.Types.Mixed, default: undefined, select: false, validate: (rows: RecommendationDecisionEvent[]) =>
+        Array.isArray(rows) && rows.length <= AI_HISTORY_LIMITS.decisionEventsPerOccurrence },
 }, { timestamps: true, versionKey: false });
 
 // Exclude planVersion: editing the same scheduled occurrence supersedes the

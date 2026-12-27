@@ -1,4 +1,5 @@
 import WorkoutSession from "../../models/workoutSession.model.ts";
+import { captureRecommendationLink } from "../ai/recommendationOutcome.service.ts";
 
 import { Error as MongooseError, isObjectIdOrHexString } from "mongoose";
 
@@ -178,9 +179,13 @@ export const startWorkout = async (userId: string, options: StartWorkoutOptions 
     details.scheduledDate = localDate;
   }
 
+  // A local optional link only; never change default exercises/sets or block
+  // manual tracking if AI history/consent is unavailable.
+  const aiLink = await captureRecommendationLink(userId, details, now);
   try {
     const session = await WorkoutSession.create({
       ...details,
+      ...(aiLink ? { aiRecommendationLink: aiLink } : {}),
       userId,
       localDate,
       timezone,
@@ -330,9 +335,13 @@ export const skipTodayWorkout = async (
     }
   }
 
+  // A local optional link only; never change default exercises/sets or block
+  // manual tracking if AI history/consent is unavailable.
+  const aiLink = await captureRecommendationLink(userId, details, now);
   try {
     const session = await WorkoutSession.create({
       ...details,
+      ...(aiLink ? { aiRecommendationLink: aiLink } : {}),
       userId,
       localDate: current.date,
       scheduledDate: current.date,

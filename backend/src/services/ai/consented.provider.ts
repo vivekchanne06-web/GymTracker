@@ -23,6 +23,8 @@ export async function generateConsentedStructured(
     const request = { ...workoutRecommendationRequest(), context };
     buildBudgetedGroqRequest(request);
     const result = await createGroqProvider().generateStructured(request);
+    // Account deletion/revocation takes precedence over a missing schedule.
+    await requireAIConsent(owner, snapshot);
     await revalidateCheckedWorkoutContext(owner, snapshot, prepared);
     await requireAIConsent(owner, snapshot);
     checkedContextForInference(owner, snapshot, prepared);

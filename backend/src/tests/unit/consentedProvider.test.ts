@@ -31,9 +31,10 @@ beforeEach(() => {
 describe("consented Groq inference boundary", () => {
     it("requires the same server-only consent snapshot before and after exactly one provider call", async () => {
         expect(await generateConsentedStructured(owner, snapshot, prepared)).toEqual(response);
-        expect(requireAIConsent).toHaveBeenCalledTimes(2);
+        expect(requireAIConsent).toHaveBeenCalledTimes(3);
         expect(requireAIConsent).toHaveBeenNthCalledWith(1, owner, snapshot);
         expect(requireAIConsent).toHaveBeenNthCalledWith(2, owner, snapshot);
+        expect(requireAIConsent).toHaveBeenNthCalledWith(3, owner, snapshot);
         expect(generateStructured).toHaveBeenCalledExactlyOnceWith({ ...request, context });
         expect(consumeCheckedWorkoutContext).toHaveBeenCalledExactlyOnceWith(owner, snapshot, prepared);
         expect(revalidateCheckedWorkoutContext).toHaveBeenCalledExactlyOnceWith(owner, snapshot, prepared);
@@ -56,6 +57,12 @@ describe("consented Groq inference boundary", () => {
     it("discards completed output if consent changes in flight", async () => {
         vi.mocked(requireAIConsent).mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new AIConsentError("CONSENT_REQUIRED"));
         await expect(generateConsentedStructured(owner, snapshot, prepared)).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
+        expect(generateStructured).toHaveBeenCalledTimes(1);
+    });
+    it("checks account availability before resolving the post-inference workout target", async () => {
+        vi.mocked(requireAIConsent).mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new AIConsentError("ACCOUNT_UNAVAILABLE"));
+        await expect(generateConsentedStructured(owner, snapshot, prepared)).rejects.toMatchObject({ code: "ACCOUNT_UNAVAILABLE" });
+        expect(revalidateCheckedWorkoutContext).not.toHaveBeenCalled();
         expect(generateStructured).toHaveBeenCalledTimes(1);
     });
     it("does not call the provider when the required safety receipt is missing or blocked", async () => {

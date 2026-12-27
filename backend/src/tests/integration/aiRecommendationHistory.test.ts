@@ -9,6 +9,13 @@ import Profile from "../../models/profile.model.ts";
 import AIRecommendationHistory, { AI_HISTORY_LIMITS } from "../../models/aiRecommendation.model.ts";
 import { WorkoutProgram } from "../../models/workoutPlan.model.ts";
 import { exerciseSeed } from "../../seeds/exercise.seed.ts";
+import { WorkoutStartMode, WorkoutLoadBasis, WorkoutStatus } from "../../types/workoutSession.types.ts";
+import { startWorkout, finishWorkout } from "../../services/workoutSession/session.service.ts";
+import { replaceExercise } from "../../services/workoutSession/exercise.service.ts";
+import { updateWorkoutSet } from "../../services/workoutSession/set.service.ts";
+import { correctWorkoutRecord } from "../../services/workoutSession/correction.service.ts";
+import { recordRecommendationDecision } from "../../services/ai/recommendationDecision.service.ts";
+import { getLinkedRecommendationOutcome } from "../../services/ai/recommendationOutcome.service.ts";
 import { WorkoutScheduleMode } from "../../types/workoutPlan.types.ts";
 import { AI_CONSENT_VERSION } from "../../services/ai/consent.policy.ts";
 import { AI_CHECK_IN_VERSION, type AIReadinessCheckIn } from "../../services/ai/safety.policy.ts";
@@ -25,13 +32,16 @@ const grant = (expectedRevision = 0) => ({ accepted: true, disclosureVersion: AI
 const generate = vi.fn();
 const query = () => AIRecommendationHistory.findOne({ userId }).select("+revisions +attempt").lean();
 
-async function plan() {
+async function plan(alternatives = false) {
     const bench = exerciseSeed.find(e => e.slug === "barbell-bench-press")!;
     await Exercise.create(bench);
+    const alternative = exerciseSeed.find(e => e.slug === "dumbbell-bench-press")!;
+    if (alternatives) await Exercise.create(alternative);
     const program = await WorkoutProgram.create({
         userId, name: "Synthetic history program", isDraft: false,
         days: [{ name: "Synthetic day", muscleGroups: bench.primaryMuscles,
-            exercises: [{ name: bench.name, sets: 3, options: [{ exerciseSlug: bench.slug, minReps: 8, maxReps: 12, restSeconds: 90, perSide: false }] }],
+            exercises: [{ name: bench.name, sets: 3, options: [{ exerciseSlug: bench.slug, minReps: 8, maxReps: 12, restSeconds: 90, perSide: false },
+                ...(alternatives ? [{ exerciseSlug: alternative.slug, minReps: 8, maxReps: 12, restSeconds: 90, perSide: false }] : [])] }],
         }],
         schedule: { mode: WorkoutScheduleMode.ROTATION, paused: false, weekdays: [], advanceOnSkip: false },
     });
@@ -173,5 +183,92 @@ describe("durable recommendations with real MongoDB and synthetic inference", ()
         expect((await other.get("/api/account/export/recommendations").expect(200)).body.data.entries).toEqual([]);
         await client(app, await deviceCookie(userId)).delete("/api/account").send({ confirmation: "DELETE" }).expect(200);
         expect(await AIRecommendationHistory.countDocuments({ userId })).toBe(0);
+    });
+});
+
+describe("exercise decisions and actual scheduled outcomes", () => {
+    const target = (optionIndex = 0) => ({ kind: "exercise", slotIndex: 0, optionIndex });
+    const decision = (expectedSequence: number, action: string, optionIndex = 0, version = 1) =>
+        ({ version, expectedSequence, target: target(optionIndex), action });
+    const ownedHistory = () => AIRecommendationHistory.findOne({ userId }).select("+revisions +decisions").lean();
+
+    it("records atomic alternative choices and a manual override without changing the plan or auto-applying workout metrics", async () => {
+        const program = await plan(true);
+        generate.mockImplementation(async () => {
+            const response = providerResult();
+            response.output.exercises.push({ ...response.output.exercises[0], optionIndex: 1, exerciseRef: "exercise2" });
+            return response;
+        });
+        const input = await checkIn();
+        await generateDurableWorkoutRecommendation(owner, input);
+        const id = String((await ownedHistory())!._id);
+        await recordRecommendationDecision(owner, id, decision(0, "accept"), input);
+        const manualTargets = { sets: 2, reps: 10, load: { value: 10, unit: "kg", basis: WorkoutLoadBasis.DUMBBELL, implementCount: 2 } };
+        const modified = await recordRecommendationDecision(owner, id, { ...decision(1, "override", 1), manualTargets }, input);
+        expect(modified.decisions).toMatchObject([{ selected: false }, { selected: true, action: "override", manualTargets }]);
+        await expect(recordRecommendationDecision(owner, id, decision(1, "reject"))).rejects.toMatchObject({ code: "DECISION_CONFLICT" });
+        expect(generate).toHaveBeenCalledTimes(1);
+        const workout = await startWorkout(owner, { mode: WorkoutStartMode.SCHEDULED });
+        const sessionId = String(workout._id);
+        expect(workout.aiRecommendationLink).toMatchObject({ version: 1, decisionSequence: 2 });
+        expect(workout.exercises[0].exerciseSlug).toBe("barbell-bench-press");
+        expect(workout.exercises[0].sets).toHaveLength(3);
+        expect(workout.exercises[0].sets[0]).not.toHaveProperty("weight");
+        const replaced = await replaceExercise(owner, sessionId, "0", "dumbbell-bench-press");
+        const recorded = await updateWorkoutSet(owner, sessionId, "0", "1",
+            { weight: 12, reps: 8, loadUnit: "kg", loadBasis: WorkoutLoadBasis.DUMBBELL, implementCount: 2, completed: true }, replaced.__v);
+        const finished = await finishWorkout(owner, sessionId, undefined, true, recorded.__v);
+        const outcome = await getLinkedRecommendationOutcome(owner, sessionId);
+        expect(outcome).toMatchObject({ status: WorkoutStatus.PARTIAL, decisionSequence: 2,
+            decisions: [{ selected: false }, { selected: true, manualTargets }],
+            exercises: [{ matchedOptionIndexes: [1], workingSets: [{ weight: 12, reps: 8 }] }] });
+        await correctWorkoutRecord(owner, sessionId, finished.__v, "0", "1", { reps: 9 });
+        expect(await getLinkedRecommendationOutcome(owner, sessionId)).toMatchObject({
+            version: 1, decisionSequence: 2, exercises: [{ workingSets: [{ weight: 12, reps: 9 }] }] });
+        expect((await WorkoutProgram.findById(program._id).lean())?.days[0].exercises[0].sets).toBe(3);
+        expect((await ownedHistory())?.decisions).toHaveLength(2);
+        expect((await ownedHistory())?.revisions[0].recommendation.exercises[1].targets.load).toBeNull();
+        const exported = await client(app).get("/api/account/export/recommendations").expect(200);
+        expect(exported.body.data.entries[0]).toMatchObject({ decisionSequence: 2, decisions: [{ action: "accept" }, { action: "override", manualTargets }] });
+    });
+
+    it("allows rejection after withdrawal, denies acceptance and cross-user access, and never duplicates a concurrent event", async () => {
+        await plan();
+        const input = await checkIn();
+        await generateDurableWorkoutRecommendation(owner, input);
+        const id = String((await ownedHistory())!._id);
+        const both = await Promise.allSettled([
+            recordRecommendationDecision(owner, id, decision(0, "accept"), input),
+            recordRecommendationDecision(owner, id, decision(0, "accept"), input),
+        ]);
+        expect(both.filter(r => r.status === "fulfilled")).toHaveLength(1);
+        expect((await ownedHistory())?.decisions).toHaveLength(1);
+        const other = new Types.ObjectId();
+        await signIn(other);
+        await expect(recordRecommendationDecision(String(other), id, decision(1, "reject"))).rejects.toMatchObject({ code: "DECISION_NOT_FOUND" });
+        await revokeAIConsent(owner);
+        await expect(recordRecommendationDecision(owner, id, decision(1, "accept"), input)).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
+        expect((await recordRecommendationDecision(owner, id, decision(1, "reject"))).decision.action).toBe("reject");
+        const workout = await startWorkout(owner, { mode: WorkoutStartMode.SCHEDULED });
+        expect(workout.aiRecommendationLink).toBeUndefined();
+        expect(await getLinkedRecommendationOutcome(owner, String(workout._id))).toBeNull();
+        await expect(getLinkedRecommendationOutcome(String(other), String(workout._id))).rejects.toMatchObject({ code: "DECISION_NOT_FOUND" });
+    });
+
+    it("does not transfer earlier decisions to a regenerated version", async () => {
+        await plan();
+        const input = await checkIn();
+        await generateDurableWorkoutRecommendation(owner, input);
+        const id = String((await ownedHistory())!._id);
+        await recordRecommendationDecision(owner, id, decision(0, "accept"), input);
+        await generateDurableWorkoutRecommendation(owner, input, { expectedAttempt: 1 });
+        await expect(recordRecommendationDecision(owner, id, decision(1, "reject"))).rejects.toMatchObject({ code: "DECISION_CONFLICT" });
+        await recordRecommendationDecision(owner, id, decision(1, "reject", 0, 2));
+        const history = await ownedHistory();
+        expect(history?.decisions?.map(e => e.version)).toEqual([1, 2]);
+        const workout = await startWorkout(owner, { mode: WorkoutStartMode.SCHEDULED });
+        const outcome = await getLinkedRecommendationOutcome(owner, String(workout._id));
+        expect(outcome).toMatchObject({ version: 2, decisionSequence: 2, decisions: [{ action: "reject", selected: false }] });
+        expect(generate).toHaveBeenCalledTimes(2);
     });
 });
