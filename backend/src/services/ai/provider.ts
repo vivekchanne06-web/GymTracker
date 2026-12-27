@@ -1,3 +1,5 @@
+export const GROQ_MODEL = "openai/gpt-oss-120b";
+
 // Internal transport contract. The recommendation service owns context selection,
 // consent, the prompt, and semantic validation. Providers never query user data.
 export interface StructuredAIRequest {

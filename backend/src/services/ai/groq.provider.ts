@@ -1,13 +1,13 @@
 import Groq, { type ClientOptions } from "groq-sdk";
 
 import {
-    AIProviderError,
+    GROQ_MODEL, AIProviderError,
     type StructuredAIProvider,
     type StructuredAIRequest,
     type StructuredAIResult,
 } from "./provider.ts";
 
-export const GROQ_MODEL = "openai/gpt-oss-120b";
+export { GROQ_MODEL } from "./provider.ts";
 const GROQ_BASE_URL = "https://api.groq.com";
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_COMPLETION_TOKENS = 65_536;

@@ -728,3 +728,10 @@ Run `npm run benchmark:analytics --prefix backend`. Disposable MongoDB, syntheti
 | 3,000 | 20.6 | 93.3 | 172.1 |
 
 At 3,000 sessions the candidate (userId ASC, exercises.exerciseSlug ASC, startedAt DESC, _id DESC) reduced documents and keys examined from 3,000 to 21 for a 20-row page with lookahead. Median page time was 5.6 ms. This supports one optional nonunique multikey index. Times are local observations, not a hosted latency guarantee. Aggregation budgets and explicit pagination avoid loading full history. Persisted summaries, duplicate AI datasets and additional indexes were deferred.
+
+
+### Phase 07 — Versioned external AI consent
+
+Embed optional `aiRecommendationConsent` on the existing `User` document (not Profile/Preferences): `revision` positive safe integer, `disclosureVersion` and server `grantedAt` (both nullable before first grant), and server `revokedAt` (null for a current grant). No default embedded document, extra index, new collection or migration. Omission means no consent. Version includes a fingerprint of the actual disclosure content and Groq model. A prior version, revocation, invalid record, missing or non-active account fails closed. Default user query projection excludes the record; the owner export opts in. The record is removed by existing account deletion; ordinary fitness records are unaffected by revocation.
+
+Grant/revoke writes use the active account ID + previous revision predicate, without upserting an account. A first revoke records a tombstone and every revoke advances the revision, preventing a stale grant from overwriting a withdrawal. Latest grant and revocation metadata are retained in the record, not an unbounded historical audit trail. A newly accepted version replaces the previous grant metadata. The consent revision is independent of workout/program versions and is never sent to the model.

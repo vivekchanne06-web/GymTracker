@@ -43,10 +43,10 @@ export const findOrCreateGoogleUser = async (identity: GoogleIdentity) => {
     return { user, isNewUser: false };
 };
 
-export const getAccount = async (userId: string) => {
+export const getAccount = async (userId: string, includeAIConsent = false) => {
     const [user, profile] = await Promise.all([
         User.findOne({ _id: userId, status: UserStatus.ACTIVE })
-            .select("name email avatarUrl role createdAt lastLoginAt").lean(),
+            .select("name email avatarUrl role createdAt lastLoginAt" + (includeAIConsent ? " +aiRecommendationConsent" : "")).lean(),
         Profile.findOne({ userId }).select("onboardingCompleted").lean()
     ]);
     return { ...user, onboardingCompleted: profile?.onboardingCompleted ?? false };

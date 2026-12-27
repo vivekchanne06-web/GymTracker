@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { Types } from "mongoose";
 
 import User from "../../models/user.model.ts";
+import { AI_CONSENT_VERSION } from "../../services/ai/consent.policy.ts";
 import AuthSession from "../../models/authSession.model.ts";
 
 import {
@@ -22,6 +23,22 @@ describe("User Model", () => {
         const user = createUser();
 
         await expect(user.validate()).resolves.toBeUndefined();
+    });
+
+    it("stores no implicit consent and validates the embedded non-public consent record", async () => {
+        const user = createUser();
+        expect(user.aiRecommendationConsent).toBeUndefined();
+        expect(User.schema.path("aiRecommendationConsent").options.select).toBe(false);
+        user.aiRecommendationConsent = {
+            revision: 1, disclosureVersion: AI_CONSENT_VERSION, grantedAt: new Date(), revokedAt: null,
+        };
+        await expect(user.validate()).resolves.toBeUndefined();
+        user.aiRecommendationConsent = { revision: 2, disclosureVersion: null, grantedAt: null, revokedAt: new Date() };
+        await expect(user.validate()).resolves.toBeUndefined();
+        user.aiRecommendationConsent = { revision: 0, disclosureVersion: AI_CONSENT_VERSION, grantedAt: new Date(), revokedAt: null };
+        await expect(user.validate()).rejects.toThrow();
+        user.aiRecommendationConsent = { revision: 1, disclosureVersion: null, grantedAt: null, revokedAt: null };
+        await expect(user.validate()).rejects.toThrow();
     });
 
     it("should normalize email", async () => {

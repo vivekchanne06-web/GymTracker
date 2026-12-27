@@ -17,7 +17,7 @@ export async function exportFitness(userId: string, section: string, input: Inpu
         throw new Error("Invalid export cursor");
     if (section === "profile") {
         const [account, profile] = await Promise.all([
-            getAccount(userId),
+            getAccount(userId, true),
             Profile.findOne({ userId }).select("+scheduleHistory").lean(),
         ]);
         return { entries: [{ account, profile }], nextCursor: null };

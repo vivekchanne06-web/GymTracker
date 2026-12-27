@@ -4,6 +4,7 @@ import type {
 } from "express";
 
 import mongoose from "mongoose";
+import { AIConsentError } from "../services/ai/consent.policy.ts";
 
 
 // Handle routes that do not exist
@@ -31,6 +32,11 @@ export const errorHandler: ErrorRequestHandler = (
 
     let statusCode = 500;
     let message = "Internal server error";
+
+    if (error instanceof AIConsentError) {
+        res.status(error.status).json({ success: false, message: error.message, code: error.code });
+        return;
+    }
 
     // Mongoose schema validation error
     if (error instanceof mongoose.Error.ValidationError) {

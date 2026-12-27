@@ -69,6 +69,32 @@ Each row contains action, reason, evidence references, limitations and safety no
 
 The shape and plan binding are validated locally; a valid response is still untrusted and cannot be saved, displayed or applied until the recommendation policy, workout-safety gates, consent and current-context revalidation are implemented. No public recommendation endpoint or API response finalization at this checkpoint.
 
+### Phase 07 — Versioned AI consent (implemented)
+
+Authenticated routes (relative to `/api/v1`; existing `/api` alias also supported):
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/ai/consent` | Return the current server disclosure and effective account consent state |
+| PUT | `/ai/consent` | Explicitly accept that exact disclosure at the current state revision |
+| DELETE | `/ai/consent` | Revoke AI consent; no body or an empty JSON object |
+
+All routes use the existing authenticated owner, CSRF/origin checks, API rate limit and no-store headers. Query parameters are not accepted. There is no consent on signup/onboarding and `preferAiSplit` cannot grant it. A nonexistent consent record returns `enabled:false`, `status:"not-granted"`, `revision:0`. Other states are `granted`, `revoked` and `renewal-required` (accepted a different disclosure version). Every response returns current `disclosure` and `state`: effective `enabled`, status, revision, acceptedVersion, grantedAt and revokedAt. Presence of a prior grant is not permission when its version differs or it is revoked.
+
+To grant consent, the client must first display the current disclosure and send only these fields after an explicit affirmative action (substitute the exact version and revision from GET):
+
+```json
+{
+  "accepted": true,
+  "disclosureVersion": "<current disclosure.version>",
+  "expectedRevision": 0
+}
+```
+
+No client-supplied owner, consent timestamps or grant record is accepted. Granting an already-current grant at its current revision is a no-op. Every explicit revocation advances its revision (even from the initial disabled state), invalidating any stale grant request. Refresh the state before regranting. Invalid request returns HTTP 400 (`INVALID_INPUT`); a stale disclosure or revision returns 409 (`VERSION_MISMATCH` or `STATE_CHANGED`); inactive account or absent permission returns 403 (`ACCOUNT_UNAVAILABLE` or `CONSENT_REQUIRED`); unreadable/malformed persisted state or storage failure returns 503 (`UNAVAILABLE`). Auth/CSRF failures retain existing API conventions. No inference route is implemented here.
+
+Consent is shared across the same user's devices and independent of their routine preferences or profile. The last consent record is in the authenticated profile export under `account.aiRecommendationConsent` when present, is excluded from normal account/auth projections, and is removed with the account. Revocation does not delete workout records or recall requests already transmitted to Groq. It does not certify provider data deletion.
+
 ### Implemented fitness routes
 
 Paths below are relative to `/api/v1`. Route parameters beginning with a colon are placeholders. The shared exercise library is readable by authenticated users; Phase 03 also adds private exercises. Performance results, plans, workouts and derived views are private to the authenticated user.
