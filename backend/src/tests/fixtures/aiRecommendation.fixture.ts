@@ -28,7 +28,7 @@ export function syntheticNoTarget(): WorkoutRecommendationOutput {
 
 export function syntheticPrepared(target = syntheticTarget): PreparedAIWorkout {
     return {
-        providerContext: { contextVersion: "fixed-recent-lifetime-v4", synthetic: "input-not-to-be-stored" },
+        providerContext: { contextVersion: "fixed-recent-lifetime-v5", synthetic: "input-not-to-be-stored" },
         localOnly: { target: { ...target }, bytes: 10, exercises: { exercise1: "bench" },
             evidence: { ev1: { sessionId: "100000000000000000000003", revision: 1, setNumber: 1 },
                 ev2: { sessionId: "100000000000000000000004", revision: 2 } },

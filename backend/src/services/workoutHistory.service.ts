@@ -92,7 +92,7 @@ export const getWorkoutHistory = async (
           "workoutPlanId workoutDayId planVersion " +
           "localDate timezone startedAt completedAt cancelledAt startMode " +
           "notes feedback skipReason skipAction " +
-          "advancesRotation rescheduledTo" + (includeSourceRevision ? " __v" : ""),
+          "advancesRotation rescheduledTo" + (includeSourceRevision ? " __v aiRecommendationLink" : ""),
       )
       .sort({ startedAt: -1, _id: -1 })
       .skip(skip)

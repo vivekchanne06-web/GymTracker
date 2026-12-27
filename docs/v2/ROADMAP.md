@@ -18,14 +18,14 @@ The numbering below retains the Phase 01 design roadmap. In the active implement
 | 05 (execution 03) | Exercise Library Management | Completed: backend, CI, development reseed, ID preservation and startup verified |
 | 06 (execution 04) | Personalized Workout Plans and Flexible Splits | Backend, development migration and CI verified. Merged into `develop/v2` at `8d5b01b`. |
 | 07 (execution 05) | Workout Tracking and Session Management | Merged at 4c6f0cd. Development readiness, smoke test and both CI workflows verified. |
-| 08 (execution 06) | Progress Analytics and Body Measurements | Backend implemented and verified locally. PR approval and development cutover pending. |
-| 09 | AI Workout Recommendation Engine | Pending |
+| 08 (execution 06) | Progress Analytics and Body Measurements | Merged at `440bf2f`; follow-up `4d9d62c` and CI verified. Development closure reported by owner. |
+| 09 (execution 07) | AI-Powered Workout Recommendations | Backend feature branch; final regression, synthetic live evaluation and merge review pending. |
 | 10 | Fitness Knowledge and RAG | Planned |
 | 11 | MCP Integration | Conditional |
 | 12 | AI Evals and Safety | Pending |
 | 13 | Health Integration | Conditional |
-| 14 | Redis Caching and Rate Limiting | Conditional |
-| 15 | Background Jobs and Notifications | Conditional |
+| 14 (execution 08, only if justified) | Redis Caching and Rate Limiting | Deferred; existing monolith and in-process limits are sufficient for initial development. |
+| 15 (execution 08, only if justified) | Background Jobs and Notifications | Deferred; do not introduce a queue without demonstrated need. |
 | 16 | UI/UX and Offline PWA Synchronization | Pending |
 | 17 | Administration and Monitoring | Pending |
 | 18 | Security and Performance Testing | Pending |
@@ -69,6 +69,11 @@ Each chat must review the existing codebase and V2 documentation before implemen
 - Require passing automated tests.
 - Require explicit approval before production migration.
 
-## Current priority
+## Current execution sequence
 
-Execution Phase 06 — Progress and Analytics. Review the backend PR, verify CI and complete the [development checklist](../../DEVELOPMENT_PROGRESS.md#phase-06--progress-and-analytics) after approval. The next execution phase is the Intelligent Progression Engine. Its inputs and limitations are described in the [analytics guide](08-ANALYTICS.md). No frontend implementation or external AI integration is included in Phase 06.
+- Phase 06 — Progress and Analytics: merged; see the [calculation guide](08-ANALYTICS.md) and owner-reported development verification.
+- Phase 07 — AI-Powered Workout Recommendations: backend only, Groq free tier. Finish regression, controlled synthetic live evaluation, PR/CI review, then approved development smoke checks.
+- Phase 08 — Redis & Background Jobs: conditional on measured bottlenecks or operational need, otherwise defer.
+- Phase 09 — Conversational AI Coach & Advanced Personalization: future scope. No conversational coach, retrieval infrastructure or new AI integrations in Phase 07.
+
+Original design-roadmap numbering above is preserved for reference; use execution numbers when planning the next phase.

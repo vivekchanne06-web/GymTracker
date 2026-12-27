@@ -169,7 +169,7 @@ describe("recommendation binding to owner-scoped upcoming options", () => {
         expect(validateWorkoutRecommendation(o, c)).toEqual(o);
     });
 
-    it("uses one fixed-budget SDK request for all 48 synthetic planned alternatives, never truncating or batching", async () => {
+    it("attempts all 48 synthetic alternatives in one bounded request and rejects over-budget usage instead of splitting", async () => {
         const o = response(), c = prepared();
         c.providerContext.upcomingWorkout.slots = Array.from({ length: 20 }, (_, slotIndex) => ({
             slotIndex, options: [{ optionIndex: 0, exerciseRef: "exercise1", perSide: false },
@@ -188,14 +188,15 @@ describe("recommendation binding to owner-scoped upcoming options", () => {
             usage: { prompt_tokens: 3000, completion_tokens: 8000, total_tokens: 11000 },
         }));
         const provider = createGroqProvider({ GROQ_API_KEY: "synthetic-not-a-real-key" }, { fetch });
-        const result = await provider.generateStructured({ ...workoutRecommendationRequest(), context });
+        await expect(provider.generateStructured({ ...workoutRecommendationRequest(), context }))
+            .rejects.toMatchObject({ code: "USAGE_BUDGET_EXCEEDED" });
         expect(fetch).toHaveBeenCalledTimes(1);
-        const wire = String(fetch.mock.calls[0][1]?.body), body = JSON.parse(wire);
+        const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
         expect(body.messages[1].content).toBe(context);
         expect(body.max_completion_tokens).toBe(AI_REQUEST_BUDGET.maxCompletionTokens);
-        expect(result.requestBudget.requestBytes).toBe(Buffer.byteLength(wire, "utf8"));
-        expect(result.usage).toEqual({ inputTokens: 3000, outputTokens: 8000, totalTokens: 11000 });
-        expect(validateWorkoutRecommendation(result.output, c)).toEqual(o);
+        // All alternatives remain structurally supported; the free-tier cap
+        // deliberately does not promise a maximum-sized live response will fit.
+        expect(validateWorkoutRecommendation(o, c)).toEqual(o);
     });
 
     it("accepts complete no-target recommendations with explicitly null metrics", () => {

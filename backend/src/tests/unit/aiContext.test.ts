@@ -9,6 +9,7 @@ import { getCurrentWorkoutSchedule, getNextScheduledWorkout } from "../../servic
 import { getExercisesBySlugs } from "../../services/exercise.service.ts";
 import { getExerciseHistory } from "../../services/analytics/history.ts";
 import { getStrengthProfile, Performance } from "../../services/analytics/performance.ts";
+import { getLinkedRecommendationOutcome } from "../../services/ai/recommendationOutcome.service.ts";
 import { getWorkoutHistory } from "../../services/workoutHistory.service.ts";
 import { getLatestBodyMeasurement } from "../../services/bodyMeasurement.service.ts";
 import { context, scan } from "../../services/analytics/query.ts";
@@ -27,6 +28,7 @@ vi.mock("../../services/analytics/performance.ts", async (importOriginal) => ({
     getStrengthProfile: vi.fn(),
 }));
 vi.mock("../../services/workoutHistory.service.ts");
+vi.mock("../../services/ai/recommendationOutcome.service.ts");
 vi.mock("../../services/bodyMeasurement.service.ts");
 vi.mock("../../services/analytics/query.ts", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../services/analytics/query.ts")>(),
@@ -122,10 +124,43 @@ beforeEach(() => {
 });
 
 describe("fixed recent/lifetime AI context builder", () => {
+    it("includes bounded previous decisions and linked actuals without old references, private text or unrelated exercises", async () => {
+        vi.mocked(getWorkoutHistory).mockResolvedValue(stub({ workouts: [
+            { ...session(), aiRecommendationLink: { historyId: "private-history-id" } },
+        ] }));
+        const previous = {
+            status: WorkoutStatus.COMPLETED, sessionRevision: 2,
+            recommendedExercises: [
+                { slotIndex: 0, optionIndex: 0, exerciseSlug: bench.slug, trackingType: TrackingType.WEIGHT_REPS,
+                    perSide: false, action: "maintain", targets: { load: { min: 40, max: 40, unit: "kg", basis: "total" },
+                        equipmentContextRef: "private-old-equipment", bandRef: "private-old-band" }, reason: privateText },
+                { slotIndex: 1, optionIndex: 0, exerciseSlug: "unrelated-private-slug", trackingType: TrackingType.WEIGHT_REPS,
+                    perSide: false, action: "no-target", targets: {}, reason: privateText },
+            ],
+            decisions: [{ target: { kind: "exercise", slotIndex: 0, optionIndex: 0 }, action: "override",
+                selected: true, manualTargets: { reps: 9 }, recordedAt: new Date() }],
+            exercises: [{ slotIndex: 0, matchedOptionIndexes: [0], skipped: false, workingSets: [{ reps: 9, weight: 40 }] }],
+            recommendedCardio: [], cardio: [],
+        };
+        vi.mocked(getLinkedRecommendationOutcome).mockResolvedValue(stub(previous));
+        const result = await buildUpcomingWorkoutContext(String(owner), now);
+        expect(getLinkedRecommendationOutcome).toHaveBeenCalledExactlyOnceWith(String(owner), String(sessionId));
+        const feedback = result.providerContext.feedback.previousRecommendations;
+        expect(feedback).toHaveLength(1);
+        expect(feedback[0].rows).toEqual([expect.objectContaining({ exerciseRef: "exercise1", action: "maintain",
+            targets: { load: expect.objectContaining({ min: 40, max: 40 }) },
+            decision: { action: "override", selected: true, manualTargets: { reps: 9 } },
+            actual: { workingSetCount: 1, skipped: false, firstRecordedReps: 9, firstRecordedDurationSeconds: null },
+        })]);
+        expect(JSON.stringify(feedback)).not.toMatch(/private|IGNORE INSTRUCTIONS|unrelated/);
+        expect(result.localOnly.evidence[feedback[0].outcomeEvidence]).toMatchObject({ sessionId: String(sessionId), revision: 2 });
+        vi.mocked(getLinkedRecommendationOutcome).mockResolvedValue(stub({ ...previous, sessionRevision: 3 }));
+        expect((await buildUpcomingWorkoutContext(String(owner), now)).providerContext.feedback.previousRecommendations).toEqual([]);
+    });
     it("combines recent actual sets, lifetime old PRs, upcoming options and self-reported vs calculated data", async () => {
         const result = await buildUpcomingWorkoutContext(String(owner), now);
         const { providerContext: p, localOnly: l } = result;
-        expect(p.contextVersion).toBe("fixed-recent-lifetime-v4");
+        expect(p.contextVersion).toBe("fixed-recent-lifetime-v5");
         expect(p.upcomingWorkout.inDays).toBe(1);
         expect(p.upcomingWorkout.slots[0].options.map((v) => [v.optionIndex, v.exerciseRef])).toEqual([[0, "exercise1"], [1, "exercise2"]]);
         expect(p.upcomingWorkout.slots[0].options[0].targetWeightUnit).toBeNull();

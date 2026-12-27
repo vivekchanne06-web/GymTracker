@@ -87,6 +87,14 @@ export async function getLinkedRecommendationOutcome(owner: string, sessionId: s
         historyId: String(link.historyId), version: link.version, decisionSequence: link.decisionSequence,
         sessionId: String(session._id), sessionRevision: Number.isSafeInteger(session.__v) ? session.__v : null,
         status: session.status, decisions,
+        // Historical suggestions are not actuals or clearance. Keep their
+        // identity and structured targets available for the owner's feedback.
+        recommendedExercises: revision.recommendation.exercises.map(r => ({
+            slotIndex: r.slotIndex, optionIndex: r.optionIndex, exerciseSlug: revision.bindings.exercises[r.exerciseRef],
+            trackingType: r.trackingType, perSide: r.perSide, action: r.action, targets: r.targets,
+        })),
+        recommendedCardio: revision.recommendation.cardio.map(r => ({ cardioIndex: r.cardioIndex, type: r.type,
+            action: r.action, targets: r.targets })),
         exercises: performed ? session.exercises.filter(e => e.plannedSlotIndex !== undefined).map(e => ({
             exerciseId: e.exerciseId ? String(e.exerciseId) : null, slotIndex: e.plannedSlotIndex!,
             exerciseSlug: e.exerciseSlug, trackingType: e.trackingType, perSide: e.perSide,

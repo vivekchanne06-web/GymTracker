@@ -6,6 +6,7 @@ export { AIContextError } from "./workoutTarget.ts";
 import { getExercisesBySlugs } from "../exercise.service.ts";
 import { getExerciseHistory } from "../analytics/history.ts";
 import { getStrengthProfile } from "../analytics/performance.ts";
+import { getLinkedRecommendationOutcome } from "./recommendationOutcome.service.ts";
 import { getWorkoutHistory } from "../workoutHistory.service.ts";
 import { getLatestBodyMeasurement } from "../bodyMeasurement.service.ts";
 import { context, daysBetween, scan, sessionDate } from "../analytics/query.ts";
@@ -14,11 +15,14 @@ import { Equipment, ExerciseType, type IExercise } from "../../types/exercise.ty
 import { compatiblePreviousStrength } from "../../validators/previousStrength.validator.ts";
 import { FitnessGoal } from "../../types/profile.types.ts";
 import { formulaVersion, observed, working } from "../../utils/analytics.ts";
+import { WorkoutStatus } from "../../types/workoutSession.types.ts";
 import { getLocalDate, isLocalDate } from "../../utils/workoutDate.ts";
 
-export const AI_CONTEXT_VERSION = "fixed-recent-lifetime-v4";
+export const AI_CONTEXT_VERSION = "fixed-recent-lifetime-v5";
 export const AI_CONTEXT_LIMITS = {
     recentSessions: 5,
+    linkedFeedbackSessions: 3,
+    linkedFeedbackRowsPerSession: 4,
     workingSetsPerSession: 6,
     lifetimeGroups: 3,
     workoutSlots: 20,
@@ -35,7 +39,7 @@ type Profile = NonNullable<Awaited<ReturnType<typeof getProfile>>>;
 type Group = Strength["profiles"][number];
 type Point = NonNullable<Group["first"]>;
 
-type EvidenceSource = {
+export type EvidenceSource = {
     sessionId: string;
     revision: number | null;
     exerciseSlug?: string;
@@ -289,7 +293,8 @@ async function cardioContext(userId: string, plannedTypes: string[], refs: Refer
     });
 }
 
-async function recentFeedback(userId: string, refs: References, exerciseRefs: Map<string, string>, today: string, zone: string) {
+async function recentFeedback(userId: string, refs: References, exerciseRefs: Map<string, string>,
+    plannedTypes: string[], today: string, zone: string) {
     const { workouts } = await getWorkoutHistory(userId, 1, AI_CONTEXT_LIMITS.recentSessions, "performed", {}, true);
     const recent = workouts.map((s) => ({
         // The AI-only internal history projection includes the stored revision.
@@ -305,7 +310,55 @@ async function recentFeedback(userId: string, refs: References, exerciseRefs: Ma
             severity: d.severity,
         })),
     }));
-    return { recent, daysSinceLastRecordedWorkout: recent[0]?.daysAgo ?? null };
+    // Reuse the fixed recent performed sessions, never scan recommendation history
+    // or invent associations for old unlinked records. No raw text, IDs, earlier
+    // pseudonyms or response prose enter the next provider request.
+    const previousRecommendations = [];
+    for (const session of workouts.filter(s => s.aiRecommendationLink).slice(0, AI_CONTEXT_LIMITS.linkedFeedbackSessions)) {
+        const outcome = await getLinkedRecommendationOutcome(userId, String(session._id));
+        if (!outcome || outcome.sessionRevision !== session.__v ||
+            (outcome.status !== WorkoutStatus.COMPLETED && outcome.status !== WorkoutStatus.PARTIAL)) continue;
+        const rows = [];
+        for (const r of outcome.recommendedExercises) {
+            const exerciseRef = exerciseRefs.get(r.exerciseSlug);
+            if (!exerciseRef) continue;
+            const actual = outcome.exercises.find(e => e.slotIndex === r.slotIndex && e.matchedOptionIndexes.includes(r.optionIndex));
+            const decision = outcome.decisions.find(d => d.target.kind === "exercise" &&
+                d.target.slotIndex === r.slotIndex && d.target.optionIndex === r.optionIndex);
+            if (!actual && !decision) continue;
+            const { equipmentContextRef: _equipment, bandRef: _band, ...targets } = r.targets;
+            rows.push({
+                kind: "exercise" as const, exerciseRef, trackingType: r.trackingType, perSide: r.perSide,
+                action: r.action, targets,
+                decision: decision ? { action: decision.action, selected: decision.selected, manualTargets: decision.manualTargets ?? null } : null,
+                actual: actual ? { workingSetCount: actual.workingSets.length, skipped: actual.skipped,
+                    // Actual loads/reps already appear in recorded exercise history;
+                    // never use the previous recommendation as numerical evidence.
+                    firstRecordedReps: actual.workingSets[0]?.reps ?? null,
+                    firstRecordedDurationSeconds: actual.workingSets[0]?.durationSeconds ?? null } : null,
+            });
+        }
+        for (const r of outcome.recommendedCardio) {
+            if (!plannedTypes.includes(r.type)) continue;
+            // Separate cardio has only modality-level matching. Don't claim an
+            // exact outcome when multiple options of that modality exist.
+            const actual = outcome.cardio.find(c => c.matchedCardioIndexes.length === 1 && c.matchedCardioIndexes.includes(r.cardioIndex));
+            const decision = outcome.decisions.find(d => d.target.kind === "cardio" && d.target.cardioIndex === r.cardioIndex);
+            if (!actual && !decision) continue;
+            rows.push({ kind: "cardio" as const, type: r.type, action: r.action, targets: r.targets,
+                decision: decision ? { action: decision.action, selected: decision.selected, manualTargets: decision.manualTargets ?? null } : null,
+                actual: actual ? { matchBasis: "modality-only" as const, durationSeconds: actual.durationSeconds,
+                    distanceKm: actual.distanceKm } : null });
+        }
+        if (rows.length) previousRecommendations.push({
+            source: "historical-suggestions-and-linked-outcomes" as const,
+            outcomeEvidence: refs.source({ sessionId: String(session._id), revision: outcome.sessionRevision }),
+            daysAgo: dayAge(session.localDate ?? getLocalDate(session.timezone ?? zone, session.startedAt), today),
+            status: outcome.status, rows: rows.slice(0, AI_CONTEXT_LIMITS.linkedFeedbackRowsPerSession),
+            omittedRows: Math.max(0, rows.length - AI_CONTEXT_LIMITS.linkedFeedbackRowsPerSession),
+        });
+    }
+    return { recent, previousRecommendations, daysSinceLastRecordedWorkout: recent[0]?.daysAgo ?? null };
 }
 
 // Only an authenticated, server-derived owner can call this internal builder.
@@ -349,7 +402,7 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
                 lifetime: lifetimeContext(strength, exercise, refs, current.date),
             });
         }
-        const feedback = await recentFeedback(userId, refs, exerciseRefs, current.date, current.timezone);
+        const feedback = await recentFeedback(userId, refs, exerciseRefs, cardio.map(o => o.type), current.date, current.timezone);
         const endurance = await cardioContext(userId, cardio.map((o) => o.type), refs, current.date);
         const needsBodyweight = catalog.some((e) => e.equipment === Equipment.BODYWEIGHT || e.exerciseType === ExerciseType.CALISTHENICS);
         const measurement = needsBodyweight ? await getLatestBodyMeasurement(userId) : null;

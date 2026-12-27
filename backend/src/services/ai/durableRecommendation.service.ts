@@ -50,7 +50,7 @@ export async function generateDurableWorkoutRecommendation(owner: string, checkI
         // A concurrent explicit regeneration could have superseded the hit
         // while validating it. Do not return a known superseded revision.
         const latest = await verifyCurrent(revision.version);
-        return { reused: true as const, currentVersion: revision.version, attemptNumber: latest.attemptNumber,
+        return { historyId: String(latest._id), reused: true as const, currentVersion: revision.version, attemptNumber: latest.attemptNumber,
             revision: { ...revision, recommendation } };
     };
     if (choice.kind === "reuse") return reuse(choice.revision);
@@ -83,7 +83,7 @@ export async function generateDurableWorkoutRecommendation(owner: string, checkI
         await requireAIConsent(owner, consent);
         checkedContextForInference(owner, consent, prepared);
         const latest = await verifyCurrent(revision.version);
-        return { reused: false as const, currentVersion: revision.version, attemptNumber: latest.attemptNumber, revision };
+        return { historyId: String(latest._id), reused: false as const, currentVersion: revision.version, attemptNumber: latest.attemptNumber, revision };
     } catch (error) {
         // If cleanup fails (process/DB outage), the fenced claim remains until
         // expiry; only an explicit fresh retry may replace an expired claim.

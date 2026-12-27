@@ -1,8 +1,9 @@
 import mongoose, { Schema, type Types } from "mongoose";
 import type { AIConsentSnapshot } from "../services/ai/consent.service.ts";
-import type { PreparedAIWorkout } from "../services/ai/safety.service.ts";
+import type { EvidenceSource } from "../services/ai/context.builder.ts";
+import type { StructuredAIResult } from "../services/ai/provider.ts";
+import type { WorkoutRecommendationOutput } from "../services/ai/recommendation.schema.ts";
 import type { RecommendationDecisionEvent } from "../types/aiRecommendation.types.ts";
-import type { generateValidatedWorkoutRecommendation } from "../services/ai/recommendation.service.ts";
 
 // A deliberately bounded aggregate. No eviction/overwrite of successful versions.
 // 24 * 128 KiB BSON leaves ample room below MongoDB's 16 MiB document limit,
@@ -15,8 +16,11 @@ export const AI_HISTORY_LIMITS = Object.freeze({
     bytesPerDecision: 1024,
 });
 
-type Result = Awaited<ReturnType<typeof generateValidatedWorkoutRecommendation>>;
-type Local = PreparedAIWorkout["localOnly"];
+type Result = Omit<StructuredAIResult, "output"> & {
+    recommendation: WorkoutRecommendationOutput;
+    promptVersion: string;
+    policyVersion: string;
+};
 export type RecommendationRevision = Result & {
     version: number;
     attemptNumber: number;
@@ -25,7 +29,12 @@ export type RecommendationRevision = Result & {
     contextVersion: string;
     contextFingerprint: string;
     consent: Pick<AIConsentSnapshot, "revision" | "disclosureVersion">;
-    bindings: Pick<Local, "exercises" | "evidence" | "equipment" | "bands">;
+    bindings: {
+        exercises: Record<string, string>;
+        evidence: Record<string, EvidenceSource>;
+        equipment: Record<string, string>;
+        bands: Record<string, string>;
+    };
 };
 
 export type GenerationAttempt = {

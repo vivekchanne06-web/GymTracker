@@ -10,12 +10,12 @@ export const GROQ_MODEL_LIMITS = Object.freeze({
 // Fixed, server-owned application policy. The whole approved context is kept
 // or rejected. These are per-request limits, not a monetary or TPM quota.
 export const AI_REQUEST_BUDGET = Object.freeze({
-    version: "whole-workout-budget-v1",
+    version: "whole-workout-budget-v2-free",
     maxInputTokens: 81_920,
-    maxCompletionTokens: 16_384,
-    maxTotalTokens: 98_304,
+    maxCompletionTokens: 4_096,
+    maxTotalTokens: 86_016,
     reservedOverheadTokens: 4_096,
-    reasoningEffort: "medium" as const,
+    reasoningEffort: "low" as const,
 });
 
 // The exact wire body includes the system/user messages, schema, schema name,

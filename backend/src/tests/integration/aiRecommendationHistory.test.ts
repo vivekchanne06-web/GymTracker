@@ -1,3 +1,4 @@
+import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
 import "../setup.ts";
@@ -23,6 +24,7 @@ import { revokeAIConsent, grantAIConsent } from "../../services/ai/consent.servi
 import { getAICheckInForm } from "../../services/ai/safety.service.ts";
 import { createGroqProvider } from "../../services/ai/groq.provider.ts";
 import { generateDurableWorkoutRecommendation } from "../../services/ai/durableRecommendation.service.ts";
+import { buildUpcomingWorkoutContext } from "../../services/ai/context.builder.ts";
 import { occurrence } from "../../services/ai/recommendationHistory.policy.ts";
 import { insertClaim, readHead, replaceClaim, failClaim, publishRevision } from "../../services/ai/recommendationHistory.repository.ts";
 
@@ -186,6 +188,43 @@ describe("durable recommendations with real MongoDB and synthetic inference", ()
     });
 });
 
+describe("recommendation API", () => {
+    it("uses cookie auth, validates bodies, exposes only owner history and safely retries cached generations", async () => {
+        await plan();
+        const api = "/api/v1/ai";
+        const a = client(app);
+        const input = await checkIn();
+        await request(app).post(api + "/recommendations").set("Origin", "http://localhost:5173").send({ checkIn: input }).expect(401);
+        await a.post(api + "/recommendations").send({ checkIn: input, owner: "other" }).expect(400);
+        expect(generate).not.toHaveBeenCalled();
+        expect((await a.get(api + "/recommendations/current").expect(200)).body.data.history).toBeNull();
+        const generated = await a.post(api + "/recommendations").send({ checkIn: input }).expect(201);
+        const id = generated.body.data.historyId;
+        expect(generated.body.data).toMatchObject({ reused: false, currentVersion: 1, revision: { version: 1 } });
+        expect(generated.body.data.revision).not.toHaveProperty("contextFingerprint");
+        expect((await a.post(api + "/recommendations").send({ checkIn: input }).expect(200)).body.data)
+            .toMatchObject({ historyId: id, reused: true });
+        expect(generate).toHaveBeenCalledTimes(1);
+        const base = api + "/recommendations/" + id;
+        expect((await a.get(api + "/recommendations?limit=1").expect(200)).body.data.entries).toMatchObject([{ historyId: id, currentVersion: 1 }]);
+        expect((await a.get(api + "/recommendations/current").expect(200)).body.data.history).toMatchObject({ historyId: id, requiresFreshCheckIn: true });
+        expect((await a.get(base + "?version=1").expect(200)).body.data.revision.version).toBe(1);
+        await a.get(base + "?version=2").expect(404);
+        const decision = { version: 1, expectedSequence: 0, target: { kind: "exercise", slotIndex: 0, optionIndex: 0 }, action: "accept" };
+        await a.post(base + "/decisions").send({ decision, checkIn: input }).expect(201);
+        await a.post(base + "/decisions").send({ decision, checkIn: input }).expect(409);
+        expect((await a.get(base).expect(200)).body.data).toMatchObject({ decisionSequence: 1, decisions: [{ action: "accept" }] });
+        const other = client(app, await signIn(new Types.ObjectId()));
+        await other.get(base).expect(404);
+        await other.post(base + "/decisions").send({ decision, checkIn: input }).expect(404);
+        expect((await other.get(api + "/recommendations").expect(200)).body.data.entries).toEqual([]);
+        await revokeAIConsent(owner);
+        await a.get(base).expect(200);
+        await a.post(api + "/recommendations").send({ checkIn: input }).expect(403);
+        expect(generate).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("exercise decisions and actual scheduled outcomes", () => {
     const target = (optionIndex = 0) => ({ kind: "exercise", slotIndex: 0, optionIndex });
     const decision = (expectedSequence: number, action: string, optionIndex = 0, version = 1) =>
@@ -227,6 +266,22 @@ describe("exercise decisions and actual scheduled outcomes", () => {
             version: 1, decisionSequence: 2, exercises: [{ workingSets: [{ weight: 12, reps: 9 }] }] });
         expect((await WorkoutProgram.findById(program._id).lean())?.days[0].exercises[0].sets).toBe(3);
         expect((await ownedHistory())?.decisions).toHaveLength(2);
+        const linked = await client(app).get("/api/v1/ai/outcomes/" + sessionId).expect(200);
+        expect(linked.body.data.exercises[0].workingSets[0].reps).toBe(9);
+        const other = client(app, await signIn(new Types.ObjectId()));
+        await other.get("/api/v1/ai/outcomes/" + sessionId).expect(404);
+        // A new scheduled occurrence can consider historical choices but only
+        // actual working sets are evidence; old target refs and owner IDs stay local.
+        const prepared = await buildUpcomingWorkoutContext(owner);
+        const previous = prepared.providerContext.feedback.previousRecommendations;
+        expect(previous).toHaveLength(1);
+        expect(previous[0].rows).toEqual(expect.arrayContaining([
+            expect.objectContaining({ exerciseRef: "exercise2", decision: expect.objectContaining({ action: "override", selected: true }),
+                actual: expect.objectContaining({ firstRecordedReps: 9, workingSetCount: 1 }) }),
+        ]));
+        expect(JSON.stringify(previous)).not.toContain(sessionId);
+        expect(JSON.stringify(previous)).not.toContain(id);
+        expect(JSON.stringify(previous)).not.toContain("dumbbell-bench-press");
         expect((await ownedHistory())?.revisions[0].recommendation.exercises[1].targets.load).toBeNull();
         const exported = await client(app).get("/api/account/export/recommendations").expect(200);
         expect(exported.body.data.entries[0]).toMatchObject({ decisionSequence: 2, decisions: [{ action: "accept" }, { action: "override", manualTargets }] });

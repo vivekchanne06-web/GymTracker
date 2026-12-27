@@ -14,9 +14,11 @@
 
 GymTracker V2 has a verified development backend for Google sign-in, revocable MongoDB-backed device sessions, account-scoped fitness records, resumable onboarding, a 138-entry shared exercise library and private exercises.
 
-**Execution Phase 06 — Progress and Analytics.** Backend implementation and local regression verification are complete on the feature branch. Merge approval, post-merge verification and development cutover remain pending. See the [calculation guide](docs/v2/08-ANALYTICS.md) and [API contracts](docs/v2/06-API-CONTRACTS.md#phase-06--analytics).
+**Execution Phase 07 — AI-powered workout recommendations (backend).** Groq SDK with `openai/gpt-oss-120b` on the free tier; optional consent-gated, evidence-validated recommendations, versioned history, per-option decisions and linked actual outcomes. Manual tracking remains independent. No frontend implementation or paid infrastructure. Synthetic live model validation, final PR/CI review and development smoke verification are release gates. See the [AI API contract](docs/v2/06-API-CONTRACTS.md#phase-07--recommendation-rest-api) and [development progress](DEVELOPMENT_PROGRESS.md#phase-07--ai-powered-workout-recommendations).
 
-Phase 05 merged into `develop/v2` in [PR #9](https://github.com/vivekchanne06-web/GymTracker/pull/9) at `4c6f0cd`. Both post-merge workflows, the development database checks and the same-day workout smoke test passed. The frontend is unchanged in Phase 06.
+Phase 06 merged in PR #10 at `440bf2f`; follow-up PR #11 at `4d9d62c` passed both post-merge workflows. The supplied closure record reports successful development verification; this phase did not re-access those personal records. See the [calculation guide](docs/v2/08-ANALYTICS.md).
+
+Phase 05 merged into `develop/v2` in [PR #9](https://github.com/vivekchanne06-web/GymTracker/pull/9) at `4c6f0cd`. Both post-merge workflows, the development database checks and the same-day workout smoke test passed. The frontend remains unchanged in Phase 07.
 
 [Development verification](DEVELOPMENT_PROGRESS.md#phase-06--progress-and-analytics) · [V2 development setup](docs/v2/02-DEVELOPMENT-SETUP.md) · [Tracking API](docs/v2/06-API-CONTRACTS.md#phase-05--workout-tracking) · [Roadmap](docs/v2/ROADMAP.md)
 
