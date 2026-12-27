@@ -38,6 +38,29 @@ Use ISO date strings, a timezone such as `Asia/Kolkata`, and `metric` or `imperi
 
 The latest measurement is returned under `measurement` in the profile/onboarding view. Send `weight` in kg, profile `height` in cm, and waist and other circumferences in inches. The API accepts `restDays: []` for no fixed rest days. The completion flag persists on the profile. The AI split preference records intent for a future feature.
 
+### Phase 07 — Optional self-reported previous strength
+
+`PUT/PATCH /profile` and `PATCH /onboarding` accept optional `previousStrengthEntries` (maximum 50 distinct exercise slugs). Omit the field to preserve existing entries; send an empty list to clear it; a nonempty list replaces the previous list atomically with the other profile fields. It is not a preferences field. Example (use a valid exercise slug from the owner's catalog):
+
+```json
+{
+  "previousStrengthEntries": [
+    {
+      "exerciseSlug": "barbell-bench-press",
+      "weight": 60,
+      "loadUnit": "kg",
+      "loadBasis": "total-external",
+      "reps": 8,
+      "performedOn": "2026-06-30"
+    }
+  ]
+}
+```
+
+The optional `performedOn` is a real local calendar date (YYYY-MM-DD), no later than today in the profile timezone. Omission means age is unknown. Values must be finite JSON numbers; reps are positive integers and duration is in seconds, distance in km. Required metric combinations follow the catalog tracking mode: weight + reps; reps; duration; weight + duration; duration + distance; duration + resistance; resistance + reps. Bodyweight/calisthenics reps or duration can optionally report a loaded or assisted reading. A weight requires explicit `loadUnit` (`kg` or `lb`) and compatible `loadBasis` (`total-external`, `per-dumbbell`, `per-side`, `added-bodyweight`, `assistance`). No inferred implement count, assistance, machine equivalence, individual side or conversions. Validation bounds are data sanity checks, not recommendations: weight 0–3000 in the stated unit, reps 1–10000, duration 1–86400 seconds, distance 0–1000 km, resistance 0–10000 (equipment-specific). Extraneous fields and unavailable exercise slugs are rejected with HTTP 400.
+
+Responses and owner exports include the structured entries with server-derived `source: "self-reported"`, `trackingType`, `equipment`, `exerciseType` and `perSide` metadata. Do not include these read-only fields in a write request. Existing free-form `previousStrength` stays unchanged and never becomes model-facing text. These provisional observations are not workouts, sets, PRs or verified performance. No AI request is made by profile or onboarding writes.
+
 ### Implemented fitness routes
 
 Paths below are relative to `/api/v1`. Route parameters beginning with a colon are placeholders. The shared exercise library is readable by authenticated users; Phase 03 also adds private exercises. Performance results, plans, workouts and derived views are private to the authenticated user.

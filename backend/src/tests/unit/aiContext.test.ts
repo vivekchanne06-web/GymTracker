@@ -12,7 +12,7 @@ import { context, scan } from "../../services/analytics/query.ts";
 import { Equipment, ExerciseType, MuscleGroup, TrackingType, type IExercise } from "../../types/exercise.types.ts";
 import { FitnessGoal } from "../../types/profile.types.ts";
 import { CardioIntensity, CardioType, WorkoutScheduleMode } from "../../types/workoutPlan.types.ts";
-import { WorkoutStatus, WorkoutSetType, type IWorkoutSessionExercise } from "../../types/workoutSession.types.ts";
+import { WorkoutLoadBasis, WorkoutStatus, WorkoutSetType, type IWorkoutSessionExercise } from "../../types/workoutSession.types.ts";
 import { normalizeSet } from "../../utils/analytics.ts";
 
 vi.mock("../../services/profile.service.ts");
@@ -122,7 +122,7 @@ describe("fixed recent/lifetime AI context builder", () => {
     it("combines recent actual sets, lifetime old PRs, upcoming options and self-reported vs calculated data", async () => {
         const result = await buildUpcomingWorkoutContext(String(owner), now);
         const { providerContext: p, localOnly: l } = result;
-        expect(p.contextVersion).toBe("fixed-recent-lifetime-v1");
+        expect(p.contextVersion).toBe("fixed-recent-lifetime-v2");
         expect(p.upcomingWorkout.inDays).toBe(1);
         expect(p.upcomingWorkout.slots[0].options.map((v) => v.exerciseRef)).toEqual(["exercise1", "exercise2"]);
         expect(p.upcomingWorkout.slots[0].options[0].targetWeightUnit).toBeNull();
@@ -155,6 +155,45 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(getStrengthProfile).toHaveBeenCalledWith(String(owner), privateSlug);
         expect(getExercisesBySlugs).toHaveBeenCalledWith(String(owner), [bench.slug, privateSlug]);
         expect(getWorkoutHistory).toHaveBeenCalledWith(String(owner), 1, 5, "performed");
+    });
+
+    it("projects only relevant provisional readings without changing actual or lifetime evidence", async () => {
+        const snapshot = {
+            source: "self-reported", exerciseSlug: bench.slug, trackingType: bench.trackingType,
+            equipment: bench.equipment, exerciseType: bench.exerciseType, perSide: false,
+            weight: 100, reps: 5, loadUnit: "lb", loadBasis: WorkoutLoadBasis.TOTAL, performedOn: "2026-12-01",
+        };
+        vi.mocked(getProfile).mockResolvedValue(stub({
+            ...profile, previousStrength: undefined, previousStrengthEntries: [
+                { ...snapshot, notes: privateText, userId: owner },
+                { ...snapshot, exerciseSlug: "not-upcoming", weight: 987 },
+                { source: "self-reported", exerciseSlug: privateSlug, trackingType: privateExercise.trackingType,
+                    equipment: privateExercise.equipment, exerciseType: privateExercise.exerciseType, perSide: false, reps: 12 },
+            ],
+        }));
+        const { providerContext: p, localOnly } = await buildUpcomingWorkoutContext(String(owner), now);
+        expect(p.profile).toMatchObject({ previousStrengthProvided: true, structuredPreviousStrengthProvided: true });
+        expect(p.exercises[0].selfReportedStrength).toMatchObject({
+            source: "self-reported", verified: false, rawWeight: 100, loadUnit: "lb", loadBasis: WorkoutLoadBasis.TOTAL,
+            daysAgo: 26, reps: 5, equipmentContextKnown: false, sideKnown: false,
+        });
+        expect(p.exercises[0].lifetime.groups[0].records.find(r => r.metric === "maxWeight")?.value).toBe(90);
+        expect(p.exercises[1]).toMatchObject({ selfReportedStrength: { reps: 12, daysAgo: null, rawWeight: null, verified: false }, lifetime: { groups: [] } });
+        expect(JSON.stringify(p)).not.toContain(privateText);
+        expect(JSON.stringify(p)).not.toContain("not-upcoming");
+        expect(JSON.stringify(p)).not.toContain("987");
+        expect(Object.values(localOnly.evidence).every(e => e.exerciseSlug !== privateSlug)).toBe(true);
+    });
+
+    it("ignores a prior reading if catalog metadata has changed", async () => {
+        vi.mocked(getProfile).mockResolvedValue(stub({
+            ...profile, previousStrengthEntries: [{ exerciseSlug: bench.slug, source: "self-reported",
+                exerciseType: bench.exerciseType, equipment: Equipment.MACHINE, trackingType: bench.trackingType,
+                perSide: false, weight: 50, reps: 5, loadUnit: "kg", loadBasis: WorkoutLoadBasis.TOTAL }],
+        }));
+        const { providerContext: p } = await buildUpcomingWorkoutContext(String(owner), now);
+        expect(p.exercises[0].selfReportedStrength).toBeNull();
+        expect(p.exercises[1].selfReportedStrength).toBeNull();
     });
 
     it("preserves missing and non-comparable loads; limits actual set count explicitly", async () => {

@@ -9,11 +9,12 @@ import { getLatestBodyMeasurement } from "../bodyMeasurement.service.ts";
 import { context, daysBetween, scan, sessionDate } from "../analytics/query.ts";
 import { Cardio } from "../analytics/workload.ts";
 import { Equipment, ExerciseType, type IExercise } from "../../types/exercise.types.ts";
+import { compatiblePreviousStrength } from "../../validators/previousStrength.validator.ts";
 import { FitnessGoal } from "../../types/profile.types.ts";
 import { formulaVersion, observed, working } from "../../utils/analytics.ts";
 import { getLocalDate, isLocalDate } from "../../utils/workoutDate.ts";
 
-export const AI_CONTEXT_VERSION = "fixed-recent-lifetime-v1";
+export const AI_CONTEXT_VERSION = "fixed-recent-lifetime-v2";
 export const AI_CONTEXT_LIMITS = {
     recentSessions: 5,
     workingSetsPerSession: 6,
@@ -94,10 +95,11 @@ function profileContext(profile: Profile, today: string, zone: string) {
         goals: profile.fitnessGoals.filter((v) => Object.values(FitnessGoal).includes(v)),
         trainingExperience: trainingExperience && labels.includes(trainingExperience) ? trainingExperience : null,
         trainingExperienceProvided: !!trainingExperience,
-        previousStrengthProvided: !!profile.previousStrength?.trim(),
+        previousStrengthProvided: !!profile.previousStrength?.trim() || !!profile.previousStrengthEntries?.length,
+        structuredPreviousStrengthProvided: !!profile.previousStrengthEntries?.length,
         trainingPreferencesProvided: !!profile.trainingPreferences?.trim(),
         routineProvided: !!profile.existingRoutine?.trim(),
-        // Free-form previous strength must be reviewed/structured before transmission.
+        // Legacy free-form previous strength is never transmitted.
         availableEquipment,
         equipmentListProvided: profile.availableEquipment.length > 0,
         unrecognizedEquipmentEntries: profile.availableEquipment.filter((v) => !knownEquipment(v)).length,
@@ -108,6 +110,23 @@ function profileContext(profile: Profile, today: string, zone: string) {
         restDays: profile.preferences.restDays,
         defaultRestSeconds: numberOrNull(profile.preferences.defaultRestSeconds),
         displayUnits: profile.preferences.units,
+    };
+}
+
+function selfReportedStrength(profile: Profile, exercise: IExercise, today: string) {
+    const entry = profile.previousStrengthEntries?.find(e => e.exerciseSlug === exercise.slug);
+    const compatible = entry && compatiblePreviousStrength(entry, exercise, today);
+    if (!compatible) return null;
+    return {
+        source: "self-reported" as const,
+        verified: false as const,
+        daysAgo: compatible.performedOn ? dayAge(compatible.performedOn, today) : null,
+        rawWeight: compatible.weight ?? null, loadUnit: compatible.loadUnit ?? null, loadBasis: compatible.loadBasis ?? null,
+        reps: compatible.reps ?? null, seconds: compatible.durationSeconds ?? null,
+        distanceKm: compatible.distanceKm ?? null, resistance: compatible.resistance ?? null,
+        perSideExercise: compatible.perSide,
+        // The report does not establish which machine, implement count or side was used.
+        equipmentContextKnown: false, sideKnown: false,
     };
 }
 
@@ -314,6 +333,7 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
                 exerciseType: exercise.exerciseType, primaryMuscles: exercise.primaryMuscles,
                 secondaryMuscles: exercise.secondaryMuscles, movementPattern: exercise.movementPattern ?? null,
                 difficulty: exercise.difficulty ?? null,
+                selfReportedStrength: selfReportedStrength(profile, exercise, current.date),
                 recent: recentContext(recent, exercise, refs, current.date, current.timezone),
                 lifetime: lifetimeContext(strength, exercise, refs, current.date),
             });
