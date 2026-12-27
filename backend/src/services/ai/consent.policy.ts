@@ -9,7 +9,7 @@ const disclosureContent = {
     model: GROQ_MODEL,
     purpose: "Generate optional personalized recommendations for an upcoming workout.",
     dataShared: [
-        "Relevant fitness goals, training experience and routine preferences, recognized equipment and upcoming workout targets.",
+        "Relevant fitness goals, training experience and routine preferences, recognized equipment and upcoming workout targets, including owner-declared load increments and maximum available loads for planned equipment (request-local references only).",
         "Recent recorded exercise sets, lifetime performance summaries, cardio activity and relevant self-reported previous strength.",
         "Relevant workout feedback including fatigue, difficulty, discomfort severity and days since recorded workouts.",
         "Latest recorded body weight only when relevant to a planned bodyweight or calisthenics exercise.",

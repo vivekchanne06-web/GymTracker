@@ -1,5 +1,6 @@
 import { captureSchedule } from "./analytics/schedule.ts";
 import { getExercisesBySlugs } from "./exercise.service.ts";
+import { compatibleLoadProgression } from "../validators/loadProgression.validator.ts";
 import { validateWorkoutExerciseSlots } from "../validators/workoutProgram.validator.ts";
 import type { IWorkoutDay } from "../types/workoutPlan.types.ts";
 import { TrackingType } from "../types/exercise.types.ts";
@@ -128,10 +129,11 @@ export async function validateProgramExercises(
                 exercise.trackingType
             );
 
-            return {
-                ...option,
-                perSide: option.perSide ?? exercise.perSide ?? false
-            };
+            const perSide = option.perSide ?? exercise.perSide ?? false;
+            if (option.loadProgression && !compatibleLoadProgression(option.loadProgression, exercise, perSide)) {
+                throw new Error("Invalid equipment load progression for exercise");
+            }
+            return { ...option, perSide };
         })
     }));
 }

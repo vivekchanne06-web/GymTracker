@@ -1,3 +1,5 @@
+import { parsePlannedLoadProgression, compatibleLoadProgression } from "../../validators/loadProgression.validator.ts";
+import type { IWorkoutExerciseOption } from "../../types/workoutPlan.types.ts";
 import type { getProfile } from "../profile.service.ts";
 import { resolveUpcomingAIWorkout, AIContextError } from "./workoutTarget.ts";
 export { AIContextError } from "./workoutTarget.ts";
@@ -14,7 +16,7 @@ import { FitnessGoal } from "../../types/profile.types.ts";
 import { formulaVersion, observed, working } from "../../utils/analytics.ts";
 import { getLocalDate, isLocalDate } from "../../utils/workoutDate.ts";
 
-export const AI_CONTEXT_VERSION = "fixed-recent-lifetime-v3";
+export const AI_CONTEXT_VERSION = "fixed-recent-lifetime-v4";
 export const AI_CONTEXT_LIMITS = {
     recentSessions: 5,
     workingSetsPerSession: 6,
@@ -111,6 +113,22 @@ function profileContext(profile: Profile, today: string, zone: string) {
         defaultRestSeconds: numberOrNull(profile.preferences.defaultRestSeconds),
         displayUnits: profile.preferences.units,
     };
+}
+
+function plannedProgression(option: IWorkoutExerciseOption, exercise: IExercise, refs: References) {
+    try {
+        const p = parsePlannedLoadProgression(option.loadProgression);
+        if (!p || !compatibleLoadProgression(p, exercise, option.perSide)) return null;
+        return {
+            source: "owner-declared-equipment" as const,
+            equipmentContextRef: refs.equipment(p.equipmentContextId)!,
+            unit: p.unit, basis: p.basis, implementCount: p.implementCount,
+            increment: p.increment, maxLoad: p.maxLoad,
+        };
+    } catch {
+        // Historical or bypassed-invalid plan documents cannot authorize a load.
+        return null;
+    }
 }
 
 function selfReportedStrength(profile: Profile, exercise: IExercise, today: string) {
@@ -350,6 +368,7 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
                         // Legacy plan targets do not store a load unit/basis; do not infer one.
                         targetWeight: o.targetWeight ?? null, targetWeightUnit: null,
                         targetDistance: o.targetDistance ?? null, targetResistance: o.targetResistance ?? null,
+                        loadProgression: plannedProgression(o, bySlug.get(o.exerciseSlug)!, refs),
                     })),
                 })),
                 cardio: cardio.map((o, cardioIndex) => ({

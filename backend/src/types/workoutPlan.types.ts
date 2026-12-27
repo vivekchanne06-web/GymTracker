@@ -1,5 +1,6 @@
 import type { Types } from "mongoose";
 import type { MuscleGroup } from "./exercise.types.ts";
+import type { WorkoutLoadBasis } from "./workoutSession.types.ts";
 export enum WorkoutSplit {
     CHEST_SHOULDERS = "Chest + Shoulders",
     BACK = "Back + Rear Delts",
@@ -24,6 +25,17 @@ export enum CardioIntensity {
     HIGH = "High"
 }
 
+// Owner-declared equipment availability for this planned option, not a
+// measured strength record or a target. No implicit/default increments.
+export interface IPlannedLoadProgression {
+    equipmentContextId: string;
+    unit: "kg" | "lb";
+    basis: WorkoutLoadBasis;
+    increment: number;
+    maxLoad: number;
+    implementCount: 1 | 2 | null;
+}
+
 export interface IWorkoutExerciseOption {
     exerciseSlug: string;
     minReps?: number;
@@ -35,6 +47,7 @@ export interface IWorkoutExerciseOption {
     targetWeight?: number;
     targetDistance?: number;
     targetResistance?: number;
+    loadProgression?: IPlannedLoadProgression;
 }
 
 export interface IWorkoutExercise {

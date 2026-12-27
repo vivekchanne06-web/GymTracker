@@ -125,7 +125,7 @@ describe("fixed recent/lifetime AI context builder", () => {
     it("combines recent actual sets, lifetime old PRs, upcoming options and self-reported vs calculated data", async () => {
         const result = await buildUpcomingWorkoutContext(String(owner), now);
         const { providerContext: p, localOnly: l } = result;
-        expect(p.contextVersion).toBe("fixed-recent-lifetime-v3");
+        expect(p.contextVersion).toBe("fixed-recent-lifetime-v4");
         expect(p.upcomingWorkout.inDays).toBe(1);
         expect(p.upcomingWorkout.slots[0].options.map((v) => [v.optionIndex, v.exerciseRef])).toEqual([[0, "exercise1"], [1, "exercise2"]]);
         expect(p.upcomingWorkout.slots[0].options[0].targetWeightUnit).toBeNull();
@@ -218,6 +218,53 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(() => validateRecommendationSemantics(output, built)).toThrow(expect.objectContaining({ code: "INSUFFICIENT_EVIDENCE" }));
         exercises[0].evidenceRefs = [built.providerContext.exercises[0].recent.sessions[0].sets[1].evidence];
         expect(() => validateRecommendationSemantics(output, built)).toThrow(expect.objectContaining({ code: "INSUFFICIENT_EVIDENCE" }));
+    });
+
+    it("binds owner-declared increments to the same pseudonymous equipment as real normalized history and validates a model-selected step", async () => {
+        const equipmentContextId = "private-rack";
+        const config = { equipmentContextId, unit: "kg", basis: WorkoutLoadBasis.TOTAL, increment: 2.5, maxLoad: 100 };
+        const d = day();
+        configure({ ...d, exercises: [{ ...d.exercises[0], options: [{ ...option(), loadProgression: config }, option(privateSlug)] }] });
+        const sessions = ["2026-12-25", "2026-12-21", "2026-12-17"].map(date => {
+            const s = session(new Types.ObjectId(), date);
+            const ex = { ...movement, equipmentContextId, sets: Array.from({ length: 3 }, (_, i) => ({
+                setNumber: i + 1, weight: 40, reps: 12, completed: true, loadBasis: WorkoutLoadBasis.TOTAL,
+                loadUnit: "kg" as const, rpe: 7, rir: 3, setId: new Types.ObjectId(),
+            })) };
+            return { ...s, exercises: [{ ...ex, sets: ex.sets.map(set => ({ ...set, normalized: normalizeSet(ex, set) })) }] };
+        });
+        vi.mocked(getExerciseHistory).mockImplementation(async (_owner, slug) =>
+            stub({ sessions: slug === bench.slug ? sessions : [], nextCursor: null }));
+        vi.mocked(getWorkoutHistory).mockResolvedValue(stub({ workouts: [] }));
+        const built = await buildUpcomingWorkoutContext(String(owner), now);
+        const { providerContext: p } = built;
+        const declared = p.upcomingWorkout.slots[0].options[0].loadProgression!;
+        expect(declared).toMatchObject({ source: "owner-declared-equipment", increment: 2.5, maxLoad: 100,
+            equipmentContextRef: p.exercises[0].recent.sessions[0].occurrences[0].equipmentContext, unit: "kg", basis: WorkoutLoadBasis.TOTAL });
+        expect(p.upcomingWorkout.slots[0].options[1].loadProgression).toBeNull();
+        expect(JSON.stringify(p)).not.toContain(equipmentContextId);
+        const output: WorkoutRecommendationOutput = {
+            schemaVersion: RECOMMENDATION_SCHEMA_VERSION, cardio: [], optionalSuggestions: [],
+            exercises: p.upcomingWorkout.slots[0].options.map(o => {
+                const exercise = p.exercises.find(e => e.ref === o.exerciseRef)!;
+                const isBench = o.optionIndex === 0;
+                return { slotIndex: 0, optionIndex: o.optionIndex, exerciseRef: o.exerciseRef, perSide: o.perSide,
+                    trackingType: exercise.trackingType, usesSelfReportedStrength: false,
+                    action: isBench ? "increase-load" : "collect-data", reason: "test", limitations: [], safetyNotes: [],
+                    evidenceRefs: isBench ? exercise.recent.sessions.map(s => s.sets[0].evidence) : [],
+                    targets: {
+                        load: isBench ? { min: 42.5, max: 42.5, unit: "kg", basis: WorkoutLoadBasis.TOTAL, implementCount: null } : null,
+                        reps: isBench ? { min: 8, max: 10 } : null, sets: isBench ? 3 : null, restSeconds: null,
+                        durationSeconds: null, distanceKm: null, speedKmh: null, paceSecondsPerKm: null, inclinePercent: null,
+                        resistance: null, assistanceLevel: null, equipmentContextRef: isBench ? declared.equipmentContextRef : null, bandRef: null,
+                    },
+                };
+            }),
+        };
+        expect(validateRecommendationSemantics(output, built).exercises[0].targets.load?.max).toBe(42.5);
+        // A malformed legacy/bypassed declaration is omitted rather than guessed.
+        configure({ ...d, exercises: [{ ...d.exercises[0], options: [{ ...option(), loadProgression: { ...config, increment: 0 } }] }] });
+        expect((await buildUpcomingWorkoutContext(String(owner), now)).providerContext.upcomingWorkout.slots[0].options[0].loadProgression).toBeNull();
     });
 
     it("projects only relevant provisional readings without changing actual or lifetime evidence", async () => {

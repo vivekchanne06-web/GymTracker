@@ -7,6 +7,7 @@ import {
 } from "vitest";
 
 import { Types } from "mongoose";
+import { WorkoutLoadBasis } from "../../types/workoutSession.types.ts";
 
 import {
     validateWorkoutExerciseSlots,
@@ -106,6 +107,15 @@ describe("Workout Program Validation", () => {
         );
     });
 
+    it("validates owner-specific option configuration against the actual catalog movement", async () => {
+        const loadProgression = { equipmentContextId: "rack-1", unit: "kg", basis: WorkoutLoadBasis.TOTAL, increment: 2.5, maxLoad: 100 };
+        const slot = createSlot();
+        const result = await validateProgramExercises(userId, [{ ...slot, options: [{ ...slot.options[0], loadProgression }] }], 90);
+        expect(result[0].options[0].loadProgression).toEqual({ ...loadProgression, implementCount: null });
+        const incompatible = { ...loadProgression, basis: WorkoutLoadBasis.DUMBBELL, implementCount: 2 };
+        await expect(validateProgramExercises(userId, [{ ...slot, options: [{ ...slot.options[0], loadProgression: incompatible }] }], 90))
+            .rejects.toThrow("Invalid equipment load progression for exercise");
+    });
     it("rejects exercises unavailable to the user", async () => {
         const slug = `custom-${new Types.ObjectId()}`;
 

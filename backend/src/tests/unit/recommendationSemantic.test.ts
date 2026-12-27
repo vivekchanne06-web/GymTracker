@@ -184,7 +184,7 @@ describe("recorded comparable recommendation policy", () => {
     });
     it.each([
         ["above recorded", (f: Fixture) => { f.rec.targets.load!.max = 41; }],
-        ["increase action", (f: Fixture) => { f.rec.action = "increase-load"; }],
+        ["increase action without load", (f: Fixture) => { f.rec.action = "increase-load"; f.rec.targets.load = null; }],
         ["pretend maintain", (f: Fixture) => { f.rec.targets.load = load(30, 30); }],
         ["pretend reduce", (f: Fixture) => { f.rec.action = "reduce-load"; }],
         ["collect with load", (f: Fixture) => { f.rec.action = "collect-data"; }],
@@ -204,6 +204,148 @@ describe("recorded comparable recommendation policy", () => {
     });
 });
 
+function progressionFixture() {
+    const f = fixture();
+    const declared: NonNullable<Fixture["option"]["loadProgression"]> = { source: "owner-declared-equipment" as const, equipmentContextRef: "equipment1", unit: "kg" as const,
+        basis: Basis.TOTAL, increment: 2.5, maxLoad: 60, implementCount: null };
+    f.option.loadProgression = declared;
+    f.rec.action = "increase-load";
+    f.rec.targets.load = load(42.5, 42.5);
+    f.rec.targets.equipmentContextRef = "equipment1";
+    f.occ.equipmentContext = "equipment1";
+    f.rec.evidenceRefs = ["progress0-0", "progress1-0", "progress2-0"];
+    f.e.recent.sessions = [2, 6, 10].map((daysAgo, day) => ({
+        ...f.s, daysAgo, omittedWorkingSets: 0,
+        occurrences: [{ ...f.occ }],
+        sets: Array.from({ length: 3 }, (_, i) => {
+            const evidence = "progress" + day + "-" + i;
+            f.c.localOnly.evidence[evidence] = { sessionId: "session" + day, revision: 1 };
+            return { ...f.reading, evidence, samples: [sample({ kg: 40, reps: 12 })], rpe: 7, rir: 3, restSeconds: 90 };
+        }),
+    }));
+    return { ...f, declared, days: f.e.recent.sessions };
+}
+type Progress = ReturnType<typeof progressionFixture>;
+function rejectProgress(edit: (f: Progress) => void, code: string) {
+    const f = progressionFixture(); edit(f);
+    expect(() => validateRecommendationSemantics(f.o, f.c)).toThrow(expect.objectContaining({ code }));
+}
+describe("owner-declared incremental progression gate", () => {
+    it("accepts a model-selected single known step from three complete comparable days without changing the output", () => {
+        const f = progressionFixture();
+        const result = validateRecommendationSemantics(f.o, f.c);
+        expect(result.exercises[0].targets.load).toEqual(f.rec.targets.load);
+        expect(result.exercises[0].reason).toContain("declared equipment increment");
+        expect(result.exercises[0].limitations.join(" ")).toContain("Confirm");
+        expect(result.exercises[0].evidenceRefs).toEqual(f.rec.evidenceRefs);
+    });
+    it("allows valid RPE-only or RIR-only observed effort without inventing the other", () => {
+        const f = progressionFixture();
+        f.days[0].sets.forEach(s => s.rpe = null);
+        f.days[1].sets.forEach(s => s.rir = null);
+        expect(validateRecommendationSemantics(f.o, f.c).exercises[0].action).toBe("increase-load");
+    });
+    it("accepts exact per-dumbbell increments in the recorded raw unit, not normalized total", () => {
+        const f = progressionFixture(); f.e.equipment = Equipment.DUMBBELL;
+        f.declared.basis = Basis.DUMBBELL; f.option.loadProgression = { ...f.declared, implementCount: 2, increment: 2 };
+        f.rec.targets.load = { ...load(42, 42, Basis.DUMBBELL), implementCount: 2 };
+        for (const d of f.days) {
+            d.occurrences[0].equipment = Equipment.DUMBBELL;
+            for (const s of d.sets) { s.basis = Basis.DUMBBELL; s.implementCount = 2; s.samples[0].kg = 80; }
+        }
+        expect(validateRecommendationSemantics(f.o, f.c).exercises[0].targets.load?.max).toBe(42);
+    });
+    it("accepts timed evidence with explicit plan duration and no increased effort", () => {
+        const f = progressionFixture(); f.e.trackingType = f.rec.trackingType = TrackingType.WEIGHT_DURATION;
+        f.option.maxDurationSeconds = 30; f.option.minDurationSeconds = 20;
+        f.rec.targets.reps = null; f.rec.targets.durationSeconds = { min: 20, max: 30 };
+        for (const d of f.days) {
+            d.occurrences[0].trackingType = TrackingType.WEIGHT_DURATION;
+            d.sets.forEach(s => s.samples = [sample({ kg: 40, seconds: 30 })]);
+        }
+        expect(validateRecommendationSemantics(f.o, f.c).exercises[0].action).toBe("increase-load");
+    });
+    it("accepts explicitly equal bilateral readings and rejects a hidden weaker side", () => {
+        const f = progressionFixture(); f.rec.perSide = f.option.perSide = true;
+        for (const d of f.days) {
+            d.occurrences[0].perSide = true;
+            d.sets.forEach(s => {
+                s.rawLeftWeight = s.rawRightWeight = 40;
+                s.samples = [sample({ side: "left", kg: 40, reps: 12 }), sample({ side: "right", kg: 40, reps: 12 })];
+            });
+        }
+        expect(validateRecommendationSemantics(f.o, f.c).exercises[0].action).toBe("increase-load");
+        f.days[1].sets[2].rawLeftWeight = 35;
+        expect(() => validateRecommendationSemantics(f.o, f.c)).toThrow(expect.objectContaining({ code: "INSUFFICIENT_EVIDENCE" }));
+    });
+    it("accepts stable plate loading but not a changed bar weight", () => {
+        const f = progressionFixture();
+        f.declared.basis = Basis.SIDE; f.rec.targets.load!.basis = Basis.SIDE;
+        for (const d of f.days) d.sets.forEach(s => { s.basis = Basis.SIDE; s.equipmentWeight = 20; });
+        expect(validateRecommendationSemantics(f.o, f.c).exercises[0].action).toBe("increase-load");
+        f.days[1].sets[2].equipmentWeight = 15;
+        expect(() => validateRecommendationSemantics(f.o, f.c)).toThrow(expect.objectContaining({ code: "INSUFFICIENT_EVIDENCE" }));
+    });
+    it("accepts explicit added bodyweight in kg, but never treats assistance as an increase", () => {
+        const f = progressionFixture();
+        f.e.equipment = Equipment.BODYWEIGHT; f.e.exerciseType = ExerciseType.CALISTHENICS;
+        f.declared.basis = Basis.ADDED; f.rec.targets.load!.basis = Basis.ADDED;
+        for (const d of f.days) { d.occurrences[0].equipment = Equipment.BODYWEIGHT;
+            d.sets.forEach(s => { s.basis = Basis.ADDED; s.additionalWeightKg = 40; }); }
+        expect(validateRecommendationSemantics(f.o, f.c).exercises[0].action).toBe("increase-load");
+        f.rec.targets.durationSeconds = { min: 10, max: 10 };
+        expect(() => validateRecommendationSemantics(f.o, f.c)).toThrow(expect.objectContaining({ code: "UNSAFE_TARGET" }));
+        f.rec.targets.durationSeconds = null; f.rec.targets.load!.basis = Basis.ASSISTANCE;
+        expect(() => validateRecommendationSemantics(f.o, f.c)).toThrow(expect.objectContaining({ code: "UNSAFE_TARGET" }));
+    });
+    it.each([
+        ["no declaration", (f: Progress) => { f.option.loadProgression = null; }],
+        ["wrong basis", (f: Progress) => { f.declared.basis = Basis.SIDE; }],
+        ["wrong unit", (f: Progress) => { f.declared.unit = "lb"; }],
+        ["wrong device", (f: Progress) => { f.declared.equipmentContextRef = "equipment2"; }],
+        ["invalid count", (f: Progress) => { f.option.loadProgression = { ...f.declared, implementCount: 1 }; }],
+        ["unknown or zero increment", (f: Progress) => { f.declared.increment = 0; }],
+        ["two sessions", (f: Progress) => { f.days.pop(); f.rec.evidenceRefs.pop(); }],
+        ["same day twice", (f: Progress) => { f.days[1].daysAgo = f.days[0].daysAgo; }],
+        ["stale", (f: Progress) => { f.days[0].daysAgo = 15; f.days[1].daysAgo = 18; f.days[2].daysAgo = 24; }],
+        ["gap", (f: Progress) => { f.days[2].daysAgo = 25; }],
+        ["outside window", (f: Progress) => { f.days[2].daysAgo = 31; }],
+        ["unknown session date", (f: Progress) => { f.days[1].daysAgo = null; }],
+        ["partial", (f: Progress) => { f.days[1].status = WorkoutStatus.PARTIAL; }],
+        ["omitted sets", (f: Progress) => { f.days[1].omittedWorkingSets = 1; }],
+        ["uncited day", (f: Progress) => { f.rec.evidenceRefs.pop(); }],
+        ["different baseline", (f: Progress) => { f.days[1].sets[2].rawWeight = 30; }],
+        ["legacy unit", (f: Progress) => { f.days[1].sets[2].unitAssumption = "legacy-kg"; }],
+        ["zero baseline", (f: Progress) => { f.days[0].sets[0].rawWeight = 0; }],
+        ["ambiguous occurrence", (f: Progress) => { f.days[1].occurrences.push({ ...f.days[1].occurrences[0], index: 1 }); }],
+        ["wrong tracking metadata", (f: Progress) => { f.days[1].occurrences[0].trackingType = TrackingType.REPS; }],
+        ["unknown equipment", (f: Progress) => { f.days[1].occurrences[0].equipmentContext = null; }],
+        ["too few performed sets", (f: Progress) => { f.days[1].sets.pop(); }],
+    ] as const)("rejects progression with %s", (_, edit) => rejectProgress(edit, "INSUFFICIENT_EVIDENCE"));
+    it.each([
+        ["multi-step", (f: Progress) => { f.rec.targets.load = load(45, 45); }],
+        ["fractional invented step", (f: Progress) => { f.rec.targets.load = load(41, 41); }],
+        ["range with unavailable midpoint", (f: Progress) => { f.rec.targets.load = load(40, 42.5); }],
+        ["relative ceiling", (f: Progress) => { f.declared.increment = 5; f.rec.targets.load = load(45, 45); }],
+        ["availability ceiling", (f: Progress) => { f.declared.maxLoad = 41; }],
+        ["not an increase", (f: Progress) => { f.rec.targets.load = load(40, 40); }],
+        ["hard final set", (f: Progress) => { f.days[1].sets[2].rpe = 9; }],
+        ["low reserve", (f: Progress) => { f.days[1].sets[2].rir = 1; }],
+        ["invalid RPE", (f: Progress) => { f.days[1].sets[2].rpe = -1; }],
+        ["invalid RIR", (f: Progress) => { f.days[1].sets[2].rir = -1; }],
+        ["unknown effort", (f: Progress) => { f.days[1].sets[2].rpe = f.days[1].sets[2].rir = null; }],
+        ["missed top reps", (f: Progress) => { f.days[1].sets[2].samples[0].reps = 10; }],
+        ["increased reps", (f: Progress) => { f.rec.targets.reps!.max = 13; }],
+        ["missing explicit reps", (f: Progress) => { f.rec.targets.reps = null; }],
+        ["extra sets", (f: Progress) => { f.rec.targets.sets = 4; }],
+        ["shorter rest", (f: Progress) => { f.rec.targets.restSeconds = 60; }],
+        ["shorter than actual rest", (f: Progress) => { f.days[2].sets[2].restSeconds = 120; }],
+        ["historical high fatigue", (f: Progress) => { f.c.providerContext.feedback.recent[0].fatigue = 4; }],
+        ["historical low energy", (f: Progress) => { f.c.providerContext.feedback.recent[0].energy = 2; }],
+        ["discomfort", (f: Progress) => { f.c.providerContext.feedback.recent[0].discomfort = [{ exerciseRef: "exercise1", severity: 1 }]; }],
+        ["other action bypass", (f: Progress) => { f.rec.action = "adjust"; }],
+    ] as const)("rejects progression with %s", (_, edit) => rejectProgress(edit, "UNSAFE_TARGET"));
+});
 function cardioFixture() {
     const f = fixture(); f.c.providerContext.upcomingWorkout.slots = []; f.o.exercises = [];
     f.c.providerContext.upcomingWorkout.cardio = [{ cardioIndex: 0, type: CardioType.WALKING, durationMinutes: 15,

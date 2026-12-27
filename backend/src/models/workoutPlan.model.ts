@@ -6,6 +6,7 @@ import {
     WorkoutPlanSource,
     WorkoutScheduleMode,
     type IWorkoutExerciseOption,
+    type IPlannedLoadProgression,
     type IWorkoutExercise,
     type ICardioOption,
     type ICardioRoutine,
@@ -17,6 +18,18 @@ import {
 } from "../types/workoutPlan.types.ts";
 
 import { MuscleGroup } from "../types/exercise.types.ts";
+import { WorkoutLoadBasis } from "../types/workoutSession.types.ts";
+import { parsePlannedLoadProgression } from "../validators/loadProgression.validator.ts";
+
+const plannedLoadProgressionSchema = new Schema<IPlannedLoadProgression>({
+    equipmentContextId: { type: String, required: true, match: /^[A-Za-z0-9_-]{1,64}$/ },
+    unit: { type: String, required: true, enum: ["kg", "lb"] },
+    basis: { type: String, required: true, enum: Object.values(WorkoutLoadBasis) },
+    increment: { type: Number, required: true },
+    maxLoad: { type: Number, required: true },
+    implementCount: { type: Number, enum: [1, 2, null], default: null },
+}, { _id: false, strict: "throw" });
+
 
 
 // ==================== EXERCISE OPTION ====================
@@ -65,6 +78,17 @@ const workoutExerciseOptionSchema = new Schema<IWorkoutExerciseOption>(
         targetResistance: {
             type: Number,
             min: 0
+        },
+        loadProgression: {
+            type: plannedLoadProgressionSchema,
+            default: undefined,
+            validate: {
+                validator: (value: IPlannedLoadProgression & { toObject?: () => unknown }) => {
+                    try { return !!parsePlannedLoadProgression(value.toObject?.() ?? value); }
+                    catch { return false; }
+                },
+                message: "Invalid equipment load progression configuration"
+            }
         }
     },
     { _id: false }

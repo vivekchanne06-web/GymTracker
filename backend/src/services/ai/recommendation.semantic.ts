@@ -3,14 +3,19 @@ import { WorkoutLoadBasis as Basis, WorkoutStatus } from "../../types/workoutSes
 import type { PreparedAIWorkout } from "./safety.service.ts";
 import { RecommendationValidationError, type ExerciseRecommendation, type CardioRecommendation, type WorkoutRecommendationOutput } from "./recommendation.schema.ts";
 import { validateWorkoutRecommendation } from "./recommendation.validator.ts";
+import { LOAD_PROGRESSION_POLICY as P } from "./progression.policy.ts";
 
-export const RECOMMENDATION_POLICY_VERSION = "recorded-comparable-v1";
+export const RECOMMENDATION_POLICY_VERSION = "recorded-comparable-v2";
 const MAX_AGE_DAYS = 90; // Existing analytics stale-history convention.
 const MAX_REST_SECONDS = 3600; // Existing workout-plan validation limit.
 type Exercise = PreparedAIWorkout["providerContext"]["exercises"][number];
 type Set = Exercise["recent"]["sessions"][number]["sets"][number];
 type Targets = ExerciseRecommendation["targets"];
 type Range = { min: number; max: number };
+type Context = PreparedAIWorkout["providerContext"];
+type Slot = Context["upcomingWorkout"]["slots"][number];
+type Option = Slot["options"][number];
+type Session = Exercise["recent"]["sessions"][number];
 const fail = (code: "INSUFFICIENT_EVIDENCE" | "UNSAFE_TARGET") => { throw new RecommendationValidationError(code); };
 const known = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const recent = (age: number | null) => known(age) && age <= MAX_AGE_DAYS;
@@ -35,7 +40,7 @@ function sessions(exercise: Exercise, rec: ExerciseRecommendation) {
 }
 
 function matchesEquipment(exercise: Exercise, rec: ExerciseRecommendation, set: Set,
-    s: ReturnType<typeof sessions>[number]) {
+    s: Pick<Session, "occurrences">) {
     const o = s.occurrences.find(item => item.index === set.occurrenceIndex)!;
     const t = rec.targets;
     const equipment = o.equipmentContext;
@@ -82,6 +87,107 @@ function physicalReading(set: Set, rec: ExerciseRecommendation): number | null {
         return known(set.rawLeftWeight) && known(set.rawRightWeight) ? Math.min(set.rawLeftWeight, set.rawRightWeight) : null;
     }
     return set.samples.some(p => p.side) || !known(set.rawWeight) ? null : set.rawWeight;
+}
+
+// Validate (never generate) a single model-selected step. Only the owner's
+// upcoming option declares available increments; historic load differences
+// and generic equipment types cannot establish availability.
+function checkLoadIncrease(exercise: Exercise, rec: ExerciseRecommendation, option: Option, slot: Slot, feedback: Context["feedback"]) {
+    const t = rec.targets;
+    const config = option.loadProgression;
+    const load = t.load;
+    if (!load || t.assistanceLevel || t.resistance || t.bandRef || load.basis === Basis.ASSISTANCE) fail("UNSAFE_TARGET");
+    if (!config || config.source !== "owner-declared-equipment" || !config.equipmentContextRef ||
+        config.equipmentContextRef !== t.equipmentContextRef || config.unit !== load!.unit ||
+        config.basis !== load!.basis || config.implementCount !== load!.implementCount ||
+        !known(config.increment) || config.increment <= 0 || !known(config.maxLoad)) fail("INSUFFICIENT_EVIDENCE");
+    const available = config!;
+    const candidate = load!;
+
+    // Recent fatigue/energy and the existing symptom/check-in gates can veto
+    // an increase. Missing optional history is not interpreted as recovery.
+    if (feedback.recent.some(f => known(f.daysAgo) && f.daysAgo <= P.feedbackWindowDays &&
+        ((known(f.fatigue) && f.fatigue >= P.highFatigue) || (known(f.energy) && f.energy <= P.lowEnergy))))
+        fail("UNSAFE_TARGET");
+
+    if (exercise.recent.sessions.some(s => !known(s.daysAgo) &&
+        s.occurrences.some(o => o.equipmentContext === available.equipmentContextRef))) fail("INSUFFICIENT_EVIDENCE");
+    const window = exercise.recent.sessions.filter(s => known(s.daysAgo) && s.daysAgo <= P.historyWindowDays);
+    // A truncated session could hide a low-effort failure or different reading.
+    // Do not cherry-pick from a partially visible projection.
+    if (window.some(s => s.omittedWorkingSets !== 0)) fail("INSUFFICIENT_EVIDENCE");
+    const relevant = window.filter(s => s.occurrences.some(o => o.equipmentContext === available.equipmentContextRef))
+        .sort((a, b) => a.daysAgo! - b.daysAgo!)
+        .slice(0, P.minimumDistinctDays);
+    if (relevant.length !== P.minimumDistinctDays ||
+        new Set(relevant.map(s => s.daysAgo)).size !== P.minimumDistinctDays ||
+        relevant[0].daysAgo! > P.maxDaysSinceLatest ||
+        relevant.some((s, i) => i > 0 && s.daysAgo! - relevant[i - 1].daysAgo! > P.maxGapDays) ||
+        relevant.some(s => s.status !== WorkoutStatus.COMPLETED)) fail("INSUFFICIENT_EVIDENCE");
+
+    const timed = exercise.trackingType === TrackingType.WEIGHT_DURATION;
+    const plannedEffort = timed ? (option.maxDurationSeconds ?? option.minDurationSeconds) : (option.maxReps ?? option.minReps);
+    const effortTarget = timed ? t.durationSeconds : t.reps;
+    const plannedSets = t.sets ?? slot.sets;
+    const actualRest = t.restSeconds ?? option.restSeconds;
+    if (!known(plannedEffort) || plannedEffort <= 0 || !effortTarget ||
+        !Number.isSafeInteger(plannedSets) || plannedSets < 1 || plannedSets > slot.sets ||
+        !known(actualRest) || !known(option.restSeconds) || actualRest < option.restSeconds)
+        fail("UNSAFE_TARGET");
+
+    let baseline: number | undefined;
+    let equipmentWeight: number | undefined;
+    for (const session of relevant) {
+        const occurrences = session.occurrences.filter(o => o.equipmentContext === available.equipmentContextRef);
+        // Two exercise occurrences with different targets/configurations
+        // cannot establish a single repeatable baseline for this option.
+        if (occurrences.length !== 1) fail("INSUFFICIENT_EVIDENCE");
+        const o = occurrences[0];
+        if (!o.metadataMatchesCatalog || o.trackingType !== exercise.trackingType ||
+            o.equipment !== exercise.equipment || o.perSide !== rec.perSide) fail("INSUFFICIENT_EVIDENCE");
+        const sets = session.sets.filter(s => s.occurrenceIndex === o.index);
+        if (sets.length < plannedSets || !sets.some(s => rec.evidenceRefs.includes(s.evidence)))
+            fail("INSUFFICIENT_EVIDENCE");
+        for (const set of sets) {
+            if (!matchesEquipment(exercise, rec, set, session) ||
+                (rec.perSide && (set.symmetricSidesAssumed || set.samples.length !== 2 ||
+                    !set.samples.some(v => v.side === "left") || !set.samples.some(v => v.side === "right") ||
+                    !known(set.rawLeftWeight) || !known(set.rawRightWeight) || !eq(set.rawLeftWeight, set.rawRightWeight))))
+                fail("INSUFFICIENT_EVIDENCE");
+            const reading = physicalReading(set, rec);
+            if (reading === null || reading <= 0 || (baseline !== undefined && !eq(reading, baseline)))
+                fail("INSUFFICIENT_EVIDENCE");
+            baseline = reading!;
+            // A different bar/plate loading configuration invalidates an
+            // otherwise matching raw per-plate reading.
+            if (candidate.basis === Basis.SIDE && !rec.perSide) {
+                if (!known(set.equipmentWeight) || (equipmentWeight !== undefined && !eq(set.equipmentWeight, equipmentWeight)))
+                    fail("INSUFFICIENT_EVIDENCE");
+                equipmentWeight = set.equipmentWeight;
+            }
+            const rpeKnown = known(set.rpe), rirKnown = known(set.rir);
+            if ((!rpeKnown && !rirKnown) ||
+                (set.rpe != null && (!rpeKnown || set.rpe <= 0 || set.rpe > P.maxRpe)) ||
+                (set.rir != null && (!rirKnown || set.rir < P.minRir || set.rir > 10 || !Number.isInteger(set.rir))) ||
+                (t.reps && set.samples.some(v => !known(v.reps) || t.reps!.max > v.reps)) ||
+                (t.durationSeconds && set.samples.some(v => !known(v.seconds) || t.durationSeconds!.max > v.seconds)) ||
+                set.samples.some(v => {
+                    const actual = timed ? v.seconds : v.reps;
+                    return !known(actual) || actual < plannedEffort! || actual < effortTarget!.max;
+                }) ||
+                (known(set.restSeconds) && actualRest < set.restSeconds))
+                fail("UNSAFE_TARGET");
+        }
+    }
+
+    if (baseline === undefined) fail("INSUFFICIENT_EVIDENCE");
+    // No backend-generated target: reject if the AI's chosen exact reading
+    // isn't one available increment, exceeds configured availability or is
+    // above the conservative relative ceiling. No rounding/fallback.
+    const change = candidate.min - baseline!;
+    if (!eq(candidate.min, candidate.max) || change <= 0 || !eq(change, available.increment) ||
+        change > baseline! * P.maxRelativeIncrease + 1e-8 || candidate.max > available.maxLoad + 1e-8)
+        fail("UNSAFE_TARGET");
 }
 
 function checkLoad(exercise: Exercise, rec: ExerciseRecommendation, history: ReturnType<typeof sessions>) {
@@ -159,7 +265,7 @@ function checkAction(rec: ExerciseRecommendation | CardioRecommendation) {
     const t = rec.targets as Partial<Targets>;
     const numeric = Object.entries(t).some(([key, value]) => key !== "equipmentContextRef" && key !== "bandRef" && value !== null);
     if ((!numeric && rec.action !== "no-target" && rec.action !== "collect-data") ||
-        rec.action === "increase-load" ||
+        (rec.action === "increase-load" && (!t.load || t.load.basis === Basis.ASSISTANCE || !("usesSelfReportedStrength" in rec))) ||
         (rec.action === "reduce-load" && (!t.load || t.load.basis === Basis.ASSISTANCE || !("usesSelfReportedStrength" in rec))) ||
         ((rec.action === "increase-reps" || rec.action === "reduce-reps") && !t.reps) ||
         (rec.action === "adjust-sets" && t.sets == null) || (rec.action === "adjust-rest" && t.restSeconds == null) ||
@@ -171,7 +277,7 @@ function checkAction(rec: ExerciseRecommendation | CardioRecommendation) {
 // unsafe advice or prompt-injected material). The model chooses structured
 // actions/targets; explanations are rendered from the accepted action.
 const reasons: Record<ExerciseRecommendation["action"], string> = {
-    "increase-load": "Load increases are not enabled by this policy.",
+    "increase-load": "The AI selected one declared equipment increment after repeated comparable recorded performance.",
     "increase-reps": "The suggested repetition target is within available plan or recorded limits.",
     "maintain": "The AI selected a target within available recorded or planned limits.",
     "reduce-load": "The suggested load is below a cited comparable recorded reading.",
@@ -191,6 +297,7 @@ function explain<T extends ExerciseRecommendation | CardioRecommendation>(rec: T
         ...(rec.action === "collect-data" || rec.action === "no-target" ? ["Available data or safety constraints may limit recommendations."] : []),
         ...("usesSelfReportedStrength" in rec && rec.usesSelfReportedStrength ? ["Self-reported strength is unverified and does not establish a numerical load."] : []),
         ...(t.load || t.resistance || t.assistanceLevel ? ["Valid only for the same recorded load basis, equipment and side configuration."] : []),
+        ...(rec.action === "increase-load" ? ["Confirm the declared equipment increment and availability before use."] : []),
     ];
     return { ...rec, reason: discomfort ? "Recent recorded discomfort limits recommendations for this exercise." : reasons[rec.action],
         limitations, safetyNotes: ["Optional suggestion, not a safety guarantee. Continue manually if the target is unsuitable."] };
@@ -215,7 +322,8 @@ export function validateRecommendationSemantics(value: unknown, prepared: Prepar
         if (discomfort && rec.action !== "no-target") fail("UNSAFE_TARGET");
         checkAction(rec);
         const history = sessions(exercise, rec);
-        checkLoad(exercise, rec, history);
+        if (rec.action === "increase-load") checkLoadIncrease(exercise, rec, option, slot, p.feedback);
+        else checkLoad(exercise, rec, history);
         const cited = history.flatMap(s => s.sets.filter(set => rec.evidenceRefs.includes(set.evidence)));
         if (rec.action === "increase-reps" || rec.action === "reduce-reps") {
             const observedReps = cited.map(s => comparableReps(s, rec.perSide)).filter(known);

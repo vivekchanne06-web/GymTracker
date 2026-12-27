@@ -24,6 +24,7 @@ import {
 } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
+import { WorkoutLoadBasis } from "../../types/workoutSession.types.ts";
 import Profile from "../../models/profile.model.ts";
 
 import {
@@ -135,6 +136,28 @@ describe("Workout Program API", () => {
         await api
             .get(`${path}/${program._id}`)
             .expect(200);
+    });
+
+    it("persists owner-declared load increments, rejects foreign/stale updates and permits clearing", async () => {
+        const api = client(app), other = client(app, await signIn());
+        const config = { equipmentContextId: "rack-1", unit: "kg", basis: WorkoutLoadBasis.TOTAL, increment: 2.5, maxLoad: 100, implementCount: null };
+        const input = programInput();
+        const option = input.days[0].exercises[0].options[0];
+        Object.assign(option, { loadProgression: config });
+        const created = (await api.post(path).send(input).expect(201)).body.data;
+        const stored = await WorkoutProgram.findById(created._id).lean();
+        expect(stored?.days[0].exercises[0].options[0].loadProgression).toEqual(config);
+        expect(created.days[0].exercises[0].options[0].loadProgression).toEqual(config);
+        const update = { ...input, version: created.version, days: created.days };
+        update.days[0].exercises[0].options[0].loadProgression = { ...config, increment: 5 };
+        await other.put(path + "/" + created._id).send(update).expect(404);
+        const updated = (await api.put(path + "/" + created._id).send(update).expect(200)).body.data;
+        expect(updated.version).toBe(created.version + 1);
+        expect(updated.days[0].exercises[0].options[0].loadProgression.increment).toBe(5);
+        await api.put(path + "/" + created._id).send(update).expect(409);
+        const cleared = { ...update, version: updated.version, days: updated.days };
+        cleared.days[0].exercises[0].options[0].loadProgression = null;
+        expect((await api.put(path + "/" + created._id).send(cleared).expect(200)).body.data.days[0].exercises[0].options[0]).not.toHaveProperty("loadProgression");
     });
 
     it("prevents access to another user's program", async () => {

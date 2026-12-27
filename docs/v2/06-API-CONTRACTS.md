@@ -645,3 +645,24 @@ Exercise history and measurement pages accept order=asc or desc and limit=1–50
 The internal `generateValidatedWorkoutRecommendation(owner, consent, prepared, maxCompletionTokens)` boundary accepts only the server-approved checked preparation and consent snapshot. It supplies the fixed prompt/schema to the existing Groq adapter, consumes the safety receipt, and validates the returned JSON before emitting `{ provider, model, usage, latencyMs, promptVersion, policyVersion, recommendation }`. The last field preserves the approved structured targets and evidence references, but explanations are server-rendered and optional suggestions are empty under policy `recorded-comparable-v1`. Never return the raw model output. `INSUFFICIENT_EVIDENCE` and `UNSAFE_TARGET` are redacted semantic failures, not an instruction for a client retry; there is no public generation endpoint yet.
 
 Numerical load/assistance/resistance must be supported by the latest eligible recent comparable recorded working-set session (up to 90 days old), citing an exact matching set and equipment/basis/unit/side/implement or band configuration. Self-reported strength, old PRs, legacy ambiguous weights, planned weights and unrelated feedback do not suffice. Until progression safety bounds and equipment increments are approved, load increases are blocked, paired effort is bounded by the same recorded set, and device-specific assistance/resistance levels can only repeat observed values. Non-load targets remain bounded by relevant plan/recorded evidence; recent exercise-specific discomfort requires a no-target row. These are interim product validation rules, not medical safety guarantees. Unsupported output fails as a whole; local manual tracking remains unchanged.
+
+### Phase 07 — Optional equipment increments and bounded AI load progression
+
+The existing authenticated program create/update requests now accept an optional `days[].exercises[].options[].loadProgression` object. Example synthetic configuration (not a recommended workout):
+
+```json
+{
+  "equipmentContextId": "rack-1",
+  "unit": "kg",
+  "basis": "total-external",
+  "increment": 2.5,
+  "maxLoad": 100,
+  "implementCount": null
+}
+```
+
+Use the same owner-defined equipment context ID as recorded independently for the actual workout exercise. The owner declares that the next regular increment is available through `maxLoad` in the exact raw unit and basis. Per-dumbbell configurations require implementCount 1 or 2; other bases omit it or use null. Positive finite increment and maximum (up to six fractional digits and 10,000 raw units as a data-quality bound) are required. Unknown properties, malformed IDs, incompatible catalogue/tracking/basis options, assistance, band/device-level resistance and unrecognized units are rejected. Added bodyweight requires kg and non-per-side work. Omit or set null to clear on full program replacement. Existing plan version checks, ownership, duplication, archival and snapshot semantics apply; declaration updates change the plan version. No default increment, new catalogue endpoint, or automatic copying to actual workout sets.
+
+Provider context `fixed-recent-lifetime-v4` projects the per-option declaration as `{ source: "owner-declared-equipment", equipmentContextRef, unit, basis, implementCount, increment, maxLoad }` or null. Raw equipment IDs are never transmitted. The consent disclosure now explicitly includes these availability fields, producing a new fingerprint; older grants must be renewed before any new inference.
+
+Prompt `gymtracker-workout-prompt-v2` / policy `recorded-comparable-v2` can accept an AI-selected `increase-load` for ordinary physical loading with a matching declaration and three distinct complete recent comparable training days within 30 days, each cited, with the latest no older than 14 days and no gaps over 14 days. All matching visible working sets must use the same positive raw reading/configuration, meet planned upper reps/duration and the proposed effort, and have RPE <= 8 or RIR >= 2 (both when present). Reject missing or inconsistent effort, partial/truncated history, ambiguous bilateral/bar configuration, recent discomfort/high fatigue/low energy, and simultaneous increases in sets or paired reps/duration or reductions in planned/recorded rest. Accept only a single exact model-selected load one declared increment above the shared reading, <= declared max and <= 10% above that reading. These intentionally restrictive validation bounds are product rules, not an exercise prescription or a guarantee. The backend neither calculates a recommendation nor rounds, silently repairs or retries rejected output. Increments are user-declared and must be confirmed available before use; no model-only estimate, physical-assistance increase, or device-resistance increase. A missing declaration leaves existing maintain/reduce/null behavior available. No public generation route yet.
