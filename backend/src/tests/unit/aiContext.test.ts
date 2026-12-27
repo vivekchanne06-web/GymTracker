@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
+import { validateWorkoutRecommendation } from "../../services/ai/recommendation.validator.ts";
+import { RECOMMENDATION_SCHEMA_VERSION, type WorkoutRecommendationOutput } from "../../services/ai/recommendation.schema.ts";
 import { buildUpcomingWorkoutContext, AI_CONTEXT_LIMITS } from "../../services/ai/context.builder.ts";
 import { getProfile } from "../../services/profile.service.ts";
 import { getCurrentWorkoutSchedule, getNextScheduledWorkout } from "../../services/workoutSchedule.service.ts";
@@ -122,9 +124,9 @@ describe("fixed recent/lifetime AI context builder", () => {
     it("combines recent actual sets, lifetime old PRs, upcoming options and self-reported vs calculated data", async () => {
         const result = await buildUpcomingWorkoutContext(String(owner), now);
         const { providerContext: p, localOnly: l } = result;
-        expect(p.contextVersion).toBe("fixed-recent-lifetime-v2");
+        expect(p.contextVersion).toBe("fixed-recent-lifetime-v3");
         expect(p.upcomingWorkout.inDays).toBe(1);
-        expect(p.upcomingWorkout.slots[0].options.map((v) => v.exerciseRef)).toEqual(["exercise1", "exercise2"]);
+        expect(p.upcomingWorkout.slots[0].options.map((v) => [v.optionIndex, v.exerciseRef])).toEqual([[0, "exercise1"], [1, "exercise2"]]);
         expect(p.upcomingWorkout.slots[0].options[0].targetWeightUnit).toBeNull();
         expect(p.profile.goals).toEqual(profile.fitnessGoals);
         expect(p.profile.trainingExperience).toBe("intermediate");
@@ -155,6 +157,32 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(getStrengthProfile).toHaveBeenCalledWith(String(owner), privateSlug);
         expect(getExercisesBySlugs).toHaveBeenCalledWith(String(owner), [bench.slug, privateSlug]);
         expect(getWorkoutHistory).toHaveBeenCalledWith(String(owner), 1, 5, "performed");
+    });
+
+    it("binds a complete recommendation directly to the real builder projection and evidence map", async () => {
+        const built = await buildUpcomingWorkoutContext(String(owner), now);
+        const p = built.providerContext;
+        const output: WorkoutRecommendationOutput = {
+            schemaVersion: RECOMMENDATION_SCHEMA_VERSION, cardio: [], optionalSuggestions: [],
+            exercises: p.upcomingWorkout.slots.flatMap(slot => slot.options.map(option => {
+                const exercise = p.exercises.find(e => e.ref === option.exerciseRef)!;
+                return {
+                    slotIndex: slot.slotIndex, optionIndex: option.optionIndex, exerciseRef: option.exerciseRef,
+                    trackingType: exercise.trackingType, perSide: option.perSide, usesSelfReportedStrength: false,
+                    action: "no-target", reason: "Synthetic target binding test.", limitations: [], safetyNotes: [],
+                    evidenceRefs: exercise.recent.sessions[0]?.sets.map(set => set.evidence) ?? [],
+                    targets: {
+                        load: null, reps: null, sets: null, restSeconds: null, durationSeconds: null, distanceKm: null,
+                        speedKmh: null, paceSecondsPerKm: null, inclinePercent: null, resistance: null, assistanceLevel: null,
+                        equipmentContextRef: null, bandRef: null,
+                    },
+                };
+            })),
+        };
+        expect(validateWorkoutRecommendation(output, built)).toEqual(output);
+        expect(output.exercises).toHaveLength(2);
+        output.exercises[1].evidenceRefs = output.exercises[0].evidenceRefs;
+        expect(() => validateWorkoutRecommendation(output, built)).toThrow(expect.objectContaining({ code: "INVALID_EVIDENCE" }));
     });
 
     it("projects only relevant provisional readings without changing actual or lifetime evidence", async () => {
@@ -238,6 +266,7 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(p.endurance[0]).toMatchObject({ type: "Running", segments: 2, totalSeconds: 2700, totalDistanceKm: 6 });
         expect(p.endurance[1]).toMatchObject({ type: "Walking", segments: 0, recent: [] });
         expect(p.exercises).toEqual([]);
+        expect(p.upcomingWorkout.cardio.map(o => o.cardioIndex)).toEqual([0, 1]);
         expect(getStrengthProfile).not.toHaveBeenCalled();
         expect(JSON.stringify(p)).not.toContain(privateText);
     });

@@ -61,6 +61,14 @@ The optional `performedOn` is a real local calendar date (YYYY-MM-DD), no later 
 
 Responses and owner exports include the structured entries with server-derived `source: "self-reported"`, `trackingType`, `equipment`, `exerciseType` and `perSide` metadata. Do not include these read-only fields in a write request. Existing free-form `previousStrength` stays unchanged and never becomes model-facing text. These provisional observations are not workouts, sets, PRs or verified performance. No AI request is made by profile or onboarding writes.
 
+### Phase 07 — Internal recommendation output contract (not an HTTP API yet)
+
+The strict Groq JSON schema `gymtracker_workout_recommendation_v1` and its derived TypeScript type `WorkoutRecommendationOutput` define version `workout-targets-v1` with required `schemaVersion`, `exercises`, `cardio` and `optionalSuggestions`. The response binds each exercise alternative to `slotIndex` + `optionIndex` + `exerciseRef`, with catalog tracking mode and planned per-side flag. Separate cardio rows bind `cardioIndex` + `type`. All indexes are zero-based in the exact upcoming-workout context, not persistent database IDs. Repeated exercises/types in different positions receive separate rows. Missing or duplicate options invalidate the whole output; all alternatives are choices, not cumulative workout volume.
+
+Each row contains action, reason, evidence references, limitations and safety notes. Exercise rows also contain a self-report usage flag and nullable targets for load (range, kg/lb, load basis, implement count), repetitions, sets, rest seconds, duration seconds, distance km, speed km/h, pace seconds/km, incline percent, resistance, assistance level and request-local equipment/band context. Separate cardio rows use duration/distance/speed/pace/incline/resistance. Numeric ranges are `{ "min": number, "max": number }` (equal endpoints express a single value). Reps/duration are integer range endpoints; sets/rest seconds are nullable integers. Every inapplicable or unsupported target must be null, not omitted, zero-filled or guessed. The `no-target` action requires all targets null. Optional suggested program changes remain non-executable text.
+
+The shape and plan binding are validated locally; a valid response is still untrusted and cannot be saved, displayed or applied until the recommendation policy, workout-safety gates, consent and current-context revalidation are implemented. No public recommendation endpoint or API response finalization at this checkpoint.
+
 ### Implemented fitness routes
 
 Paths below are relative to `/api/v1`. Route parameters beginning with a colon are placeholders. The shared exercise library is readable by authenticated users; Phase 03 also adds private exercises. Performance results, plans, workouts and derived views are private to the authenticated user.

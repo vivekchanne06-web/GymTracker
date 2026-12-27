@@ -14,7 +14,7 @@ import { FitnessGoal } from "../../types/profile.types.ts";
 import { formulaVersion, observed, working } from "../../utils/analytics.ts";
 import { getLocalDate, isLocalDate } from "../../utils/workoutDate.ts";
 
-export const AI_CONTEXT_VERSION = "fixed-recent-lifetime-v2";
+export const AI_CONTEXT_VERSION = "fixed-recent-lifetime-v3";
 export const AI_CONTEXT_LIMITS = {
     recentSessions: 5,
     workingSetsPerSession: 6,
@@ -357,8 +357,8 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
                 muscles: day.muscleGroups,
                 slots: day.exercises.map((slot, index) => ({
                     slotIndex: index, sets: slot.sets, warmupSets: slot.warmupSets ?? 0,
-                    options: slot.options.map((o) => ({
-                        exerciseRef: exerciseRefs.get(o.exerciseSlug)!,
+                    options: slot.options.map((o, optionIndex) => ({
+                        optionIndex, exerciseRef: exerciseRefs.get(o.exerciseSlug)!,
                         minReps: o.minReps ?? null, maxReps: o.maxReps ?? null,
                         minDurationSeconds: o.minDuration ?? null, maxDurationSeconds: o.maxDuration ?? null,
                         restSeconds: o.restSeconds, perSide: o.perSide,
@@ -367,8 +367,8 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
                         targetDistance: o.targetDistance ?? null, targetResistance: o.targetResistance ?? null,
                     })),
                 })),
-                cardio: cardio.map((o) => ({
-                    type: o.type, intensity: o.intensity, durationMinutes: o.durationMinutes ?? null,
+                cardio: cardio.map((o, cardioIndex) => ({
+                    cardioIndex, type: o.type, intensity: o.intensity, durationMinutes: o.durationMinutes ?? null,
                     speedKmh: o.speed ?? null, inclinePercent: o.incline ?? null, resistance: o.resistance ?? null,
                 })),
             },
