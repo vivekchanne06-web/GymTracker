@@ -21,7 +21,7 @@ import {
 import {
     WorkoutStatus,
     WorkoutSkipAction,
-    WorkoutStartMode
+    WorkoutStartMode, WorkoutLoadBasis
 } from "../../types/workoutSession.types.ts";
 
 import {
@@ -163,6 +163,19 @@ describe("V2 Workout Program Sessions", () => {
         expect(stats.adherencePercent).toBeNull();
         expect(stats.scheduled).toBe(1);
         expect((await api.get("/api/analytics/muscle-groups?range=current-week").expect(200)).body.data.result.planCoverage.planned).toHaveLength(2);
+    });
+
+    it("snapshots declared increment availability without claiming that equipment was actually used", async () => {
+        const api = client(app);
+        const original = await createActiveProgram();
+        const config = { equipmentContextId: "rack-1", unit: "kg", basis: WorkoutLoadBasis.TOTAL, increment: 2.5, maxLoad: 100, implementCount: null };
+        original.days[0].exercises[0].options[0].loadProgression = config;
+        const updated = (await api.put(programPath + "/" + original._id).send(original).expect(200)).body.data;
+        const session = (await api.post(workoutPath + "/start").expect(200)).body.data;
+        expect(session.planVersion).toBe(updated.version);
+        expect(session.planSnapshot.day.exercises[0].options[0].loadProgression).toEqual(config);
+        expect(session.exercises[0]).not.toHaveProperty("equipmentContextId");
+        expect(session.exercises[0].sets.every((s: { weight?: number }) => s.weight === undefined)).toBe(true);
     });
 
     it("starts a scheduled workout with a snapshot and advances after completion", async () => {

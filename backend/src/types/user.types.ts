@@ -9,6 +9,15 @@ export enum UserStatus {
     PENDING_DELETION = "pendingDeletion"
 }
 
+// Latest explicit AI consent state. The revision is an optimistic concurrency
+// token, distinct from the disclosure version. No fitness content is stored here.
+export interface AIRecommendationConsent {
+    revision: number;
+    disclosureVersion: string | null;
+    grantedAt: Date | null;
+    revokedAt: Date | null;
+}
+
 export interface IUser {
     googleId: string;
     name: string;
@@ -18,6 +27,8 @@ export interface IUser {
 
     role: UserRole;
     status: UserStatus;
+
+    aiRecommendationConsent?: AIRecommendationConsent;
 
     emailVerifiedAt: Date;
     lastLoginAt?: Date;

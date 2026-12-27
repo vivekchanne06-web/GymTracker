@@ -21,6 +21,7 @@ import workoutSessionRoutes from "./routes/workoutSession.routes.ts";
 import workoutCalendarRoutes from "./routes/workoutCalendar.routes.ts";
 import workoutHistoryRoutes from "./routes/workoutHistory.routes.ts";
 import profileRoutes from "./routes/profile.routes.ts";
+import aiRoutes from "./routes/ai.routes.ts";
 import bodyMeasurementRoutes from "./routes/bodyMeasurement.routes.ts";
 import bodyAnalyticsRoutes from "./routes/bodyAnalytics.routes.ts";
 import analyticsRoutes from "./routes/analytics.routes.ts";
@@ -107,6 +108,7 @@ api.use((_req, res, next) => {
     next();
 });
 api.use("/", profileRoutes);
+api.use("/ai", aiRoutes);
 api.use("/exercises", exerciseRoutes);
 api.use("/custom-exercises", customExerciseRoutes);
 

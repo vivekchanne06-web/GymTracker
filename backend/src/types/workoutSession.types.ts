@@ -1,3 +1,4 @@
+import type { WorkoutRecommendationLink } from "./aiRecommendation.types.ts";
 import type { Types } from "mongoose";
 import type { MuscleGroup, Equipment, ExerciseType, TrackingType } from "./exercise.types.ts";
 import type {
@@ -164,6 +165,7 @@ export interface IWorkoutSession {
     planName?: string;
     workoutPlanId?: Types.ObjectId;
     planSnapshot?: IWorkoutPlanSnapshot;
+    aiRecommendationLink?: WorkoutRecommendationLink;
     split: string;
     day: number;
     status: WorkoutStatus;

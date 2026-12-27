@@ -87,7 +87,7 @@ export async function openBrowser(url) {
                 if(await evaluate("Boolean("+expression+")")) return;
                 await delay(100);
             }
-            throw Error("Timed out waiting for "+expression+"\n"+await evaluate("document.body.innerText.slice(0,600)"));
+            throw Error("Timed out waiting for "+expression+"\n"+await evaluate("document.body?.innerText.slice(0,600) ?? ''"));
         }
         // Target the actual test page after attaching. Windows can open a second startup tab.
         await send("Page.enable");

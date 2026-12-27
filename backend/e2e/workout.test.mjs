@@ -100,7 +100,7 @@ test("production shell, private API and training journal in Chromium", { timeout
         }
         await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     }
-    async function has(value) { await wait("document.body.innerText.includes(" + JSON.stringify(value) + ")"); }
+    async function has(value) { await wait("document.body?.innerText.includes(" + JSON.stringify(value) + ")"); }
     async function visit(path) {
         const anchor = `[...document.querySelectorAll('a')].find(a => a.getAttribute('href') === ${JSON.stringify(path)} && a.getClientRects().length)`;
         if (!await evaluate("Boolean(" + anchor + ")")) await button("More");

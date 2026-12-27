@@ -3,8 +3,17 @@ import mongoose, { Schema } from "mongoose";
 import {
     UserRole,
     UserStatus,
-    type IUser
+    type IUser, type AIRecommendationConsent
 } from "../types/user.types.ts";
+
+import { isStoredAIConsent } from "../services/ai/consent.policy.ts";
+
+const aiConsentSchema = new Schema<AIRecommendationConsent>({
+    revision: { type: Number, required: true, min: 1, max: Number.MAX_SAFE_INTEGER, validate: Number.isSafeInteger },
+    disclosureVersion: { type: String, default: null, match: /^[a-zA-Z0-9_-]{1,80}$/ },
+    grantedAt: { type: Date, default: null },
+    revokedAt: { type: Date, default: null },
+}, { _id: false, strict: "throw" });
 
 const userSchema = new Schema<IUser>(
     {
@@ -50,6 +59,10 @@ const userSchema = new Schema<IUser>(
             enum: Object.values(UserStatus),
             default: UserStatus.ACTIVE,
             required: true
+        },
+        // Absence is disabled. Do not load consent during ordinary auth lookups.
+        aiRecommendationConsent: {
+            type: aiConsentSchema, default: undefined, select: false, validate: isStoredAIConsent,
         },
         emailVerifiedAt: {
             type: Date,

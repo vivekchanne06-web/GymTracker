@@ -1,5 +1,7 @@
 import { captureSchedule } from "./analytics/schedule.ts";
 import Profile from "../models/profile.model.ts";
+import { getLocalDate } from "../utils/workoutDate.ts";
+import { validatePreviousStrengthEntries } from "../validators/previousStrength.validator.ts";
 import { getLatestBodyMeasurement } from "./bodyMeasurement.service.ts";
 
 export const getProfile = async (userId: string) =>
@@ -77,6 +79,13 @@ export const saveProfile = async (
     const changes = changesFor(input, mode === "preferences");
     if (mode === "onboarding" && input && typeof input === "object" && "preferences" in input) {
         Object.assign(changes, changesFor(input.preferences, true));
+    }
+    if (mode !== "preferences" && input && typeof input === "object" && Object.hasOwn(input, "previousStrengthEntries")) {
+        const timezone = changes["preferences.timezone"] as string | undefined ??
+            (await getPreferences(userId)).timezone;
+        changes.previousStrengthEntries = await validatePreviousStrengthEntries(
+            userId, (input as Record<string, unknown>).previousStrengthEntries, getLocalDate(timezone)
+        );
     }
     const required = ["name", "height", "dateOfBirth", "fitnessGoals"];
     if (!Object.keys(changes).length ||

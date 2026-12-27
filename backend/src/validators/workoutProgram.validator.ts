@@ -1,5 +1,6 @@
 import { Types, isObjectIdOrHexString } from "mongoose";
 import { MuscleGroup } from "../types/exercise.types.ts";
+import { parsePlannedLoadProgression } from "./loadProgression.validator.ts";
 
 import {
     CardioType,
@@ -165,7 +166,8 @@ export function validateWorkoutExerciseSlots(
                 targetDistance,
                 targetResistance,
                 restSeconds,
-                perSide: option.perSide
+                perSide: option.perSide,
+                loadProgression: parsePlannedLoadProgression(option.loadProgression)
             };
         });
 

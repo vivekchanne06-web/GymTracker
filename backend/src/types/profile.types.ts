@@ -1,4 +1,6 @@
 import type { Types } from "mongoose";
+import type { Equipment, ExerciseType, TrackingType } from "./exercise.types.ts";
+import type { WorkoutLoadBasis } from "./workoutSession.types.ts";
 
 export enum FitnessGoal {
     FAT_LOSS = "Fat Loss",
@@ -36,6 +38,24 @@ export interface ScheduleEpoch {
     weekdays: number[];
     paused: boolean;
 }
+// One provisional reading, never a workout set or a calculated record.
+export interface PreviousStrengthEntry {
+    exerciseSlug: string;
+    source: "self-reported";
+    trackingType: TrackingType;
+    equipment: Equipment;
+    exerciseType: ExerciseType;
+    perSide: boolean;
+    performedOn?: string;
+    weight?: number;
+    loadUnit?: "kg" | "lb";
+    loadBasis?: WorkoutLoadBasis;
+    reps?: number;
+    durationSeconds?: number;
+    distanceKm?: number;
+    resistance?: number;
+}
+
 export interface IProfile {
     scheduleHistory?: ScheduleEpoch[];
     userId: Types.ObjectId;
@@ -55,6 +75,7 @@ export interface IProfile {
     trainingPreferences?: string;
     existingRoutine?: string;
     previousStrength?: string;
+    previousStrengthEntries?: PreviousStrengthEntry[];
     preferences: Preferences;
     onboardingCompleted: boolean;
     activeWorkoutPlanId?: Types.ObjectId | null;

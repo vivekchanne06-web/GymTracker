@@ -63,6 +63,7 @@ export const getWorkoutHistory = async (
   limit: number = 10,
   status: WorkoutStatus | "all" | "performed" = WorkoutStatus.COMPLETED,
   options: WorkoutHistoryFilters = {},
+  includeSourceRevision = false, // internal AI evidence binding only; never a query option
 ) => {
   // Validate pagination
   if (!Number.isSafeInteger(page) || page < 1) {
@@ -91,7 +92,7 @@ export const getWorkoutHistory = async (
           "workoutPlanId workoutDayId planVersion " +
           "localDate timezone startedAt completedAt cancelledAt startMode " +
           "notes feedback skipReason skipAction " +
-          "advancesRotation rescheduledTo",
+          "advancesRotation rescheduledTo" + (includeSourceRevision ? " __v aiRecommendationLink" : ""),
       )
       .sort({ startedAt: -1, _id: -1 })
       .skip(skip)

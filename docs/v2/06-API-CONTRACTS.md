@@ -38,6 +38,96 @@ Use ISO date strings, a timezone such as `Asia/Kolkata`, and `metric` or `imperi
 
 The latest measurement is returned under `measurement` in the profile/onboarding view. Send `weight` in kg, profile `height` in cm, and waist and other circumferences in inches. The API accepts `restDays: []` for no fixed rest days. The completion flag persists on the profile. The AI split preference records intent for a future feature.
 
+### Phase 07 — Optional self-reported previous strength
+
+`PUT/PATCH /profile` and `PATCH /onboarding` accept optional `previousStrengthEntries` (maximum 50 distinct exercise slugs). Omit the field to preserve existing entries; send an empty list to clear it; a nonempty list replaces the previous list atomically with the other profile fields. It is not a preferences field. Example (use a valid exercise slug from the owner's catalog):
+
+```json
+{
+  "previousStrengthEntries": [
+    {
+      "exerciseSlug": "barbell-bench-press",
+      "weight": 60,
+      "loadUnit": "kg",
+      "loadBasis": "total-external",
+      "reps": 8,
+      "performedOn": "2026-06-30"
+    }
+  ]
+}
+```
+
+The optional `performedOn` is a real local calendar date (YYYY-MM-DD), no later than today in the profile timezone. Omission means age is unknown. Values must be finite JSON numbers; reps are positive integers and duration is in seconds, distance in km. Required metric combinations follow the catalog tracking mode: weight + reps; reps; duration; weight + duration; duration + distance; duration + resistance; resistance + reps. Bodyweight/calisthenics reps or duration can optionally report a loaded or assisted reading. A weight requires explicit `loadUnit` (`kg` or `lb`) and compatible `loadBasis` (`total-external`, `per-dumbbell`, `per-side`, `added-bodyweight`, `assistance`). No inferred implement count, assistance, machine equivalence, individual side or conversions. Validation bounds are data sanity checks, not recommendations: weight 0–3000 in the stated unit, reps 1–10000, duration 1–86400 seconds, distance 0–1000 km, resistance 0–10000 (equipment-specific). Extraneous fields and unavailable exercise slugs are rejected with HTTP 400.
+
+Responses and owner exports include the structured entries with server-derived `source: "self-reported"`, `trackingType`, `equipment`, `exerciseType` and `perSide` metadata. Do not include these read-only fields in a write request. Existing free-form `previousStrength` stays unchanged and never becomes model-facing text. These provisional observations are not workouts, sets, PRs or verified performance. No AI request is made by profile or onboarding writes.
+
+### Phase 07 — Internal recommendation output contract (not an HTTP API yet)
+
+The strict Groq JSON schema `gymtracker_workout_recommendation_v1` and its derived TypeScript type `WorkoutRecommendationOutput` define version `workout-targets-v1` with required `schemaVersion`, `exercises`, `cardio` and `optionalSuggestions`. The response binds each exercise alternative to `slotIndex` + `optionIndex` + `exerciseRef`, with catalog tracking mode and planned per-side flag. Separate cardio rows bind `cardioIndex` + `type`. All indexes are zero-based in the exact upcoming-workout context, not persistent database IDs. Repeated exercises/types in different positions receive separate rows. Missing or duplicate options invalidate the whole output; all alternatives are choices, not cumulative workout volume.
+
+Each row contains action, reason, evidence references, limitations and safety notes. Exercise rows also contain a self-report usage flag and nullable targets for load (range, kg/lb, load basis, implement count), repetitions, sets, rest seconds, duration seconds, distance km, speed km/h, pace seconds/km, incline percent, resistance, assistance level and request-local equipment/band context. Separate cardio rows use duration/distance/speed/pace/incline/resistance. Numeric ranges are `{ "min": number, "max": number }` (equal endpoints express a single value). Reps/duration are integer range endpoints; sets/rest seconds are nullable integers. Every inapplicable or unsupported target must be null, not omitted, zero-filled or guessed. The `no-target` action requires all targets null. Optional suggested program changes remain non-executable text.
+
+The shape and plan binding are validated locally; a valid response is still untrusted and cannot be saved, displayed or applied until the recommendation policy, workout-safety gates, consent and current-context revalidation are implemented. No public recommendation endpoint or API response finalization at this checkpoint.
+
+### Phase 07 — Versioned AI consent (implemented)
+
+Authenticated routes (relative to `/api/v1`; existing `/api` alias also supported):
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/ai/consent` | Return the current server disclosure and effective account consent state |
+| PUT | `/ai/consent` | Explicitly accept that exact disclosure at the current state revision |
+| DELETE | `/ai/consent` | Revoke AI consent; no body or an empty JSON object |
+
+All routes use the existing authenticated owner, CSRF/origin checks, API rate limit and no-store headers. Query parameters are not accepted. There is no consent on signup/onboarding and `preferAiSplit` cannot grant it. A nonexistent consent record returns `enabled:false`, `status:"not-granted"`, `revision:0`. Other states are `granted`, `revoked` and `renewal-required` (accepted a different disclosure version). Every response returns current `disclosure` and `state`: effective `enabled`, status, revision, acceptedVersion, grantedAt and revokedAt. Presence of a prior grant is not permission when its version differs or it is revoked.
+
+To grant consent, the client must first display the current disclosure and send only these fields after an explicit affirmative action (substitute the exact version and revision from GET):
+
+```json
+{
+  "accepted": true,
+  "disclosureVersion": "<current disclosure.version>",
+  "expectedRevision": 0
+}
+```
+
+No client-supplied owner, consent timestamps or grant record is accepted. Granting an already-current grant at its current revision is a no-op. Every explicit revocation advances its revision (even from the initial disabled state), invalidating any stale grant request. Refresh the state before regranting. Invalid request returns HTTP 400 (`INVALID_INPUT`); a stale disclosure or revision returns 409 (`VERSION_MISMATCH` or `STATE_CHANGED`); inactive account or absent permission returns 403 (`ACCOUNT_UNAVAILABLE` or `CONSENT_REQUIRED`); unreadable/malformed persisted state or storage failure returns 503 (`UNAVAILABLE`). Auth/CSRF failures retain existing API conventions. No inference route is implemented here.
+
+Consent is shared across the same user's devices and independent of their routine preferences or profile. The last consent record is in the authenticated profile export under `account.aiRecommendationConsent` when present, is excluded from normal account/auth projections, and is removed with the account. Revocation does not delete workout records or recall requests already transmitted to Groq. It does not certify provider data deletion.
+
+### Phase 07 — Required current safety check-in
+
+`GET /api/v1/ai/check-in` (also the existing `/api/ai/check-in` alias) requires the authenticated active owner's current AI consent. It returns `data.form` with the version, question definitions, allowed answers and explanation, and `data.target` with the server-resolved next program/day, current plan version and scheduled date. No query parameters or client-selected plan IDs; no exercise-history scan, record write, or model call. Fetching the form is not authorization.
+
+The future generation endpoint will accept the check-in **inline with each new inference request**, not through a standalone submission/storage endpoint. Example shape (use the exact returned target, including version zero when applicable):
+
+```json
+{
+  "version": "workout-check-in-v1",
+  "target": {
+    "programId": "<upcoming program id>",
+    "dayId": "<upcoming day id>",
+    "planVersion": 0,
+    "scheduledDate": "<upcoming local date>"
+  },
+  "fatigue": "moderate",
+  "recovery": "fair",
+  "symptoms": {
+    "chestPainOrPressure": "no",
+    "unusualBreathlessness": "no",
+    "dizzinessOrFaintness": "no",
+    "significantPainOrInjury": "no",
+    "otherConcerningSymptoms": "no"
+  }
+}
+```
+
+The user must answer about their current state. Fatigue accepts low/moderate/high/unsure; recovery good/fair/poor/unsure; each symptom no/yes/unsure. All exact fields required, no coercion, free text, client timestamps, owner, defaults or missing answers. The local gate pauses inference for any positive concerning symptom, any uncertain response, high fatigue or poor recovery; these are deliberately conservative availability rules, not medical screening/clearance or exercise prescriptions. Manual tracking remains available, and a pass does not imply safe exercise or that historical discomfort has resolved. Current answers apply at generation time, not as clearance for a future scheduled date.
+
+Errors: 400 `CHECK_IN_REQUIRED` or `INVALID_CHECK_IN`; 409 `CHECK_IN_VERSION_CHANGED`, `CHECK_IN_TARGET_CHANGED`, `CHECK_IN_CONTEXT_CHANGED`, `CHECK_IN_EXPIRED`, `CHECK_IN_USED`, or `NO_UPCOMING_WORKOUT`; 422 `CHECK_IN_CONCERN`, `CHECK_IN_UNCONFIRMED`, or `CHECK_IN_READINESS_DEFERRED`; 503 `CHECK_IN_UNAVAILABLE`. Standard consent/authorization failures still apply. Safety errors carry generic guidance/code without any raw answers. A failed check-in does not create or invalidate workout records.
+
+Internally `prepareCheckedWorkoutContext` must validate consent, complete current answers and current scheduled target before expensive history assembly. It binds the completed server-side projection, consent revision and target to a single-use, five-minute receipt, rechecked before/after the provider request. This receipt and all check-in answers remain local; there is no persisted submission, browser receipt, provider payload field, or public inference endpoint in this checkpoint. Existing consent disclosure is unchanged because external data scope is unchanged. Fresh answers are required for explicit regeneration, including after a failed inference attempt.
+
 ### Implemented fitness routes
 
 Paths below are relative to `/api/v1`. Route parameters beginning with a colon are placeholders. The shared exercise library is readable by authenticated users; Phase 03 also adds private exercises. Performance results, plans, workouts and derived views are private to the authenticated user.
@@ -549,3 +639,81 @@ Paths below are relative to /api/v1 or the existing /api alias. Successful reads
 Use range=current-week, previous-week, current-month, last-7, last-30, last-90, last-180 or last-365. Alternatively provide inclusive from and to dates in YYYY-MM-DD. Reports default to 30 local days with a 366-day maximum. History, exercise profiles and measurement progress allow older windows. Use programId and exerciseSlug on applicable reports. Historical reads support a UTC asOf timestamp ending in Z. See [replay limitations](08-ANALYTICS.md).
 
 Exercise history and measurement pages accept order=asc or desc and limit=1–50, default 20 descending. Repeat the same filters with the returned cursor until null. Cursors use date milliseconds and an ID tie-breaker. Detailed exercise and export pages can end early around 4 MiB. The first item is always eligible. Aggregate scans have time limits and a 10,000-document budget including comparison windows. Narrow the query on overflow. A maximum of 500 comparison groups and 500 record keys per group applies. Zero matching rows produce empty lists, zero counts and unavailable observed metrics. The existing client does not yet consume these additions.
+
+### Phase 07 — Internal prompt and semantic validation checkpoint
+
+The internal `generateValidatedWorkoutRecommendation(owner, consent, prepared, maxCompletionTokens)` boundary accepts only the server-approved checked preparation and consent snapshot. It supplies the fixed prompt/schema to the existing Groq adapter, consumes the safety receipt, and validates the returned JSON before emitting `{ provider, model, usage, latencyMs, promptVersion, policyVersion, recommendation }`. The last field preserves the approved structured targets and evidence references, but explanations are server-rendered and optional suggestions are empty under policy `recorded-comparable-v1`. Never return the raw model output. `INSUFFICIENT_EVIDENCE` and `UNSAFE_TARGET` are redacted semantic failures, not an instruction for a client retry; there is no public generation endpoint yet.
+
+Numerical load/assistance/resistance must be supported by the latest eligible recent comparable recorded working-set session (up to 90 days old), citing an exact matching set and equipment/basis/unit/side/implement or band configuration. Self-reported strength, old PRs, legacy ambiguous weights, planned weights and unrelated feedback do not suffice. Until progression safety bounds and equipment increments are approved, load increases are blocked, paired effort is bounded by the same recorded set, and device-specific assistance/resistance levels can only repeat observed values. Non-load targets remain bounded by relevant plan/recorded evidence; recent exercise-specific discomfort requires a no-target row. These are interim product validation rules, not medical safety guarantees. Unsupported output fails as a whole; local manual tracking remains unchanged.
+
+### Phase 07 — Optional equipment increments and bounded AI load progression
+
+The existing authenticated program create/update requests now accept an optional `days[].exercises[].options[].loadProgression` object. Example synthetic configuration (not a recommended workout):
+
+```json
+{
+  "equipmentContextId": "rack-1",
+  "unit": "kg",
+  "basis": "total-external",
+  "increment": 2.5,
+  "maxLoad": 100,
+  "implementCount": null
+}
+```
+
+Use the same owner-defined equipment context ID as recorded independently for the actual workout exercise. The owner declares that the next regular increment is available through `maxLoad` in the exact raw unit and basis. Per-dumbbell configurations require implementCount 1 or 2; other bases omit it or use null. Positive finite increment and maximum (up to six fractional digits and 10,000 raw units as a data-quality bound) are required. Unknown properties, malformed IDs, incompatible catalogue/tracking/basis options, assistance, band/device-level resistance and unrecognized units are rejected. Added bodyweight requires kg and non-per-side work. Omit or set null to clear on full program replacement. Existing plan version checks, ownership, duplication, archival and snapshot semantics apply; declaration updates change the plan version. No default increment, new catalogue endpoint, or automatic copying to actual workout sets.
+
+Provider context `fixed-recent-lifetime-v4` projects the per-option declaration as `{ source: "owner-declared-equipment", equipmentContextRef, unit, basis, implementCount, increment, maxLoad }` or null. Raw equipment IDs are never transmitted. The consent disclosure now explicitly includes these availability fields, producing a new fingerprint; older grants must be renewed before any new inference.
+
+Prompt `gymtracker-workout-prompt-v2` / policy `recorded-comparable-v2` can accept an AI-selected `increase-load` for ordinary physical loading with a matching declaration and three distinct complete recent comparable training days within 30 days, each cited, with the latest no older than 14 days and no gaps over 14 days. All matching visible working sets must use the same positive raw reading/configuration, meet planned upper reps/duration and the proposed effort, and have RPE <= 8 or RIR >= 2 (both when present). Reject missing or inconsistent effort, partial/truncated history, ambiguous bilateral/bar configuration, recent discomfort/high fatigue/low energy, and simultaneous increases in sets or paired reps/duration or reductions in planned/recorded rest. Accept only a single exact model-selected load one declared increment above the shared reading, <= declared max and <= 10% above that reading. These intentionally restrictive validation bounds are product rules, not an exercise prescription or a guarantee. The backend neither calculates a recommendation nor rounds, silently repairs or retries rejected output. Increments are user-declared and must be confirmed available before use; no model-only estimate, physical-assistance increase, or device-resistance increase. A missing declaration leaves existing maintain/reduce/null behavior available. No public generation route yet.
+
+### Phase 07 — Fixed single-request token budget
+
+The internal signatures above are superseded: `generateValidatedWorkoutRecommendation(owner, consent, prepared)` and `generateConsentedStructured(owner, consent, prepared)` no longer accept any caller-supplied prompt, schema or completion-token count. The former returns `requestBudget` in addition to the previously documented metadata and validated recommendation. Prompt version is `gymtracker-workout-prompt-v3`; semantic policy remains `recorded-comparable-v2`.
+
+| Budget field | Fixed whole-workout policy |
+|---|---:|
+| Estimated input ceiling | 81,920 tokens, including 4,096 reserved overhead |
+| Maximum completion | 16,384 tokens, including model reasoning |
+| Estimated input + maximum completion ceiling | 98,304 tokens |
+| Reasoning effort | medium |
+| Requests per authorized generation | At most one; zero if preflight fails |
+
+`requestBudget` contains policy version (`whole-workout-budget-v1`), serialized request UTF-8 bytes, reserved overhead, estimated input and total, and configured maxima. The estimate counts every serialized byte of the complete request (including prompt, escaped context, strict response schema and options) as one possible token and adds the reserve. This is a conservative local proxy, not an exact provider token count or a guarantee about hidden model formatting. Thus the effective serialized request ceiling is 77,824 bytes; the existing raw context bounds also apply. Provider-reported input/output/total usage remains separate and nullable. The backend neither truncates approved context nor drops alternatives to fit; the full response is required. `REQUEST_BUDGET_EXCEEDED` retires the single-use safety receipt before any SDK request, `COMPLETION_LIMIT_REACHED` rejects length-truncated output, and `USAGE_BUDGET_EXCEEDED` discards output if reported usage exceeds policy. An already-incurred external request cannot be undone. No automatic retries or alternate providers; the 30-second transport timeout remains. These are internal error codes until the generation API is designed.
+
+The policy sits below the [published model limits](https://console.groq.com/docs/model/openai/gpt-oss-120b); it is not a rate-limit or spend budget. Groq's [rate limits](https://console.groq.com/docs/rate-limits) depend on account and tier, and even a request below our ceiling may be rejected. Actual account limits, real token usage, completion sufficiency and latency for large workouts have not been verified. The full 48-option response has been tested with synthetic mocked SDK output, not live inference. No disclosure or consent-version change because no additional user data is transmitted.
+
+### Phase 07 — Durable generation and account export checkpoint
+
+Internal future route boundary: `generateDurableWorkoutRecommendation(owner, checkIn, regeneration?)`. The server obtains authenticated owner identity, current consent, exact upcoming target and the required inline check-in via existing gates. Omit regeneration for first generation or exact-context reuse. Explicit regeneration/retry supplies exactly `{ expectedAttempt: number }`, the last observed positive attempt number (including unsuccessful claims), not a caller-selected version, force flag, arbitrary target, recommendation, prompt or token limit. A success returns server-internal `{ reused, currentVersion, attemptNumber, revision }`. Do NOT expose the raw internal revision (including private binding IDs or digest) directly as a future recommendation UI payload. Future public retrieval/status/decision contracts are pending.
+
+Initial claim creation is unique by owner/program/day/scheduled local date. Plan-version or context changes make the previous result ineligible for reuse; the older immutable version remains available as history. Default requests never silently regenerate on a changed context, failure or expired claim; an exact surviving current result can still be reused after a failed retry if no active claim exists. An explicit, fresh check-in and matching expectedAttempt are required to create another claim. Concurrent initial requests may reuse the already-completed exact winner or return a conflict, never automatically reacquire. A generation/reuse checks the exact fingerprint including authorized context, local source mappings/revisions, consent and implementation versions, and rebuilds bounded context before returning/releasing a new result. Context changes reject the result. Freshness compares what the builder can observe; source reads and consent checks are not a transactional snapshot.
+
+Internal redacted errors: `INVALID_GENERATION_REQUEST`, `GENERATION_IN_PROGRESS`, `REGENERATION_REQUIRED`, `STALE_GENERATION`, `HISTORY_LIMIT`, `HISTORY_UNAVAILABLE`, `CONTEXT_CHANGED`. Owner-scoped conflicts may include `progress: { currentVersion, attemptNumber }`. The 24-successful-revision and 128 KiB BSON per-revision limits preserve complete history without eviction. An expired/stuck claim needs explicit retry after its 10-minute lease; no background job or automatic retry. External exactly-once execution and rate/spend quotas are not guaranteed. No public inference, status, apply or decision endpoint yet; manual tracking remains independent.
+
+`GET /account/export/recommendations?cursor=...` uses the existing authenticated private account export contract, including the same date-independent ObjectId cursor, up to 20 occurrence entries per page (or existing approximate byte bound), and `nextCursor`. Exports successful current and superseded versions with their owner-private metadata/bindings; omits empty histories and claim credentials/state. Revocation does not remove the owner's export access. Confirmed account deletion removes this collection's owned records along with other fitness records.
+
+### Phase 07 — Exercise-level recommendation decisions and linked outcomes (internal)
+
+`recordRecommendationDecision(owner, historyId, input, checkIn?)` requires an active authenticated owner and an owned current recommendation. Input is exactly `{ version, expectedSequence, target, action }` plus optional `manualTargets` for override or `confirmEquipment: true` for numerical equipment-dependent acceptance. Target is `{ kind: "exercise", slotIndex, optionIndex }` or `{ kind: "cardio", cardioIndex }` using zero-based planned option coordinates. Action is accept/reject/override. For instance, a synthetic `{ action: "override", manualTargets: { reps: 10, sets: 2 } }` fragment records owner-selected intentions, not validated AI advice or actual work. Manual fields: optional finite exact load `{value, unit, basis, implementCount}`, reps, sets, restSeconds, durationSeconds, distanceKm, speedKmh, inclinePercent, resistance or assistanceLevel, subject to data bounds and existing tracking metadata validation. Omitted fields remain unspecified, not inherited AI values. No arbitrary notes, plan/session write or exercise identifier override.
+
+Accept/override requires a fresh successful local check-in, matching current consent, exact current context fingerprint, same upcoming target and semantic revalidation. Accepting numerical load/assistance/resistance also requires explicit equipment confirmation, not a verification or guarantee of availability. Reject does not require renewed consent or passing a safety check, but must refer to the owned still-upcoming current version. No external inference and no symptom answers are stored. A stale version/expected sequence conflicts; refresh rather than blindly retry. Output: internal `{ decisionSequence, version, decision, decisions }` with effective selections per slot. Internal redacted errors: INVALID_DECISION, DECISION_NOT_FOUND, DECISION_CONFLICT, DECISION_LIMIT, DECISION_CONTEXT_CHANGED, EQUIPMENT_CONFIRMATION_REQUIRED, DECISION_UNAVAILABLE. One positive selection per slot or cardio routine; choosing another supersedes rather than deletes the prior selection. Rejecting a selected option removes that selection without reviving an older one. The decision is not an apply operation.
+
+`getLinkedRecommendationOutcome(owner, sessionId)` returns null for an owned workout without an observed start link, otherwise a version-bound decision prefix and current actual session status/revision. Only completed or partial workout records provide actual working-set/cardio metrics. Match planned slot + actual slug + tracking mode + laterality; unmatched substitutions and distinct same-slug slots are not attributed to the wrong option. Cardio matches modality only (can match multiple planned options); actual corrections are reflected. Pending/cancelled/skipped outcomes have no performed metrics. No raw notes or fake adherence calculation. Local bindings and raw equipment identifiers must not be sent to the AI or exposed indiscriminately. The existing workout start path automatically attempts the optional local reference; no AI provider or target mutation, manual/freestyle/unscheduled tracking remains independent. The existing account export sections carry the new decision events and session link. Public generation/retrieval/decision/outcome HTTP routes are the next consolidated checkpoint.
+
+## Phase 07 — Recommendation REST API
+
+Authenticated, CSRF-protected, no-store JSON under `/api/v1/ai` (existing `/api/ai` alias). All identifiers are resolved under the authenticated account. Consent and check-in form endpoints remain unchanged. Historical reads are local and remain available after AI revocation; a historical result is **not** readiness or authorization to apply targets.
+
+| Method/path | Input and result |
+|---|---|
+| POST /recommendations | Exact body `{checkIn, regeneration?: {expectedAttempt}}`; 201 new version or 200 exact-context reuse. Returns historyId, reused, currentVersion, attemptNumber and validated revision. Client cannot supply a model, prompt, context, owner or token cap. |
+| GET /recommendations/current | Server-resolved upcoming target, history or null. History includes current version, attempt number/state (running, failed, succeeded, expired), current revision, decision sequence/events/effective decisions and fresh-check-in requirement. |
+| GET /recommendations | Owner-only occurrence summaries, optional `limit` (default 20, max 30) and `before` ObjectId cursor; descending ID order, nextCursor or null. No complete revisions in list. |
+| GET /recommendations/:historyId | Latest successful revision or explicit `?version=N`, plus sequence, that version's decision history and effective decisions. Empty pending occurrence returns null revision; nonexistent/foreign version or ID returns 404. |
+| POST /recommendations/:historyId/decisions | Exact body `{decision: {version, expectedSequence, target, action, manualTargets?, confirmEquipment?}, checkIn?}`; 201 appended decision. Target exercise = kind/slotIndex/optionIndex; cardio = kind/cardioIndex. Accept/override require fresh check-in; rejection does not require AI consent. Numeric AI equipment targets require explicit confirmation as applicable. |
+| GET /outcomes/:sessionId | Owner-only linked workout outcome or null when unlinked; includes the version, decision prefix, structured historical suggestions and actual recorded completed/partial working sets/cardio. Cardio match is modality-only. No inferred compliance. |
+
+Saved response projections omit internal consent snapshot, context fingerprint and operational claim ID; owner-private evidence bindings remain for explaining provenance. A read never invokes Groq or refreshes safety. Reject extra/ambiguous query parameters and body keys. Use typed redacted errors: 400 invalid input, 403 consent/account restrictions, 404 foreign/missing ID, 409 conflicting/stale occurrence/attempt/decision, 422 unsafe readiness or budget/equipment constraints, 429 throttling (provider or application), 502 invalid vendor output/validation, 503 unavailable, 504 provider timeout. Conflict progress carries only version/attempt counters when available.
+
+**Free-tier budget update:** use `whole-workout-budget-v2-free`, 4,096 completion tokens, low reasoning effort, fixed 81,920 estimated-input cap and 86,016 combined model-bound estimate (conservative byte proxy, not a provider quota). Keep all alternatives, do not truncate or retry. Large workouts and even smaller contexts may be rejected by organization TPM/TPD limits. Groq [rate limits](https://console.groq.com/docs/rate-limits) must be checked for the actual free account. Six generation HTTP requests/hour/account and sixty/day shared per monolith process (including cached/invalid generation requests); these are application guardrails, not a distributed token quota or billing guarantee. No paid fallback. Usage/latency are stored only when reported/validated; actual free-account billing/latency remain unverified.

@@ -1,3 +1,4 @@
+import AIRecommendationHistory from "../../models/aiRecommendation.model.ts";
 import { Types } from "mongoose";
 import WorkoutSession from "../../models/workoutSession.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -17,7 +18,7 @@ export async function exportFitness(userId: string, section: string, input: Inpu
         throw new Error("Invalid export cursor");
     if (section === "profile") {
         const [account, profile] = await Promise.all([
-            getAccount(userId),
+            getAccount(userId, true),
             Profile.findOne({ userId }).select("+scheduleHistory").lean(),
         ]);
         return { entries: [{ account, profile }], nextCursor: null };
@@ -27,15 +28,19 @@ export async function exportFitness(userId: string, section: string, input: Inpu
         ["programs", WorkoutPlan.collection],
         ["exercises", CustomExercise.collection],
         ["measurements", BodyMeasurement.collection],
+        ["recommendations", AIRecommendationHistory.collection],
     ]).get(section);
     if (!collection) throw new Error("Invalid export section");
     const rows = collection
         .find(
             {
                 userId: new Types.ObjectId(userId),
+                ...(section === "recommendations" ? { currentVersion: { $gt: 0 } } : {}),
                 ...(cursor ? { _id: { $gt: new Types.ObjectId(cursor) } } : {}),
             },
-            { projection: { startRequestKey: 0, startRequestSignature: 0, setRequests: 0 }, maxTimeMS: 10000 },
+            { projection: section === "recommendations"
+                ? { userId: 1, programId: 1, dayId: 1, scheduledDate: 1, currentVersion: 1, revisions: 1, decisionSequence: 1, decisions: 1, createdAt: 1, updatedAt: 1 }
+                : { startRequestKey: 0, startRequestSignature: 0, setRequests: 0 }, maxTimeMS: 10000 },
         )
         .sort({ _id: 1 })
         .limit(21)
