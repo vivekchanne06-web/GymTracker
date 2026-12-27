@@ -376,3 +376,13 @@ The development backend now supports scheduled, freestyle and unscheduled workou
 [Calculation rules](docs/v2/08-ANALYTICS.md) · [Measured queries](docs/v2/03-DATABASE-DESIGN.md#phase-06--analytics-storage-and-measurements) · [Migration](docs/v2/04-MIGRATION-STRATEGY.md#phase-06--optional-exercise-history-index)
 
 No frontend implementation, recommendations, AI integrations, new infrastructure or production changes. Legacy clients still require weight in the form and do not follow new measurement cursors. Future UI integration must handle nullable values, pagination, display units and new metrics. The isolated backup restoration rehearsal and other [public release gates](docs/v2/05-SECURITY-REQUIREMENTS.md#public-release-requirements) remain open.
+
+## Phase 07 — AI-Powered Workout Recommendations
+
+**27 December 2026 · `feature/v2-ai-workout-recommendations` · Provider integration checkpoint (in progress).**
+
+- Confirmed `develop/v2` at `4d9d62c` (merged PR #11) with successful post-merge backend and frontend CI. Phase 06 history, lifetime profiles, next-workout scheduling, feedback and owner-scoped exercise services are available. The supplied development closure record reports 42 successful live API checks, verified backup restoration and preservation of 142 database records; those live development checks were not repeated in this environment.
+- Implemented the approved Groq SDK transport (`groq-sdk@1.6.0`) with fixed `openai/gpt-oss-120b`, strict structured output, no automatic retries, optional backend-only key, timeout, token/latency metadata and sanitized provider errors.
+- Production build and full TypeScript type check passed; 473 backend unit tests passed, including 34 focused transport tests using a mocked fetch through the real SDK. Targeted AI adapter/contract coverage: 100% statements, functions and lines; 97.72% branches. No provider request, credentials, fitness records, database migration or production changes.
+- Phase 06 baseline regression was attempted locally: 453 passed, 279 skipped (732 total). Twenty-six integration suites could not start disposable MongoDB 8.3.16 because its allocator failed to read sandbox CPU topology; an isolated 7.0.24 test also failed to start the temporary database due to an OS permission error. CI remains required to verify database-backed regression. No test or CI thresholds were changed.
+- Next approval: context preparation and historical evidence retrieval. Recommendation generation policy, schema, semantic safety, privacy consent, persistence, APIs and live evaluation are not yet implemented.

@@ -299,3 +299,14 @@ Backend and frontend regression CI passed at `7bf3b50`. Preserve the modular mon
 ## Phase 06 — Derived progress and historical context
 
 ADR-020 and ADR-021 remain in force. Derived records and strength profiles read current owner records, including completed working sets from partial sessions. Corrections take effect on the next read. Original workout dates, plan snapshots, units and set references remain authoritative. A bounded schedule history supplies future adherence evidence. Missing prior states stay unknown. Separate physical equipment context avoids comparing unrelated machine scales. A measured history index is optional. No event store, summary collection, provider integration, recommendation engine or client work was introduced. [Calculation and design limits](08-ANALYTICS.md)
+
+## Phase 07 — AI provider and transport (27 December 2026)
+
+Owner-approved decisions: Groq inference, the `openai/gpt-oss-120b` model, and the official `groq-sdk` for Node.js. Start with one provider and preserve the modular monolith.
+
+- Keep provider-specific code in `backend/src/services/ai/groq.provider.ts` behind the small structured-generation contract in `provider.ts`. The adapter accepts server-prepared inputs and a schema; it must not query personal data, manage workout policy, or write database records.
+- Request one non-streaming strict JSON Schema response. Parse completed object responses and expose token counts and measured request latency. Semantic schema validation, supporting evidence and workout-specific safety checks belong to the recommendation layer; parsed transport output is untrusted.
+- The backend alone owns the API key. Configuration is optional and not read during application startup. Pin the Groq endpoint, reject redirects, disable SDK logging and automatic retries, use a 30-second transport timeout, suppress returned reasoning, and translate provider failures into redacted errors. Caller-controlled request budgets, retry policy and consent are still pending explicit design decisions.
+- Test the actual SDK request/response handling with synthetic local fetch fixtures, never the live API at this checkpoint. Do not expose any recommendation route or send real fitness data until the consent, context, safety and recommendation layers are approved and implemented.
+
+See [Groq structured outputs](https://console.groq.com/docs/structured-outputs), [model card](https://console.groq.com/docs/model/openai/gpt-oss-120b) and [data controls](https://console.groq.com/docs/your-data). No provider account settings, retention configuration or live API access have been verified.
