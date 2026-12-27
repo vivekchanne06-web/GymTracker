@@ -1,6 +1,6 @@
-import { isObjectIdOrHexString } from "mongoose";
-import { getProfile } from "../profile.service.ts";
-import { getCurrentWorkoutSchedule, getNextScheduledWorkout } from "../workoutSchedule.service.ts";
+import type { getProfile } from "../profile.service.ts";
+import { resolveUpcomingAIWorkout, AIContextError } from "./workoutTarget.ts";
+export { AIContextError } from "./workoutTarget.ts";
 import { getExercisesBySlugs } from "../exercise.service.ts";
 import { getExerciseHistory } from "../analytics/history.ts";
 import { getStrengthProfile } from "../analytics/performance.ts";
@@ -282,31 +282,16 @@ async function recentFeedback(userId: string, refs: References, exerciseRefs: Ma
     return { recent, daysSinceLastRecordedWorkout: recent[0]?.daysAgo ?? null };
 }
 
-export class AIContextError extends Error {
-    constructor(readonly code: "INVALID_OWNER" | "NO_UPCOMING_WORKOUT" | "EXERCISE_UNAVAILABLE" | "CONTEXT_TOO_LARGE" | "CONTEXT_UNAVAILABLE") {
-        super("Workout recommendation context is unavailable.");
-        this.name = "AIContextError";
-    }
-}
-
 // Only an authenticated, server-derived owner can call this internal builder.
-// No client-supplied slugs or plan IDs, databases writes, API calls or routes here.
+// No client-supplied slugs or plan IDs, database writes, API calls or routes here.
 export async function buildUpcomingWorkoutContext(userId: string, now = new Date()) {
-    if (!isObjectIdOrHexString(userId)) throw new AIContextError("INVALID_OWNER");
     try {
-        const profile = await getProfile(userId);
-        if (!profile) throw new AIContextError("NO_UPCOMING_WORKOUT");
-        const current = await getCurrentWorkoutSchedule(userId, now, profile);
-        const next = await getNextScheduledWorkout(userId, now, current);
-        if (!next || !current.program || String(current.program.userId) !== userId ||
-            String(current.program._id) !== String(next.programId))
-            throw new AIContextError("NO_UPCOMING_WORKOUT");
+        const { profile, current, next, target } = await resolveUpcomingAIWorkout(userId, now);
 
         const day = next.day;
         const options = day.exercises.flatMap((slot) => slot.options);
         const slugs = [...new Set(options.map((o) => o.exerciseSlug))];
         const cardio = day.cardio?.options ?? [];
-        if (!options.length && !cardio.length) throw new AIContextError("NO_UPCOMING_WORKOUT");
         if (day.exercises.length > AI_CONTEXT_LIMITS.workoutSlots || options.length > AI_CONTEXT_LIMITS.exerciseOptions ||
             slugs.length > AI_CONTEXT_LIMITS.distinctExercises || cardio.length > AI_CONTEXT_LIMITS.cardioOptions)
             throw new AIContextError("CONTEXT_TOO_LARGE");
@@ -381,7 +366,7 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
         return {
             providerContext,
             localOnly: {
-                target: { programId: String(next.programId), dayId: String(day._id), planVersion: current.program.version, scheduledDate: next.date },
+                target,
                 exercises: Object.fromEntries([...exerciseRefs].map(([slug, ref]) => [ref, slug])),
                 evidence: refs.evidence,
                 bytes,

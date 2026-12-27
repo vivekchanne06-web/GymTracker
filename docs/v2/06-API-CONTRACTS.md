@@ -95,6 +95,39 @@ No client-supplied owner, consent timestamps or grant record is accepted. Granti
 
 Consent is shared across the same user's devices and independent of their routine preferences or profile. The last consent record is in the authenticated profile export under `account.aiRecommendationConsent` when present, is excluded from normal account/auth projections, and is removed with the account. Revocation does not delete workout records or recall requests already transmitted to Groq. It does not certify provider data deletion.
 
+### Phase 07 — Required current safety check-in
+
+`GET /api/v1/ai/check-in` (also the existing `/api/ai/check-in` alias) requires the authenticated active owner's current AI consent. It returns `data.form` with the version, question definitions, allowed answers and explanation, and `data.target` with the server-resolved next program/day, current plan version and scheduled date. No query parameters or client-selected plan IDs; no exercise-history scan, record write, or model call. Fetching the form is not authorization.
+
+The future generation endpoint will accept the check-in **inline with each new inference request**, not through a standalone submission/storage endpoint. Example shape (use the exact returned target, including version zero when applicable):
+
+```json
+{
+  "version": "workout-check-in-v1",
+  "target": {
+    "programId": "<upcoming program id>",
+    "dayId": "<upcoming day id>",
+    "planVersion": 0,
+    "scheduledDate": "<upcoming local date>"
+  },
+  "fatigue": "moderate",
+  "recovery": "fair",
+  "symptoms": {
+    "chestPainOrPressure": "no",
+    "unusualBreathlessness": "no",
+    "dizzinessOrFaintness": "no",
+    "significantPainOrInjury": "no",
+    "otherConcerningSymptoms": "no"
+  }
+}
+```
+
+The user must answer about their current state. Fatigue accepts low/moderate/high/unsure; recovery good/fair/poor/unsure; each symptom no/yes/unsure. All exact fields required, no coercion, free text, client timestamps, owner, defaults or missing answers. The local gate pauses inference for any positive concerning symptom, any uncertain response, high fatigue or poor recovery; these are deliberately conservative availability rules, not medical screening/clearance or exercise prescriptions. Manual tracking remains available, and a pass does not imply safe exercise or that historical discomfort has resolved. Current answers apply at generation time, not as clearance for a future scheduled date.
+
+Errors: 400 `CHECK_IN_REQUIRED` or `INVALID_CHECK_IN`; 409 `CHECK_IN_VERSION_CHANGED`, `CHECK_IN_TARGET_CHANGED`, `CHECK_IN_CONTEXT_CHANGED`, `CHECK_IN_EXPIRED`, `CHECK_IN_USED`, or `NO_UPCOMING_WORKOUT`; 422 `CHECK_IN_CONCERN`, `CHECK_IN_UNCONFIRMED`, or `CHECK_IN_READINESS_DEFERRED`; 503 `CHECK_IN_UNAVAILABLE`. Standard consent/authorization failures still apply. Safety errors carry generic guidance/code without any raw answers. A failed check-in does not create or invalidate workout records.
+
+Internally `prepareCheckedWorkoutContext` must validate consent, complete current answers and current scheduled target before expensive history assembly. It binds the completed server-side projection, consent revision and target to a single-use, five-minute receipt, rechecked before/after the provider request. This receipt and all check-in answers remain local; there is no persisted submission, browser receipt, provider payload field, or public inference endpoint in this checkpoint. Existing consent disclosure is unchanged because external data scope is unchanged. Fresh answers are required for explicit regeneration, including after a failed inference attempt.
+
 ### Implemented fitness routes
 
 Paths below are relative to `/api/v1`. Route parameters beginning with a colon are placeholders. The shared exercise library is readable by authenticated users; Phase 03 also adds private exercises. Performance results, plans, workouts and derived views are private to the authenticated user.

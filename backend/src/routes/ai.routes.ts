@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { getAIConsent, grantAIConsent, revokeAIConsent } from "../services/ai/consent.service.ts";
 import { AIConsentError } from "../services/ai/consent.policy.ts";
+import { AISafetyError } from "../services/ai/safety.policy.ts";
+import { getAICheckInForm } from "../services/ai/safety.service.ts";
 
 const router = Router();
 // Use the existing authenticated API, CSRF, no-store and rate-limit middleware.
@@ -21,5 +23,12 @@ router.route("/consent")
             throw new AIConsentError("INVALID_INPUT");
         res.json({ success: true, data: await revokeAIConsent(req.auth!.userId) });
     });
+
+// Fetch required form + exact upcoming target, without any history scan/inference.
+// Submit answers inline with the future generation request, never as a stored record.
+router.get("/check-in", async (req, res) => {
+    if (Object.keys(req.query).length) throw new AISafetyError("INVALID_CHECK_IN");
+    res.json({ success: true, data: await getAICheckInForm(req.auth!.userId) });
+});
 
 export default router;

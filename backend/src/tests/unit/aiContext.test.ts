@@ -292,6 +292,16 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(getStrengthProfile).not.toHaveBeenCalled();
     });
 
+    it("rejects an empty scheduled day and redacts schedule failures before history retrieval", async () => {
+        configure({ ...day(), exercises: [], cardio: { options: [] } });
+        await expect(buildUpcomingWorkoutContext(String(owner), now)).rejects.toMatchObject({ code: "NO_UPCOMING_WORKOUT" });
+        expect(getExerciseHistory).not.toHaveBeenCalled();
+        vi.mocked(getCurrentWorkoutSchedule).mockRejectedValueOnce(new Error("private schedule detail"));
+        await expect(buildUpcomingWorkoutContext(String(owner), now)).rejects.toMatchObject({
+            code: "CONTEXT_UNAVAILABLE", message: "Workout recommendation context is unavailable.",
+        });
+    });
+
     it("rejects excessive plans rather than silently omitting an exercise", async () => {
         configure({ ...day(), exercises: Array.from({ length: 21 }, () => day().exercises[0]) });
         await expect(buildUpcomingWorkoutContext(String(owner), now)).rejects.toMatchObject({ code: "CONTEXT_TOO_LARGE" });
