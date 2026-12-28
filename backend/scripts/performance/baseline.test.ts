@@ -23,6 +23,7 @@ import { grantAIConsent } from "../../src/services/ai/consent.service.ts";
 import { AI_CHECK_IN_VERSION } from "../../src/services/ai/safety.policy.ts";
 import { getAICheckInForm } from "../../src/services/ai/safety.service.ts";
 import { buildUpcomingWorkoutContext } from "../../src/services/ai/context.builder.ts";
+import { getAnalytics } from "../../src/services/analytics/report.ts";
 import { createGroqProvider } from "../../src/services/ai/groq.provider.ts";
 import { AIProviderError, GROQ_MODEL, type StructuredAIRequest } from "../../src/services/ai/provider.ts";
 import { buildBudgetedGroqRequest } from "../../src/services/ai/tokenBudget.ts";
@@ -135,12 +136,6 @@ it("measures isolated authenticated workloads and mocked AI, never an external d
                 contextDigest = JSON.stringify(ctx.providerContext.exercises.map(e => [e.recent.sessions.length, e.lifetime.totalWorkouts]));
             }
             report("context", { history: n, ...stats(times), dbCalls: { ...counts }, db: stats(dbTimes), bytes, contextDigest });
-            if (reference) {
-                const original = await reference.buildUpcomingWorkoutContext(u.owner, now);
-                const optimized = await buildUpcomingWorkoutContext(u.owner, now);
-                expect(optimized).toEqual(original);
-                report("contextParity", { history: n, identicalProjectionAndBindings: true, bytes: optimized.localOnly.bytes });
-            }
         }
         const largest = users.find(x => x.n === 1000)!;
         const filter = { userId: new Types.ObjectId(largest.owner), status: { $in: [WorkoutStatus.COMPLETED, WorkoutStatus.PARTIAL] },
@@ -280,6 +275,36 @@ it("measures isolated authenticated workloads and mocked AI, never an external d
         expect(providerCalls).toBe(14);
         report("reliability", { duplicate: duplicateResults.map(r => r.status), providerCalls, failures,
             ownerAllowed: 6, ownerRejected: 1, sharedAllowed: 29, sharedRejected: 70 });
+        if (reference) {
+            const originalReport = await import("../../src/services/analytics/" + "phase07-report.generated.ts") as typeof import("../../src/services/analytics/report.ts");
+            // Same-process paired runs remove most runner differences. Alternate
+            // execution order, use identical records and a fixed clock for AI.
+            // Run after the HTTP workload so these probes do not warm one side.
+            for (const n of sizes) {
+                const u = users.find(x => x.n === n)!;
+                const original = await reference.buildUpcomingWorkoutContext(u.owner, now);
+                const optimized = await buildUpcomingWorkoutContext(u.owner, now);
+                expect(optimized).toEqual(original);
+                report("contextParity", { history: n, identicalProjectionAndBindings: true, bytes: optimized.localOnly.bytes });
+                const oldWorkload = await originalReport.getAnalytics(u.owner, "workload", { range: "last-90" });
+                const newWorkload = await getAnalytics(u.owner, "workload", { range: "last-90" });
+                expect(newWorkload).toEqual(oldWorkload);
+                for (const [label, before, after] of [
+                    ["context", () => reference.buildUpcomingWorkoutContext(u.owner, now), () => buildUpcomingWorkoutContext(u.owner, now)],
+                    ["workload", () => originalReport.getAnalytics(u.owner, "workload", { range: "last-90" }), () => getAnalytics(u.owner, "workload", { range: "last-90" })],
+                ] as const) {
+                    const times = [[], []] as number[][];
+                    const calls = [before, after];
+                    for (let i = 0; i < 20; i++) {
+                        for (const side of [i % 2, 1 - i % 2]) {
+                            const t = performance.now(); await calls[side]();
+                            times[side].push(performance.now() - t);
+                        }
+                    }
+                    report("paired", { label, history: n, before: stats(times[0]), after: stats(times[1]) });
+                }
+            }
+        }
         // A disconnected application must fail closed, then read/write again
         // after reconnecting to the same disposable DB. No production outage.
         const historyCount = await AIRecommendationHistory.countDocuments();
