@@ -569,3 +569,11 @@ Built and started the merged backend on port 3000 with gymtracker_v2_dev. No pre
 The rebuilt backend restarted on port 3000 against `gymtracker_v2_dev`. Health and 18 API requests passed. The synthetic session verified seven categories, 36 questions, consent, invalid inputs, source metadata on profile-blocked requests, deterministic answers, reuse, history, unchanged quota, revocation and manual access. Post-merge checks used no Groq calls. After synthetic account cleanup the ordered BSON fingerprint matched across all 144 documents in 12 collections. No migration or production changes.
 
 [Retrieval evaluation and maintenance](docs/v2/10-RAG.md) covers 17 sources, the two-source cap, live synthetic probes and outstanding independent label and link review.
+
+### Phase 11 closure — 28 December 2026
+
+[PR #16](https://github.com/vivekchanne06-web/GymTracker/pull/16) merged into `develop/v2` at `845abe3`. [Backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/52302489495) and [frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/52302489478) passed on the merge. The identical feature tree passed 1,388 backend tests (+17) with 93.65% statement coverage, seven frontend unit tests, the analytics benchmark and synthetic performance suite.
+
+[Controlled tool evaluation](docs/v2/11-TOOL-CALLING.md) retained direct coach retrieval and deferred MCP. Two paired synthetic trials selected identical guidance with twice the provider calls when assisted. The probe remains CLI-only. Independent relevance review and 21 pre-existing test-inclusive TypeScript diagnostics in coach.test.ts remain open.
+
+The rebuilt V2 server started on port 3000 against gymtracker_v2_dev. Health and 14 live API checks passed, including authentication, seven categories, 36 questions, consent and revocation, rejection of unsupported questions and user identifiers, deterministic answer creation and reuse, history, unchanged quota and absence of a coach tools endpoint. No post-merge model calls or migrations. After synthetic account cleanup the ordered BSON SHA-256 fingerprint matched the pre-start snapshot of 145 documents across 12 collections, including the Phase 11 synthetic usage window. Production was untouched.
