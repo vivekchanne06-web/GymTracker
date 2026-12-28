@@ -52,10 +52,14 @@ export function select(output: unknown, actions: string[]) {
     if (!o || Object.keys(o).length !== 2) throw Error("Invalid guidance");
     return indices([o.priority, o.secondary], actions.length, 2).map((i) => actions[i]);
 }
-export async function proposal(owner: string, output: unknown, plan: Plan, choices: Library) {
+export function programIndices(output: unknown, plan: Plan, count: number) {
     const days = (output as { days: unknown[] })?.days;
     if (!Array.isArray(days) || days.length !== plan.days || Object.keys(output as object).length !== 1)
         throw Error("Invalid days");
+    return days.map((day) => indices(day, count, 6));
+}
+export async function proposal(owner: string, output: unknown, plan: Plan, choices: Library) {
+    const days = programIndices(output, plan, choices.length);
     const input = {
         name: "Coach " + plan.split,
         isDraft: true,
@@ -63,7 +67,7 @@ export async function proposal(owner: string, output: unknown, plan: Plan, choic
         days: days.map((day, i) => ({
             name: "Day " + (i + 1),
             split: plan.split,
-            exercises: indices(day, choices.length, 6).map((index) => {
+            exercises: day.map((index) => {
                 const e = choices[index];
                 return {
                     name: e.slug,

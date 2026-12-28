@@ -7,6 +7,7 @@
   "scripts": {
     "migrate:analytics": "tsx src/migrations/workoutSessions.ts --exercise-history",
     "benchmark:analytics": "node --import tsx scripts/analytics-benchmark.mjs",
+    "eval:regression": "node --import tsx scripts/evaluate-retrieval.ts && vitest run ai coach knowledge recommendation groq progression evaluation recovery-probe analytics",
     "eval:ai": "node --import tsx scripts/evaluate-ai.ts",
     "dev": "tsx watch server.ts",
     "build": "tsc --project tsconfig.build.json",

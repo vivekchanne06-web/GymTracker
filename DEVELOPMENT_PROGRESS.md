@@ -577,3 +577,6 @@ The rebuilt backend restarted on port 3000 against `gymtracker_v2_dev`. Health a
 [Controlled tool evaluation](docs/v2/11-TOOL-CALLING.md) retained direct coach retrieval and deferred MCP. Two paired synthetic trials selected identical guidance with twice the provider calls when assisted. The probe remains CLI-only. Independent relevance review and 21 pre-existing test-inclusive TypeScript diagnostics in coach.test.ts remain open.
 
 The rebuilt V2 server started on port 3000 against gymtracker_v2_dev. Health and 14 live API checks passed, including authentication, seven categories, 36 questions, consent and revocation, rejection of unsupported questions and user identifiers, deterministic answer creation and reuse, history, unchanged quota and absence of a coach tools endpoint. No post-merge model calls or migrations. After synthetic account cleanup the ordered BSON SHA-256 fingerprint matched the pre-start snapshot of 145 documents across 12 collections, including the Phase 11 synthetic usage window. Production was untouched.
+
+## Phase 12 — AI Evals & Guardrails
+Feature review pending against develop/v2 from f98b353. [Evaluation results and open checks](docs/v2/12-AI-EVALS.md). No migrations or V1 changes. Merge, post-merge CI, development smoke checks and record comparison remain pending.

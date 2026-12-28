@@ -38,3 +38,6 @@ Both chose valid actions. Recovery selected sleep guidance but did not address e
 2. Edit the typed records and routes. Remove retired routes before deleting a source. Update version and lastReviewed on review. Both the coach digest and workout prompt fingerprint include their relevant source content.
 3. Run the evaluator, focused knowledge and coach tests, coverage and build. Obtain a second review of fixture changes against source abstracts. Duplicate records, invalid dates and unsupported domains fail catalog initialization.
 4. Run the evaluator with `--links` for a paced reachability check. Inspect titles and identifiers manually, particularly on redirects, CAPTCHA or HTTP 203. Both WHO pages returned 200. PubMed returned 203 in the automated check. A non-200 is a review signal and does not prove removal.
+
+## Phase 12 review
+See [catalog regression findings](12-AI-EVALS.md) for the automated metadata audit, direct link status, substitution checks and remaining independent review.

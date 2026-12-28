@@ -998,3 +998,6 @@ These are potential improvements, not implemented features or committed release 
 - LinkedIn: [Vivek Channe](https://www.linkedin.com/in/vivek-channe/)
 
 Built as a personal fitness journal and a practical full-stack engineering project, with an emphasis on maintainable business logic, responsive user experience, reliable training records and automated testing.
+
+## Phase 12 AI evaluations
+See [evaluation gates and results](docs/v2/12-AI-EVALS.md). Run npm run eval:regression from backend. Live probes are opt-in.
