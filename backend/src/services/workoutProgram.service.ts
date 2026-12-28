@@ -138,7 +138,7 @@ export async function validateProgramExercises(
     }));
 }
 
-async function buildWorkoutProgramData(
+export async function buildWorkoutProgramData(
     userId: string,
     input: unknown,
     existingDays: IWorkoutDay[] = []

@@ -7,9 +7,9 @@ import { GROQ_MODEL } from "./provider.ts";
 const disclosureContent = {
     provider: "Groq",
     model: GROQ_MODEL,
-    purpose: "Generate optional personalized recommendations for an upcoming workout.",
+    purpose: "Generate optional personalized recommendations for an upcoming workout, guided coaching and optional program proposals.",
     dataShared: [
-        "Relevant fitness goals, training experience and routine preferences, recognized equipment and upcoming workout targets, including owner-declared load increments and maximum available loads for planned equipment (request-local references only).",
+        "Selected coach question, structured preferences, activity level, session attendance, muscle exposure and relevant fitness goals, training experience and routine preferences, recognized equipment and upcoming workout targets, including owner-declared load increments and maximum available loads for planned equipment (request-local references only).",
         "Recent recorded exercise sets, lifetime performance summaries, cardio activity and relevant self-reported previous strength.",
         "Relevant workout feedback including fatigue, difficulty, discomfort severity and days since recorded workouts.",
         "Latest recorded body weight only when relevant to a planned bodyweight or calisthenics exercise.",

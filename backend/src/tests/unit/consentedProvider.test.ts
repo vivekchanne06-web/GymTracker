@@ -101,3 +101,4 @@ describe("consented Groq inference boundary", () => {
         expect(requireAIConsent).toHaveBeenCalledTimes(1);
     });
 });
+vi.mock("../../services/coach/storage.ts", () => ({ reserve: vi.fn() }));
