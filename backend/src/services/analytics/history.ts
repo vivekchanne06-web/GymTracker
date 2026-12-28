@@ -2,7 +2,7 @@ import WorkoutSession from "../../models/workoutSession.model.ts";
 import { completed, working, normalizeSet, formulaVersion } from "../../utils/analytics.ts";
 import { getActiveWorkout } from "../workoutSession.service.ts";
 import { getWorkoutRestState } from "../../utils/workoutRestState.ts";
-import { context, after, queryFor, type Input } from "./query.ts";
+import { context, after, queryFor, type Input, type AnalyticsProfileSnapshot } from "./query.ts";
 import type { IWorkoutSessionExercise } from "../../types/workoutSession.types.ts";
 
 function detail(ex: IWorkoutSessionExercise, strict: boolean) {
@@ -18,8 +18,8 @@ function detail(ex: IWorkoutSessionExercise, strict: boolean) {
     };
 }
 
-export async function getExerciseHistory(userId: string, slug: string, input: Input = {}) {
-    const c = await context(userId, { ...input, exerciseSlug: slug }, "history");
+export async function getExerciseHistory(userId: string, slug: string, input: Input = {}, profile?: AnalyticsProfileSnapshot) {
+    const c = await context(userId, { ...input, exerciseSlug: slug }, "history", profile);
     const { order, limit } = c.page;
     const validSet = {
         completed: true,

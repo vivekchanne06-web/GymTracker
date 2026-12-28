@@ -5,9 +5,9 @@ import { resolveUpcomingAIWorkout, AIContextError } from "./workoutTarget.ts";
 export { AIContextError } from "./workoutTarget.ts";
 import { getExercisesBySlugs } from "../exercise.service.ts";
 import { getExerciseHistory } from "../analytics/history.ts";
-import { getStrengthProfile } from "../analytics/performance.ts";
+import { getStrengthProfileSummary } from "../analytics/performance.ts";
 import { getLinkedRecommendationOutcome } from "./recommendationOutcome.service.ts";
-import { getWorkoutHistory } from "../workoutHistory.service.ts";
+import { getRecentPerformedWorkoutFeedback } from "../workoutHistory.service.ts";
 import { getLatestBodyMeasurement } from "../bodyMeasurement.service.ts";
 import { context, daysBetween, scan, sessionDate } from "../analytics/query.ts";
 import { Cardio } from "../analytics/workload.ts";
@@ -34,7 +34,7 @@ export const AI_CONTEXT_LIMITS = {
 } as const;
 
 type History = Awaited<ReturnType<typeof getExerciseHistory>>;
-type Strength = Awaited<ReturnType<typeof getStrengthProfile>>;
+type Strength = Awaited<ReturnType<typeof getStrengthProfileSummary>>;
 type Profile = NonNullable<Awaited<ReturnType<typeof getProfile>>>;
 type Group = Strength["profiles"][number];
 type Point = NonNullable<Group["first"]>;
@@ -267,11 +267,11 @@ function recentContext(history: History, exercise: IExercise, refs: References, 
     };
 }
 
-async function cardioContext(userId: string, plannedTypes: string[], refs: References, today: string) {
+async function cardioContext(userId: string, plannedTypes: string[], refs: References, today: string, profile: Profile) {
     if (!plannedTypes.length) return [];
     // Existing lifetime scan and cardio analytics: do not conflate separately logged
     // routines with catalog cardio exercises (which use the exercise-specific section).
-    const c = await context(userId, {}, "lifetime");
+    const c = await context(userId, {}, "lifetime", profile);
     const cardio = new Cardio();
     for await (const session of scan(c)) cardio.session(session, sessionDate(session, c), [], false);
     const modalities = cardio.result().modalities;
@@ -295,7 +295,7 @@ async function cardioContext(userId: string, plannedTypes: string[], refs: Refer
 
 async function recentFeedback(userId: string, refs: References, exerciseRefs: Map<string, string>,
     plannedTypes: string[], today: string, zone: string) {
-    const { workouts } = await getWorkoutHistory(userId, 1, AI_CONTEXT_LIMITS.recentSessions, "performed", {}, true);
+    const { workouts } = await getRecentPerformedWorkoutFeedback(userId, AI_CONTEXT_LIMITS.recentSessions);
     const recent = workouts.map((s) => ({
         // The AI-only internal history projection includes the stored revision.
         // Legacy records without one retain null rather than inventing a revision.
@@ -386,8 +386,8 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
         for (const slug of slugs) {
             const exercise = bySlug.get(slug)!;
             const [recent, strength] = await Promise.all([
-                getExerciseHistory(userId, slug, { workingOnly: "true", limit: String(AI_CONTEXT_LIMITS.recentSessions), order: "desc" }),
-                getStrengthProfile(userId, slug),
+                getExerciseHistory(userId, slug, { workingOnly: "true", limit: String(AI_CONTEXT_LIMITS.recentSessions), order: "desc" }, profile),
+                getStrengthProfileSummary(userId, slug, profile),
             ]);
             exercises.push({
                 ref: exerciseRefs.get(slug)!,
@@ -403,7 +403,7 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
             });
         }
         const feedback = await recentFeedback(userId, refs, exerciseRefs, cardio.map(o => o.type), current.date, current.timezone);
-        const endurance = await cardioContext(userId, cardio.map((o) => o.type), refs, current.date);
+        const endurance = await cardioContext(userId, cardio.map((o) => o.type), refs, current.date, profile);
         const needsBodyweight = catalog.some((e) => e.equipment === Equipment.BODYWEIGHT || e.exerciseType === ExerciseType.CALISTHENICS);
         const measurement = needsBodyweight ? await getLatestBodyMeasurement(userId) : null;
         const providerContext = {

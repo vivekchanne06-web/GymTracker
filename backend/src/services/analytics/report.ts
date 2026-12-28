@@ -2,7 +2,7 @@ import { Attendance } from "./attendance.ts";
 import { Cardio, Muscles, Workload } from "./workload.ts";
 import { Performance } from "./performance.ts";
 import { context, daysBetween, scan, sessionDate, type Context, type Input } from "./query.ts";
-import { change, completed, formulaVersion, performed, round } from "../../utils/analytics.ts";
+import { change, completed, formulaVersion, performed, round, sessionNormalizer } from "../../utils/analytics.ts";
 import { addLocalDays, getWeekBounds } from "../../utils/workoutDate.ts";
 import { measurementProgress } from "../bodyMeasurementProgress.service.ts";
 import { FitnessGoal } from "../../types/profile.types.ts";
@@ -37,7 +37,7 @@ async function coverage(c: Context, trained: string[]) {
     };
 }
 
-export async function trainingReport(c: Context) {
+async function buildTrainingReport(c: Context, includeDetails: boolean) {
     const daily = new Map<string, Workload>(),
         weekly = new Map<string, Workload>(),
         monthly = new Map<string, Workload>();
@@ -55,13 +55,14 @@ export async function trainingReport(c: Context) {
     const scanStart = addLocalDays(from, -Math.max(30, days));
     for await (const session of scan({ ...c, dates: { from: scanStart, to } }, true)) {
         const date = sessionDate(session, c);
+        const normalize = sessionNormalizer();
         const exercises = session.exercises.filter((ex) => !c.slug || ex.exerciseSlug === c.slug);
         if (c.slug && !exercises.some((ex) => ex.sets.some(completed))) continue;
         if (date >= from || session.skipAction === "reschedule") attendance.add(session, date);
         if (date < previousFrom) continue;
         if (!performed.includes(session.status)) continue;
         if (date < from) {
-            prior.add(session, date, exercises);
+            prior.add(session, date, exercises, normalize);
             continue;
         }
         for (const group of [
@@ -70,49 +71,20 @@ export async function trainingReport(c: Context) {
             bucket(weekly, getWeekBounds(date).start),
             bucket(monthly, date.slice(0, 7)),
         ])
-            group.add(session, date, exercises);
-        cardio.session(session, date, exercises, !!c.slug);
+            group.add(session, date, exercises, normalize);
         for (const slug of new Set(exercises.map((e) => e.exerciseSlug))) {
             const entries = exercises.filter((e) => e.exerciseSlug === slug);
             if (entries.some((e) => e.sets.some(completed)))
-                bucket(byExercise, slug).add(session, date, entries);
+                bucket(byExercise, slug).add(session, date, entries, normalize);
         }
-        for (const ex of exercises) {
-            muscles.add(ex, date);
-            performance.add(session, ex, date);
+        if (includeDetails) {
+            cardio.session(session, date, exercises, !!c.slug);
+            for (const ex of exercises) {
+                muscles.add(ex, date);
+                performance.add(session, ex, date, normalize);
+            }
         }
     }
-    const [distribution, consistency] = await Promise.all([muscles.result(c), attendance.result(c)]);
-    const planCoverage = await coverage(
-        c,
-        distribution.groups.map((m) => m.name),
-    );
-    const profiles = performance.results(c.today);
-    const records = profiles.map(
-        ({
-            slug,
-            mode,
-            equipment,
-            equipmentContextId,
-            side,
-            basis,
-            records,
-            band,
-            implements: count,
-            perSide,
-        }) => ({
-            slug,
-            mode,
-            equipment,
-            equipmentContextId,
-            side,
-            basis,
-            records,
-            band,
-            implements: count,
-            perSide,
-        }),
-    );
     const current = total.result(),
         previous = prior.result();
     const comparison = {
@@ -156,31 +128,49 @@ export async function trainingReport(c: Context) {
         monthly: series(monthly),
         comparison,
     };
+    const [consistency, distribution] = await Promise.all([
+        attendance.result(c), includeDetails ? muscles.result(c) : null,
+    ]);
+    if (!distribution) return { workouts, consistency, details: null };
+    const planCoverage = await coverage(c, distribution.groups.map(m => m.name));
+    const profiles = performance.results(c.today);
+    const records = profiles.map(({
+        slug, mode, equipment, equipmentContextId, side, basis, records, band, implements: count, perSide,
+    }) => ({ slug, mode, equipment, equipmentContextId, side, basis, records, band, implements: count, perSide }));
     const endurance = cardio.result();
     return {
         workouts,
         consistency,
-        cardio: endurance,
-        muscles: { ...distribution, planCoverage },
-        records: {
-            scope: "selected-period",
-            exercises: records,
-            excludedSets: performance.excludedSets,
-            cardio: endurance.modalities.map((m) => ({ modality: m.modality, ...m.records })),
+        details: {
+            cardio: endurance,
+            muscles: { ...distribution, planCoverage },
+            records: {
+                scope: "selected-period",
+                exercises: records,
+                excludedSets: performance.excludedSets,
+                cardio: endurance.modalities.map((m) => ({ modality: m.modality, ...m.records })),
+            },
+            exerciseTrends: profiles.map(
+                ({ slug, mode, equipment, equipmentContextId, basis, side, trend, latest }) => ({
+                    slug,
+                    mode,
+                    equipment,
+                    equipmentContextId,
+                    basis,
+                    side,
+                    trend,
+                    latest,
+                }),
+            ),
         },
-        exerciseTrends: profiles.map(
-            ({ slug, mode, equipment, equipmentContextId, basis, side, trend, latest }) => ({
-                slug,
-                mode,
-                equipment,
-                equipmentContextId,
-                basis,
-                side,
-                trend,
-                latest,
-            }),
-        ),
     };
+}
+
+// The dashboard and detailed analytics retain the complete original report.
+export async function trainingReport(c: Context) {
+    const { workouts, consistency, details } = await buildTrainingReport(c, true);
+    if (!details) throw new Error("Detailed report unavailable");
+    return { workouts, consistency, ...details };
 }
 
 export function goalProgress(
@@ -302,14 +292,20 @@ export async function getAnalytics(userId: string, section: (typeof sections)[nu
         return { ...meta(c), result: await lifetimeRecords(c) };
     }
     const c = await context(userId, input);
+    // These endpoints never expose PRs, muscle attribution, cardio or goals.
+    // Compute only their shared workload/attendance projection, without
+    // catalog/plan coverage queries or unrelated lifetime-comparison work.
+    if (section === "workouts" || section === "workload" || section === "volume") {
+        const { workouts, consistency } = await buildTrainingReport(c, false);
+        return { ...meta(c), result: section === "workload"
+            ? { ...workouts, daysSinceTraining: consistency.daysSinceTraining }
+            : workouts };
+    }
     const [r, body] = await Promise.all([
         trainingReport(c),
         section === "goals" ? measurementProgress(c) : null,
     ]);
     const value = {
-        workouts: r.workouts,
-        workload: { ...r.workouts, daysSinceTraining: r.consistency.daysSinceTraining },
-        volume: r.workouts,
         "muscle-groups": r.muscles,
         "personal-records": r.records,
         consistency: r.consistency,

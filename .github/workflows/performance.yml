@@ -1,0 +1,45 @@
+name: GymTracker Synthetic Performance
+on:
+  push:
+    branches: [feature/v2-performance-optimization]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Isolated analytics index comparison
+        run: npm run benchmark:analytics
+      - name: Same-run baseline (Phase 07 code plus original benchmark)
+        run: |
+          set -e
+          baseline="$RUNNER_TEMP/gymtracker-baseline"
+          git worktree add --detach "$baseline" 3e96d20f373f6c199f238713d3a53637017d2656
+          cd "$baseline/backend"
+          npm ci
+          npm exec vitest run -- --config scripts/performance.config.ts
+      - name: Authenticated synthetic workload
+        run: |
+          set -e
+          reference=src/services/ai/phase07-baseline.generated.ts
+          report_reference=src/services/analytics/phase07-report.generated.ts
+          trap 'rm -f "$reference" "$report_reference"' EXIT
+          git show b4353922781e351c9c3c908f33a0a3cc6935cf18:backend/src/services/ai/context.builder.ts > "$reference"
+          git show b4353922781e351c9c3c908f33a0a3cc6935cf18:backend/src/services/analytics/report.ts > "$report_reference"
+          GT_COMPARE_PHASE07=1 npm exec vitest run -- --config scripts/performance.config.ts

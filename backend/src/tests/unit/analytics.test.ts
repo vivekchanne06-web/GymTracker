@@ -6,7 +6,7 @@ import {
     WorkoutSetStatus,
     WorkoutSetType as Kind,
 } from "../../types/workoutSession.types.ts";
-import { change, duration, estimatedMax, normalizeSet, Sample, working } from "../../utils/analytics.ts";
+import { change, duration, estimatedMax, normalizeSet, sessionNormalizer, Sample, working } from "../../utils/analytics.ts";
 
 const ex = { equipment: Equipment.BARBELL, trackingType: Mode.WEIGHT_REPS, perSide: false };
 const set = { completed: true, setNumber: 1, reps: 8, weight: 20 };
@@ -87,4 +87,17 @@ it("bounds rolling and calendar dates and rejects malformed cursors", () => {
     expect(after("date", pagination({ order: "asc", cursor: "1.0123456789abcdef01234567" }))).toHaveProperty(
         "$or",
     );
+});
+
+it("memoizes only the same exercise/set pair within one immutable session", () => {
+    const normalized = sessionNormalizer();
+    const barbell = normalized(ex, set);
+    expect(barbell).toBe(normalized(ex, set));
+    const machine = { ...ex, equipment: Equipment.MACHINE };
+    expect(normalized(machine, set)).toEqual(normalizeSet(machine, set));
+    expect(normalized(machine, set)).not.toBe(barbell);
+    const corrected = { ...set, weight: 35 };
+    expect(normalized(ex, corrected)).toEqual(normalizeSet(ex, corrected));
+    expect(sessionNormalizer()(ex, set)).toEqual(barbell);
+    expect(sessionNormalizer()(ex, set)).not.toBe(barbell);
 });

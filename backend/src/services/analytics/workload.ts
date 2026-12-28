@@ -28,7 +28,7 @@ export class Workload {
     private full = 0;
     private partial = 0;
     private missing = 0;
-    add(s: Session, date: string, exercises: IWorkoutSessionExercise[]) {
+    add(s: Session, date: string, exercises: IWorkoutSessionExercise[], normalize = normalizeSet) {
         this.days.add(date);
         if (s.status === WorkoutStatus.COMPLETED) this.full++;
         else this.partial++;
@@ -40,7 +40,7 @@ export class Workload {
         this.difficulty.add(s.feedback?.difficulty);
         for (const ex of exercises)
             for (const set of ex.sets.filter(completed)) {
-                const n = normalizeSet(ex, set);
+                const n = normalize(ex, set);
                 this.sets[n.kind]++;
                 if (n.kind === Kind.WARM_UP || set.isWarmup) continue;
                 if (n.volumeStatus === "missing") this.missing++;

@@ -8,10 +8,11 @@ import WorkoutSession from "../../models/workoutSession.model.ts";
 import Exercise from "../../models/exercise.model.ts";
 import CustomExercise from "../../models/customExercise.model.ts";
 import { exerciseSeed } from "../../seeds/exercise.seed.ts";
+import { context } from "../../services/analytics/query.ts";
 import { getExerciseContext } from "../../services/analytics/history.ts";
 import { sufficiency } from "../../services/analytics/performance.ts";
 import { FitnessGoal } from "../../types/profile.types.ts";
-import { sections } from "../../services/analytics/report.ts";
+import { sections, trainingReport } from "../../services/analytics/report.ts";
 import "../setup.ts";
 
 const { default: app } = await import("../../app.ts");
@@ -100,6 +101,10 @@ it("separates attendance, session totals, valid work, workload, observations and
     await workout("2026-01-04", { status: "Skipped", skipAction: "rest" });
     await workout("2026-01-05", { status: "Partially Completed" });
     await workout("2026-01-06", { status: "Skipped", skipAction: "skip" });
+    const fullReport = await trainingReport(await context(String(userId), window));
+    expect(await report("workouts")).toEqual(fullReport.workouts);
+    expect(await report("volume")).toEqual(fullReport.workouts);
+    expect(await report("workload")).toEqual({ ...fullReport.workouts, daysSinceTraining: fullReport.consistency.daysSinceTraining });
     const stats = await report("workouts");
     expect(stats).toMatchObject({
         totalWorkouts: 3,
