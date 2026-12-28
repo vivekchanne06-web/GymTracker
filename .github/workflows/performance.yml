@@ -16,6 +16,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
@@ -25,4 +27,9 @@ jobs:
       - name: Isolated analytics index comparison
         run: npm run benchmark:analytics
       - name: Authenticated synthetic workload
-        run: npm exec vitest run -- --config scripts/performance.config.ts
+        run: |
+          set -e
+          reference=src/services/ai/phase07-baseline.generated.ts
+          trap 'rm -f "$reference"' EXIT
+          git show b4353922781e351c9c3c908f33a0a3cc6935cf18:backend/src/services/ai/context.builder.ts > "$reference"
+          GT_COMPARE_PHASE07=1 npm exec vitest run -- --config scripts/performance.config.ts

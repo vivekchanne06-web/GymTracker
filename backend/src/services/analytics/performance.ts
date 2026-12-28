@@ -6,10 +6,11 @@ import {
     normalizeSet,
     observed,
     round,
+    sessionNormalizer,
     Sample,
     working,
 } from "../../utils/analytics.ts";
-import { context, daysBetween, scan, sessionDate, type Context, type Input, type Session } from "./query.ts";
+import { context, daysBetween, scan, sessionDate, type Context, type Input, type Session, type AnalyticsProfileSnapshot } from "./query.ts";
 
 function point(
     s: Session,
@@ -135,10 +136,10 @@ function summarize(g: Series, today: string) {
 export class Performance {
     private groups = new Map<string, Series>();
     excludedSets = 0;
-    add(s: Session, ex: IWorkoutSessionExercise, date: string) {
+    add(s: Session, ex: IWorkoutSessionExercise, date: string, normalize = normalizeSet) {
         for (const set of ex.sets) {
             if (!working(set)) continue;
-            const n = normalizeSet(ex, set);
+            const n = normalize(ex, set);
             if (!n.comparable || n.volumeStatus === "missing") {
                 this.excludedSets++;
                 continue;
@@ -219,12 +220,25 @@ export class Performance {
     }
 }
 
-export async function exerciseProgress(c: Context) {
+async function collectExerciseProgress(c: Context, includeHistory: boolean) {
     const performance = new Performance();
     const history = [];
     let totalWorkouts = 0;
-    for await (const s of scan(c)) {
+    for await (const s of scan(c, false, includeHistory ? 32 : 64)) {
         const date = sessionDate(s, c);
+        // Preserve totalWorkouts (any recorded working set) and all lifetime
+        // source-bound metrics, without allocating unused chart accumulators.
+        if (!includeHistory) {
+            let hasWorkingSet = false;
+            for (const ex of s.exercises) {
+                if (ex.exerciseSlug !== c.slug) continue;
+                performance.add(s, ex, date);
+                if (ex.sets.some(working)) hasWorkingSet = true;
+            }
+            if (hasWorkingSet) totalWorkouts++;
+            continue;
+        }
+        const normalize = sessionNormalizer();
         let totalSets = 0;
         const volume = new Sample(),
             reps = new Sample(),
@@ -232,10 +246,10 @@ export async function exerciseProgress(c: Context) {
         const loads: number[] = [];
         for (const ex of s.exercises) {
             if (ex.exerciseSlug !== c.slug) continue;
-            performance.add(s, ex, date);
+            performance.add(s, ex, date, normalize);
             for (const set of ex.sets.filter(working)) {
                 totalSets++;
-                const n = normalizeSet(ex, set);
+                const n = normalize(ex, set);
                 volume.add(n.volumeKgReps);
                 reps.add(n.reps);
                 seconds.add(n.seconds);
@@ -258,6 +272,11 @@ export async function exerciseProgress(c: Context) {
         if (history.length > 90) history.shift();
     }
     const profiles = performance.results(c.today);
+    return { performance, history, totalWorkouts, profiles };
+}
+
+export async function exerciseProgress(c: Context) {
+    const { performance, history, totalWorkouts, profiles } = await collectExerciseProgress(c, true);
     const only = profiles.length === 1 ? profiles[0] : null;
     if (profiles.length > 1) for (const item of history) item.maxWeight = null;
     return {
@@ -284,4 +303,16 @@ export async function exerciseProgress(c: Context) {
 
 export async function getStrengthProfile(userId: string, slug: string, q: Input = {}) {
     return exerciseProgress(await context(userId, { ...q, exerciseSlug: slug }, "lifetime"));
+}
+
+// Internal AI read: identical owner-scoped lifetime records and source references
+// without constructing unused 90-point history/chart rows.
+export async function getStrengthProfileSummary(userId: string, slug: string, profile: AnalyticsProfileSnapshot) {
+    const c = await context(userId, { exerciseSlug: slug }, "lifetime", profile);
+    const { performance, totalWorkouts, profiles } = await collectExerciseProgress(c, false);
+    return {
+        recordScope: "lifetime" as const,
+        totalWorkouts, profiles, excludedSets: performance.excludedSets,
+        availability: profiles.length ? "available" : "NO_DATA",
+    };
 }

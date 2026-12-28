@@ -142,3 +142,16 @@ export function normalizeSet(ex: Movement, set: IWorkoutSet) {
         volumeStatus: available ? "calculated" : volumeApplicable ? "missing" : "inapplicable",
     };
 }
+
+// Request/session-scoped only. Lean history is immutable during aggregation;
+// never reuse across sessions, requests, owners or data revisions.
+export function sessionNormalizer(): typeof normalizeSet {
+    const cache = new Map<Movement, Map<IWorkoutSet, ReturnType<typeof normalizeSet>>>();
+    return (exercise, set) => {
+        let bySet = cache.get(exercise);
+        if (!bySet) cache.set(exercise, bySet = new Map());
+        let result = bySet.get(set);
+        if (!result) bySet.set(set, result = normalizeSet(exercise, set));
+        return result;
+    };
+}

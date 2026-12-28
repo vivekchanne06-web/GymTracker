@@ -56,6 +56,27 @@ export async function historyFilter(
   return filter;
 }
 
+// Keep history ordering and projection identical for the paged API and the
+// bounded internal AI feedback read, without an unused count query for AI.
+function historyPage(filter: QueryFilter<IWorkoutSession>, skip: number, limit: number, includeSourceRevision: boolean) {
+  return WorkoutSession.find(filter)
+    .select(
+      "planName split day status " +
+      "workoutPlanId workoutDayId planVersion " +
+      "localDate timezone startedAt completedAt cancelledAt startMode " +
+      "notes feedback skipReason skipAction " +
+      "advancesRotation rescheduledTo" + (includeSourceRevision ? " __v aiRecommendationLink" : ""),
+    )
+    .sort({ startedAt: -1, _id: -1 }).skip(skip).limit(limit).lean();
+}
+
+export async function getRecentPerformedWorkoutFeedback(userId: string, limit: number) {
+  if (!isObjectIdOrHexString(userId) || !Number.isInteger(limit) || limit < 1 || limit > 50)
+    throw new Error("Invalid workout feedback request");
+  const filter = await historyFilter(userId, "performed", {});
+  return { workouts: await historyPage(filter, 0, limit, true) };
+}
+
 // Get paginated workout history
 export const getWorkoutHistory = async (
   userId: string,
@@ -86,18 +107,7 @@ export const getWorkoutHistory = async (
 
   // Fetch workout history and total count concurrently
   const [workouts, total] = await Promise.all([
-    WorkoutSession.find(filter)
-      .select(
-        "planName split day status " +
-          "workoutPlanId workoutDayId planVersion " +
-          "localDate timezone startedAt completedAt cancelledAt startMode " +
-          "notes feedback skipReason skipAction " +
-          "advancesRotation rescheduledTo" + (includeSourceRevision ? " __v aiRecommendationLink" : ""),
-      )
-      .sort({ startedAt: -1, _id: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
+    historyPage(filter, skip, limit, includeSourceRevision),
 
     WorkoutSession.countDocuments(filter),
   ]);

@@ -74,7 +74,11 @@ export function after(field: string, page: ReturnType<typeof pagination>) {
     return { $or: [{ [field]: { [op]: date } }, { [field]: date, _id: { [op]: id } }] };
 }
 
-export async function context(userId: string, q: Input = {}, mode: "range" | "history" | "lifetime" = "range") {
+export type AnalyticsProfileSnapshot = NonNullable<Awaited<ReturnType<typeof getProfile>>>;
+
+// Optional server-read snapshot for the AI builder only; public routes never supply one.
+export async function context(userId: string, q: Input = {}, mode: "range" | "history" | "lifetime" = "range",
+    profileSnapshot?: AnalyticsProfileSnapshot) {
     if (
         !Types.ObjectId.isValid(userId) ||
         Object.entries(q).some(([k, v]) => !keys.includes(k) || typeof v !== "string" || !v || v.length > 120)
@@ -103,7 +107,8 @@ export async function context(userId: string, q: Input = {}, mode: "range" | "hi
         throw new Error("Exercise not found");
     if (programId && !(await WorkoutProgram.exists({ userId, _id: programId, schemaVersion: 2 })))
         throw new Error("Workout plan not found");
-    const profile = await getProfile(userId);
+    if (profileSnapshot && String(profileSnapshot.userId) !== userId) throw invalid();
+    const profile = profileSnapshot ?? await getProfile(userId);
     const timezone = profile?.preferences.timezone ?? "Asia/Kolkata";
     const today = getLocalDate(timezone, cutoff);
     const dates = rangeFor(today, q, mode !== "range");
@@ -155,7 +160,7 @@ export const sessionDate = (s: Session, c: Context) =>
     s.localDate ?? getLocalDate(s.timezone ?? c.timezone, s.startedAt);
 
 // Enforce a work budget. Never return a truncated all-time record as a real maximum.
-export async function* scan(c: Context, allStatuses = false) {
+export async function* scan(c: Context, allStatuses = false, batchSize: 32 | 64 = 32) {
     const filter = await queryFor(c, allStatuses);
     const stream = WorkoutSession.find(filter)
         .select(
@@ -165,7 +170,7 @@ export async function* scan(c: Context, allStatuses = false) {
         .limit(10001)
         .maxTimeMS(15000)
         .lean()
-        .cursor({ batchSize: 32 });
+        .cursor({ batchSize });
     let count = 0;
     for await (const s of stream) {
         if (++count > 10000) throw new Error("Invalid analytics range, narrow the dates");

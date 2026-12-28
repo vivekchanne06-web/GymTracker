@@ -8,9 +8,9 @@ import { getProfile } from "../../services/profile.service.ts";
 import { getCurrentWorkoutSchedule, getNextScheduledWorkout } from "../../services/workoutSchedule.service.ts";
 import { getExercisesBySlugs } from "../../services/exercise.service.ts";
 import { getExerciseHistory } from "../../services/analytics/history.ts";
-import { getStrengthProfile, Performance } from "../../services/analytics/performance.ts";
+import { getStrengthProfileSummary, Performance } from "../../services/analytics/performance.ts";
 import { getLinkedRecommendationOutcome } from "../../services/ai/recommendationOutcome.service.ts";
-import { getWorkoutHistory } from "../../services/workoutHistory.service.ts";
+import { getRecentPerformedWorkoutFeedback } from "../../services/workoutHistory.service.ts";
 import { getLatestBodyMeasurement } from "../../services/bodyMeasurement.service.ts";
 import { context, scan } from "../../services/analytics/query.ts";
 import { Equipment, ExerciseType, MuscleGroup, TrackingType, type IExercise } from "../../types/exercise.types.ts";
@@ -25,7 +25,7 @@ vi.mock("../../services/exercise.service.ts");
 vi.mock("../../services/analytics/history.ts");
 vi.mock("../../services/analytics/performance.ts", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../services/analytics/performance.ts")>(),
-    getStrengthProfile: vi.fn(),
+    getStrengthProfileSummary: vi.fn(),
 }));
 vi.mock("../../services/workoutHistory.service.ts");
 vi.mock("../../services/ai/recommendationOutcome.service.ts");
@@ -117,15 +117,15 @@ beforeEach(() => {
     vi.mocked(getExercisesBySlugs).mockResolvedValue(stub([bench, privateExercise]));
     vi.mocked(getExerciseHistory).mockImplementation(async (_owner, slug) =>
         stub(slug === bench.slug ? history() : { nextCursor: null, sessions: [] }));
-    vi.mocked(getStrengthProfile).mockImplementation(async (_owner, slug) =>
+    vi.mocked(getStrengthProfileSummary).mockImplementation(async (_owner, slug) =>
         stub(slug === bench.slug ? strength() : emptyStrength));
-    vi.mocked(getWorkoutHistory).mockResolvedValue(stub({ workouts: [session()] }));
+    vi.mocked(getRecentPerformedWorkoutFeedback).mockResolvedValue(stub({ workouts: [session()] }));
     vi.mocked(getLatestBodyMeasurement).mockResolvedValue(stub({ weight: 72, waist: 31, date: new Date("2026-12-25"), notes: privateText }));
 });
 
 describe("fixed recent/lifetime AI context builder", () => {
     it("includes bounded previous decisions and linked actuals without old references, private text or unrelated exercises", async () => {
-        vi.mocked(getWorkoutHistory).mockResolvedValue(stub({ workouts: [
+        vi.mocked(getRecentPerformedWorkoutFeedback).mockResolvedValue(stub({ workouts: [
             { ...session(), aiRecommendationLink: { historyId: "private-history-id" } },
         ] }));
         const previous = {
@@ -190,10 +190,10 @@ describe("fixed recent/lifetime AI context builder", () => {
         for (const value of [privateText, String(owner), String(programId), String(dayId), privateSlug, String(sessionId), String(oldId), String(setId), "private-cursor", "waist", "dateOfBirth"])
             expect(serialized).not.toContain(value);
         expect(l.bytes).toBe(Buffer.byteLength(serialized));
-        expect(getExerciseHistory).toHaveBeenCalledWith(String(owner), bench.slug, { workingOnly: "true", limit: "5", order: "desc" });
-        expect(getStrengthProfile).toHaveBeenCalledWith(String(owner), privateSlug);
+        expect(getExerciseHistory).toHaveBeenCalledWith(String(owner), bench.slug, { workingOnly: "true", limit: "5", order: "desc" }, profile);
+        expect(getStrengthProfileSummary).toHaveBeenCalledWith(String(owner), privateSlug, profile);
         expect(getExercisesBySlugs).toHaveBeenCalledWith(String(owner), [bench.slug, privateSlug]);
-        expect(getWorkoutHistory).toHaveBeenCalledWith(String(owner), 1, 5, "performed", {}, true);
+        expect(getRecentPerformedWorkoutFeedback).toHaveBeenCalledWith(String(owner), 5);
     });
 
     it("binds a complete recommendation directly to the real builder projection and evidence map", async () => {
@@ -223,7 +223,7 @@ describe("fixed recent/lifetime AI context builder", () => {
     });
 
     it("gates numerical targets against actual builder-normalized explicit working sets, not old PRs or legacy readings", async () => {
-        vi.mocked(getWorkoutHistory).mockResolvedValue(stub({ workouts: [] }));
+        vi.mocked(getRecentPerformedWorkoutFeedback).mockResolvedValue(stub({ workouts: [] }));
         const recorded = history();
         const entry = recorded.sessions[0].exercises[0];
         const explicit = { ...entry.sets[0], loadUnit: "kg" as const, loadBasis: WorkoutLoadBasis.TOTAL };
@@ -271,7 +271,7 @@ describe("fixed recent/lifetime AI context builder", () => {
         });
         vi.mocked(getExerciseHistory).mockImplementation(async (_owner, slug) =>
             stub({ sessions: slug === bench.slug ? sessions : [], nextCursor: null }));
-        vi.mocked(getWorkoutHistory).mockResolvedValue(stub({ workouts: [] }));
+        vi.mocked(getRecentPerformedWorkoutFeedback).mockResolvedValue(stub({ workouts: [] }));
         const built = await buildUpcomingWorkoutContext(String(owner), now);
         const { providerContext: p } = built;
         const declared = p.upcomingWorkout.slots[0].options[0].loadProgression!;
@@ -388,7 +388,7 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(p.endurance[1]).toMatchObject({ type: "Walking", segments: 0, recent: [] });
         expect(p.exercises).toEqual([]);
         expect(p.upcomingWorkout.cardio.map(o => o.cardioIndex)).toEqual([0, 1]);
-        expect(getStrengthProfile).not.toHaveBeenCalled();
+        expect(getStrengthProfileSummary).not.toHaveBeenCalled();
         expect(JSON.stringify(p)).not.toContain(privateText);
     });
 
@@ -410,7 +410,7 @@ describe("fixed recent/lifetime AI context builder", () => {
     it("rejects an unavailable or private exercise not resolved for the authenticated owner", async () => {
         vi.mocked(getExercisesBySlugs).mockResolvedValue(stub([bench]));
         await expect(buildUpcomingWorkoutContext(String(owner), now)).rejects.toMatchObject({ code: "EXERCISE_UNAVAILABLE" });
-        expect(getStrengthProfile).not.toHaveBeenCalled();
+        expect(getStrengthProfileSummary).not.toHaveBeenCalled();
     });
 
     it("rejects an empty scheduled day and redacts schedule failures before history retrieval", async () => {
@@ -432,7 +432,7 @@ describe("fixed recent/lifetime AI context builder", () => {
     it("caps distinct comparable lifetime groups and never merges equipment contexts", async () => {
         const base = strength();
         const group = base.profiles[0];
-        vi.mocked(getStrengthProfile).mockResolvedValueOnce(stub({
+        vi.mocked(getStrengthProfileSummary).mockResolvedValueOnce(stub({
             ...base,
             profiles: [
                 ...Array.from({ length: 4 }, (_, i) => ({ ...group, equipmentContextId: "private-context-" + i })),
@@ -452,7 +452,7 @@ describe("fixed recent/lifetime AI context builder", () => {
         const catalog = Array.from({ length: 8 }, (_, i) => ({ ...bench, slug: "exercise-" + i }));
         configure({ ...day(), exercises: catalog.map((e) => ({ name: "Slot", sets: 3, options: [option(e.slug)] })) });
         vi.mocked(getExercisesBySlugs).mockResolvedValue(stub(catalog));
-        vi.mocked(getStrengthProfile).mockResolvedValue(stub(strength()));
+        vi.mocked(getStrengthProfileSummary).mockResolvedValue(stub(strength()));
         vi.mocked(getExerciseHistory).mockImplementation(async (_owner, slug) => {
             const ex = { ...movement, exerciseSlug: slug, sets: Array.from({ length: 3 }, (_, i) => ({
                 setNumber: i + 1, weight: 40, reps: 8, completed: true,
@@ -472,7 +472,7 @@ describe("fixed recent/lifetime AI context builder", () => {
             ...day(), exercises: catalog.map((e) => ({ name: "Slot", sets: 6, options: [option(e.slug)] })),
         });
         vi.mocked(getExercisesBySlugs).mockResolvedValue(stub(catalog));
-        vi.mocked(getStrengthProfile).mockResolvedValue(stub(emptyStrength));
+        vi.mocked(getStrengthProfileSummary).mockResolvedValue(stub(emptyStrength));
         vi.mocked(getExerciseHistory).mockImplementation(async (_owner, slug) => {
             const ex = { ...movement, exerciseSlug: slug, sets: Array.from({ length: 6 }, (_, i) => ({
                 setNumber: i + 1, weight: 40, reps: 8, completed: true,
@@ -485,7 +485,7 @@ describe("fixed recent/lifetime AI context builder", () => {
     });
 
     it("sanitizes underlying analytics failures instead of reporting no history", async () => {
-        vi.mocked(getStrengthProfile).mockRejectedValueOnce(new Error(privateText));
+        vi.mocked(getStrengthProfileSummary).mockRejectedValueOnce(new Error(privateText));
         const promise = buildUpcomingWorkoutContext(String(owner), now);
         await expect(promise).rejects.toMatchObject({ code: "CONTEXT_UNAVAILABLE" });
         expect(String(await promise.catch((e) => e))).not.toContain(privateText);

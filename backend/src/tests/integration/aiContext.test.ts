@@ -5,6 +5,10 @@ import Profile from "../../models/profile.model.ts";
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutSession from "../../models/workoutSession.model.ts";
 import { WorkoutProgram } from "../../models/workoutPlan.model.ts";
+import { getProfile } from "../../services/profile.service.ts";
+import { getStrengthProfile, getStrengthProfileSummary } from "../../services/analytics/performance.ts";
+import { getExerciseHistory } from "../../services/analytics/history.ts";
+import { getRecentPerformedWorkoutFeedback, getWorkoutHistory } from "../../services/workoutHistory.service.ts";
 import { buildUpcomingWorkoutContext } from "../../services/ai/context.builder.ts";
 import { exerciseSeed } from "../../seeds/exercise.seed.ts";
 import { WorkoutScheduleMode } from "../../types/workoutPlan.types.ts";
@@ -53,6 +57,22 @@ it("uses only owner history, including a lifetime PR older than the fixed recent
     const foreign = await record(foreignOwner, 1, 999);
     await record(userId, 2, 888, WorkoutStatus.CANCELLED);
 
+    // Compare optimized AI reads to the existing public analytics/history
+    // paths on the very same DB records, including the old lifetime PR.
+    const owner = String(userId);
+    const snapshot = (await getProfile(owner))!;
+    const full = await getStrengthProfile(owner, bench.slug);
+    const summary = await getStrengthProfileSummary(owner, bench.slug, snapshot);
+    expect(summary).toEqual({
+        recordScope: full.recordScope, totalWorkouts: full.totalWorkouts,
+        excludedSets: full.excludedSets, availability: full.availability, profiles: full.profiles,
+    });
+    const historyQuery = { workingOnly: "true", limit: "5", order: "desc" };
+    expect(await getExerciseHistory(owner, bench.slug, historyQuery, snapshot))
+        .toEqual(await getExerciseHistory(owner, bench.slug, historyQuery));
+    expect((await getRecentPerformedWorkoutFeedback(owner, 5)).workouts)
+        .toEqual((await getWorkoutHistory(owner, 1, 5, "performed", {}, true)).workouts);
+    await expect(getStrengthProfileSummary(String(foreignOwner), bench.slug, snapshot)).rejects.toThrow("Invalid analytics query");
     const result = await buildUpcomingWorkoutContext(String(userId), now);
     const exercise = result.providerContext.exercises[0];
     expect(exercise.recent.sessions).toHaveLength(5);

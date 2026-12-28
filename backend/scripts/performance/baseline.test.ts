@@ -116,6 +116,9 @@ it("measures isolated authenticated workloads and mocked AI, never an external d
             }
         });
         function resetDB() { dbTimes.length = 0; for (const name of Object.keys(counts)) delete counts[name]; }
+        const reference = process.env.GT_COMPARE_PHASE07 === "1"
+            ? await import("../../src/services/ai/" + "phase07-baseline.generated.ts") as typeof import("../../src/services/ai/context.builder.ts")
+            : undefined;
         // Serial context preparation and explain: warm once, then three measured samples per size.
         for (const n of sizes) {
             const u = users.find(x => x.n === n)!;
@@ -132,6 +135,12 @@ it("measures isolated authenticated workloads and mocked AI, never an external d
                 contextDigest = JSON.stringify(ctx.providerContext.exercises.map(e => [e.recent.sessions.length, e.lifetime.totalWorkouts]));
             }
             report("context", { history: n, ...stats(times), dbCalls: { ...counts }, db: stats(dbTimes), bytes, contextDigest });
+            if (reference) {
+                const original = await reference.buildUpcomingWorkoutContext(u.owner, now);
+                const optimized = await buildUpcomingWorkoutContext(u.owner, now);
+                expect(optimized).toEqual(original);
+                report("contextParity", { history: n, identicalProjectionAndBindings: true, bytes: optimized.localOnly.bytes });
+            }
         }
         const largest = users.find(x => x.n === 1000)!;
         const filter = { userId: new Types.ObjectId(largest.owner), status: { $in: [WorkoutStatus.COMPLETED, WorkoutStatus.PARTIAL] },
@@ -250,7 +259,14 @@ it("measures isolated authenticated workloads and mocked AI, never an external d
             expect(res.code).toBe(code);
             const manual = await request(u, "GET", "/workouts/active");
             expect(manual.status).toBe(200);
-            failures.push({ code: res.code, status: res.status, manual: manual.status });
+            const started = await request(u, "POST", "/workouts/start", { mode: "unscheduled", programId: u.programId, workoutDayId: u.dayId });
+            expect(started.status).toBe(200);
+            const sid = started.data._id;
+            const saved = await request(u, "PATCH", "/workouts/" + sid + "/exercises/0/sets/1",
+                { weight: 40, reps: 8, loadUnit: "kg", completed: true, version: started.data.__v });
+            expect(saved.status).toBe(200);
+            expect((await request(u, "PATCH", "/workouts/" + sid + "/cancel", { version: saved.data.__v })).status).toBe(200);
+            failures.push({ code: res.code, status: res.status, manual: manual.status, manualWrite: saved.status });
         }
         failure = null;
         expect(providerCalls).toBe(14);
@@ -264,6 +280,18 @@ it("measures isolated authenticated workloads and mocked AI, never an external d
         expect(providerCalls).toBe(14);
         report("reliability", { duplicate: duplicateResults.map(r => r.status), providerCalls, failures,
             ownerAllowed: 6, ownerRejected: 1, sharedAllowed: 29, sharedRejected: 70 });
+        // A disconnected application must fail closed, then read/write again
+        // after reconnecting to the same disposable DB. No production outage.
+        const historyCount = await AIRecommendationHistory.countDocuments();
+        await mongoose.disconnect();
+        const disconnected = await request(users[0], "GET", "/workouts/active");
+        expect(disconnected.status).toBe(500);
+        await mongoose.connect(db.getUri("GymTracker_Performance_Synthetic"));
+        const recovered = await request(users[0], "GET", "/workouts/active");
+        expect(recovered.status).toBe(200);
+        expect(await AIRecommendationHistory.countDocuments()).toBe(historyCount);
+        report("databaseRecovery", { disconnectedStatus: disconnected.status, reconnectStatus: recovered.status,
+            disconnectedMs: round(disconnected.ms), historyPreserved: true });
     } finally {
         if (server) await new Promise<void>(resolve => server!.close(() => resolve()));
         await mongoose.disconnect();
