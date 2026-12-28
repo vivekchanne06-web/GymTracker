@@ -579,4 +579,10 @@ The rebuilt backend restarted on port 3000 against `gymtracker_v2_dev`. Health a
 The rebuilt V2 server started on port 3000 against gymtracker_v2_dev. Health and 14 live API checks passed, including authentication, seven categories, 36 questions, consent and revocation, rejection of unsupported questions and user identifiers, deterministic answer creation and reuse, history, unchanged quota and absence of a coach tools endpoint. No post-merge model calls or migrations. After synthetic account cleanup the ordered BSON SHA-256 fingerprint matched the pre-start snapshot of 145 documents across 12 collections, including the Phase 11 synthetic usage window. Production was untouched.
 
 ## Phase 12 — AI Evals & Guardrails
-Feature review pending against develop/v2 from f98b353. [Evaluation results and open checks](docs/v2/12-AI-EVALS.md). No migrations or V1 changes. Merge, post-merge CI, development smoke checks and record comparison remain pending.
+Closed on 2026-12-28 after [PR #17](https://github.com/vivekchanne06-web/GymTracker/pull/17) merged into develop/v2 at ebc2364. Backend and frontend push CI succeeded on the merge. Local develop/v2 fast-forwarded and the rebuilt V2 backend restarted on port 3000 against gymtracker_v2_dev. No migrations or V1 changes.
+
+Full regression passed 1,468 backend tests (+80), with 93.69% statement coverage and zero TypeScript diagnostics. The offline subset passed 680 tests. Frontend unit tests (7), Chromium E2E and the analytics benchmark passed.
+
+All 16 live HTTP checks passed, covering health, authentication, 36 questions, seven categories, consent grant and revocation, unchanged quota, invalid inputs, deterministic response reuse, history and absence of a coach tools endpoint. No post-merge inference. The pre-merge ordered BSON fingerprint matched all 142 non-quota documents after restart and synthetic cleanup. The full database fingerprint including quota windows also matched immediately before and after smoke tests. The pre-merge total of 146 included four quota windows after live evaluations.
+
+[Evaluation results and open checks](docs/v2/12-AI-EVALS.md) include deferred live recovery and program probes and independent scientific review. Phase closure does not establish public release readiness.
