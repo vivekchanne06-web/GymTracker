@@ -3,7 +3,7 @@ import axios from "axios";
 
 // ==================== ENVIRONMENT ====================
 
-const baseURL = import.meta.env.VITE_API_BASE_URL?.trim() || "/api";
+export const baseURL = (import.meta.env.VITE_API_BASE_URL?.trim() || "/api").replace(/\/$/,"").replace(/\/api$/, "/api/v1");
 
 
 // ==================== AXIOS INSTANCE ====================
@@ -47,8 +47,7 @@ api.interceptors.response.use(
 
         if (
             axios.isAxiosError(error) &&
-            error.response?.status === 401 &&
-            !error.config?.url?.startsWith("/auth/")
+            error.response?.status === 401
         ) {
 
             window.dispatchEvent(
