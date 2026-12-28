@@ -561,3 +561,11 @@ Phase 08 closed with existing modular monolith and MongoDB-backed sessions retai
 Built and started the merged backend on port 3000 with gymtracker_v2_dev. No previous listener was running. Explicitly created and verified the coach history, unique digest and TTL indexes plus generation window TTL. No existing record migration was needed. All 19 local HTTP checks passed, including session and consent boundaries, 31 questions in seven categories, malformed inputs, deterministic answers, reuse, history, unchanged quota, revocation and manual API access. The temporary synthetic user and related records were removed. Ordered BSON fingerprints matched before startup and after verification for all 142 original documents across ten collections. Both new collections were empty after cleanup.
 
 [Phase 09 guide](docs/v2/09-GUIDED-COACH.md) records the two synthetic Groq probes, installation steps and limitations. The post-merge smoke test did not call Groq. Production and V1 were untouched. Phase 10 covers retrieval expansion and optimization.
+
+### Phase 10 closure — 28 December 2026
+
+[PR #15](https://github.com/vivekchanne06-web/GymTracker/pull/15) merged into `develop/v2` at `531f0d8`. [Backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/52276920126) passed with 1,371 tests (+7) and 93.65% statement coverage. [Frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/52276920080) passed.
+
+The rebuilt backend restarted on port 3000 against `gymtracker_v2_dev`. Health and 18 API requests passed. The synthetic session verified seven categories, 36 questions, consent, invalid inputs, source metadata on profile-blocked requests, deterministic answers, reuse, history, unchanged quota, revocation and manual access. Post-merge checks used no Groq calls. After synthetic account cleanup the ordered BSON fingerprint matched across all 144 documents in 12 collections. No migration or production changes.
+
+[Retrieval evaluation and maintenance](docs/v2/10-RAG.md) covers 17 sources, the two-source cap, live synthetic probes and outstanding independent label and link review.

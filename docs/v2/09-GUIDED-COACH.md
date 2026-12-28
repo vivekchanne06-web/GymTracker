@@ -9,7 +9,7 @@ All paths below follow /api/v1/ai/coach and the existing session, origin and no-
 | Method and path | Contract |
 | --- | --- |
 | GET /categories | Seven category IDs |
-| GET /questions | 30 guided questions and one optional onboarding review, with context, analytics, AI and retrieval requirements |
+| GET /questions | 35 guided questions and one optional onboarding review as of [Phase 10](10-RAG.md), with context, analytics, AI and retrieval requirements |
 | POST /answers | {"question":"balance"} or {"question":"change","exerciseSlug":"squat"} for strength |
 | GET /history/:question | Latest ten results for this grant and question, including program for proposal history |
 | GET /quota | Remaining owner generations capped by available shared reservations |
