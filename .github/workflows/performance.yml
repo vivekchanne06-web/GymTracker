@@ -1,0 +1,28 @@
+name: GymTracker Synthetic Performance
+on:
+  push:
+    branches: [feature/v2-performance-optimization]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Isolated analytics index comparison
+        run: npm run benchmark:analytics
+      - name: Authenticated synthetic workload
+        run: npm exec vitest run -- --config scripts/performance.config.ts
