@@ -2,7 +2,7 @@ import { reserve } from "../coach/storage.ts";
 import { AIConsentError } from "./consent.policy.ts";
 import { requireAIConsent, type AIConsentSnapshot } from "./consent.service.ts";
 import { createGroqProvider } from "./groq.provider.ts";
-import { workoutRecommendationRequest } from "./recommendation.prompt.ts";
+import { withKnowledge, workoutRecommendationRequest } from "./recommendation.prompt.ts";
 import { buildBudgetedGroqRequest } from "./tokenBudget.ts";
 import { checkedContextForInference, consumeCheckedWorkoutContext, revalidateCheckedWorkoutContext, type PreparedAIWorkout } from "./safety.service.ts";
 
@@ -21,7 +21,7 @@ export async function generateConsentedStructured(
     // Budget the complete authorized projection before even constructing the
     // provider. A failed preflight consumes the single-use receipt; no retry,
     // truncation, alternate prompt/schema or client-selected token cap.
-    const request = { ...workoutRecommendationRequest(), context };
+    const request = { ...workoutRecommendationRequest(), context: withKnowledge(context) };
     buildBudgetedGroqRequest(request);
     const provider = createGroqProvider();
     await reserve();

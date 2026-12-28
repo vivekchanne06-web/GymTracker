@@ -1,3 +1,4 @@
+import { ground, planTopics } from "../services/coach/knowledge.ts";
 import { MovementPattern, TrackingType } from "../types/exercise.types.ts";
 import { Router } from "express";
 import { createHash } from "node:crypto";
@@ -93,7 +94,7 @@ router.post(["/answers", "/proposals"], async (req, res) => {
         invalid();
     const question = plan ? "program" : q.id;
     const facts = await prepare(owner, q, slug);
-    const sources = retrieve(q.topics);
+    const sources = q.ai ? retrieve(plan ? planTopics(plan.split) : q.topics) : [];
     const profile = plan ? await getProfile(owner) : null;
     const choices = profile
         ? (await library(profile)).filter(
@@ -112,7 +113,8 @@ router.post(["/answers", "/proposals"], async (req, res) => {
     await requireAIConsent(owner, consent);
     const previous = await Entry.findOne({ key }).lean();
     if (previous && +previous.expires! > Date.now()) {
-        if (!previous.result) return res.status(409).json({ success: false, message: "Request in progress." });
+        if (!previous.result)
+            return res.status(409).json({ success: false, message: "Request in progress." });
         return res.json({
             success: true,
             reused: true,
@@ -177,12 +179,25 @@ router.post(["/answers", "/proposals"], async (req, res) => {
                             m.muscle +
                             " work is missing from the logs or intentionally outside your current goal.",
                     );
+            if (["add", "balance", "neglect"].includes(q.id) && evidence.days) {
+                for (const option of evidence.options ?? []) {
+                    if (/^[a-z0-9-]{1,80}$/.test(option.slug))
+                        actions.push(
+                            "If recovered, consider " +
+                                option.slug +
+                                " for " +
+                                option.primaryMuscles.join(", ") +
+                                " after checking indirect work and your goals.",
+                        );
+                }
+            }
+            // Options are already represented in bounded actions or the filtered proposal choices.
+            delete evidence.options;
             const input = request(
                 {
                     question: plan ? "Build a workout program" : q.text,
                     evidence,
-                    knowledge: sources.map((s) => s.summary),
-                    actions,
+                    ...(plan ? { knowledge: sources.map((s) => s.summary) } : { actions }),
                 },
                 plan,
                 choices,
@@ -196,16 +211,26 @@ router.post(["/answers", "/proposals"], async (req, res) => {
                 await requireAIConsent(owner, consent);
                 const { output, usage, latencyMs } = await provider.generateStructured(input);
                 await requireAIConsent(owner, consent);
+                const suggestedActions = plan ? [] : select(output, actions);
                 const suggestion = plan
                     ? { proposal: await proposal(owner, output, plan, choices!) }
-                    : { suggestedActions: select(output, actions) };
-                result = { ...data, ...suggestion, usage, latencyMs, interpretation: "AI-selected suggestions" };
+                    : { suggestedActions, guidance: ground(suggestedActions, sources) };
+                result = {
+                    ...data,
+                    ...suggestion,
+                    usage,
+                    latencyMs,
+                    interpretation: "AI-selected suggestions",
+                };
             } catch (error) {
                 if (error instanceof AIConsentError) throw error;
                 if (error instanceof AIProviderError && error.code === "RATE_LIMITED")
                     return res
                         .status(429)
-                        .json({ success: false, message: "Generation allowance exhausted. Continue manually." });
+                        .json({
+                            success: false,
+                            message: "Generation allowance exhausted. Continue manually.",
+                        });
                 await requireAIConsent(owner, consent);
                 return res.status(plan ? 503 : 200).json({
                     success: !plan,
@@ -238,7 +263,9 @@ router.post("/proposals/:id/decision", async (req, res) => {
         state: "proposed",
         expires: { $gt: new Date() },
     };
-    const row = await Entry.findOneAndUpdate(filter, { state: decision === "reject" ? "rejected" : "accepting" });
+    const row = await Entry.findOneAndUpdate(filter, {
+        state: decision === "reject" ? "rejected" : "accepting",
+    });
     if (!row) return res.status(404).json({ success: false, message: "No pending proposal." });
     if (decision === "reject") return res.json({ success: true, data: { state: "rejected" } });
     try {
@@ -248,7 +275,8 @@ router.post("/proposals/:id/decision", async (req, res) => {
         const allowed = new Set(p ? (await library(p)).map((e) => e.slug) : []);
         const draft = await buildWorkoutProgramData(owner, row.result.proposal);
         for (const d of draft.days)
-            for (const e of d.exercises) for (const o of e.options) if (!allowed.has(o.exerciseSlug)) invalid();
+            for (const e of d.exercises)
+                for (const o of e.options) if (!allowed.has(o.exerciseSlug)) invalid();
         await requireAIConsent(owner, consent);
         const saved = await WorkoutProgram.create({
             ...draft,

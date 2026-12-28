@@ -42,7 +42,11 @@ async function body(userId: string, id: string, p: IProfile) {
         .lean();
     const readings = rows.map((r) => {
         const n = calculateBodyFat(p.gender, p.height!, r.waist!, r.neck!, r.hip);
-        return { date: r.date, reported: r.bodyFatPercentage, estimated: n && n > 0 && n < 100 ? n : undefined };
+        return {
+            date: r.date,
+            reported: r.bodyFatPercentage,
+            estimated: n && n > 0 && n < 100 ? n : undefined,
+        };
     });
     const [a, b] = readings.filter((r) => r.estimated);
     return {
@@ -208,7 +212,9 @@ export async function prepare(userId: string, q: Question, slug?: string) {
         return {
             answer:
                 answer +
-                (rpe.mean === null ? " No effort ratings recorded." : " Mean recorded RPE " + rpe.mean + ".") +
+                (rpe.mean === null
+                    ? " No effort ratings recorded."
+                    : " Mean recorded RPE " + rpe.mean + ".") +
                 " These logs alone cannot determine readiness.",
             evidence: effort,
             blocked,
@@ -227,9 +233,29 @@ export async function prepare(userId: string, q: Question, slug?: string) {
         return { muscle, primary: g?.primary ?? 0, secondary: g?.secondary ?? 0, days: g?.trainingDays ?? 0 };
     });
     const gaps = muscles.filter((m) => !m.days).map((m) => m.muscle);
+    // Include light exposure in the candidate pool, even when some sets were logged.
+    // This orders choices only. The model decides whether a change makes sense.
+    const lower = new Set([
+        MuscleGroup.QUADS,
+        MuscleGroup.HAMSTRINGS,
+        MuscleGroup.CALVES,
+        MuscleGroup.GLUTES,
+    ]);
+    const lowerPeak = Math.max(...muscles.filter((g) => lower.has(g.muscle)).map((g) => g.primary));
+    const priorities = [...muscles].sort(
+        (a, b) =>
+            (lowerPeak ? Number(lower.has(b.muscle)) - Number(lower.has(a.muscle)) : 0) ||
+            a.primary - b.primary ||
+            a.secondary - b.secondary,
+    );
     const available = (await library(p)).filter((e) => e.difficulty !== "Advanced");
     const options = [
-        ...new Set(gaps.map((m) => available.find((e) => e.primaryMuscles.includes(m))).filter(Boolean)),
+        ...new Set(
+            priorities
+                .filter((m) => m.primary === 0 || (lower.has(m.muscle) && m.primary < lowerPeak))
+                .map(({ muscle }) => available.find((e) => e.primaryMuscles.includes(muscle)))
+                .filter(Boolean),
+        ),
     ].slice(0, 6);
     const planned =
         plan?.days?.flatMap((d) => d.exercises.map((e) => e.options[0]?.exerciseSlug).filter(Boolean)) ?? [];
@@ -256,13 +282,26 @@ export async function prepare(userId: string, q: Question, slug?: string) {
                   preference: label(p.trainingPreferences),
                   previous: p.previousStrengthEntries
                       ?.slice(0, 5)
-                      .map(({ equipment, reps, weight, loadUnit }) => ({ equipment, reps, weight, loadUnit })),
+                      .map(({ equipment, reps, weight, loadUnit }) => ({
+                          equipment,
+                          reps,
+                          weight,
+                          loadUnit,
+                      })),
               }
             : undefined;
     return {
         answer: answer + (days ? " No logged exposure for " + (gaps.join(", ") || "none") + "." : ""),
         blocked,
-        evidence: { ...effort, metadataSources, muscles, program, equipment: equipment(p), options, onboarding },
+        evidence: {
+            ...effort,
+            metadataSources,
+            muscles,
+            program,
+            equipment: equipment(p),
+            options,
+            onboarding,
+        },
         limitations:
             limitations +
             " Missing muscle metadata, overlap and goals matter. Unequal sets alone do not imply imbalance.",

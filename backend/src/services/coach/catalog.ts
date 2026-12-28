@@ -1,65 +1,5 @@
-// Only reviewed, version-controlled summaries can enter the generation context.
-const papers = {
-    lifting: [
-        "ACSM",
-        "2009-03",
-        "Progression models in resistance training for healthy adults",
-        "19204579",
-        "Adapt frequency, exercise order and progressive loading to experience and goals. Multi-joint movements can precede isolation work.",
-    ],
-    recovery: [
-        "ECSS and ACSM",
-        "2013-01",
-        "Prevention, diagnosis, and treatment of the overtraining syndrome",
-        "23247672",
-        "Consider recovery alongside overload. Performance and fatigue alone cannot diagnose overtraining.",
-    ],
-    sleep: [
-        "AASM and SRS",
-        "2015-06",
-        "Recommended amount of sleep for a healthy adult",
-        "26039963",
-        "Regular adequate sleep supports adult health and performance.",
-    ],
-    nutrition: [
-        "ISSN",
-        "2017-06",
-        "Protein and exercise",
-        "28642676",
-        "Resistance exercise and adequate dietary protein together support muscle protein synthesis.",
-    ],
-    composition: [
-        "ISSN",
-        "2017-06",
-        "Diets and body composition",
-        "28630601",
-        "Fat loss generally involves a sustained energy deficit. Body composition methods have limitations.",
-    ],
-    activity: [
-        "WHO",
-        "2020-11",
-        "Guidelines on physical activity and sedentary behaviour",
-        "",
-        "Include aerobic and muscle-strengthening activities and build up gradually.",
-    ],
-};
-type Topic = keyof typeof papers;
-export function retrieve(topics: Topic[]) {
-    return topics.slice(0, 2).map((topic) => {
-        if (!Object.hasOwn(papers, topic)) throw Error("Unknown topic");
-        const [organization, publicationDate, title, id, summary] = papers[topic];
-        return {
-            organization,
-            publicationDate,
-            title,
-            summary,
-            section: id ? "Abstract" : "Adults",
-            url: id
-                ? "https://pubmed.ncbi.nlm.nih.gov/" + id + "/"
-                : "https://www.who.int/publications/i/item/9789240015128",
-        };
-    });
-}
+import type { Topic } from "./knowledge.ts";
+export { retrieve } from "./knowledge.ts";
 
 function group(
     category: string,
@@ -120,13 +60,14 @@ export const questions = [
                 "Which muscle groups am I neglecting?",
                 "Review muscles with no logged exposure against your planned rotation.",
                 "lifting",
+                "overlap",
             ],
             [
                 "balance",
                 "Is my workout split balanced?",
                 "Check indirect work before adding isolation sets.",
                 "lifting",
-                "recovery",
+                "overlap",
             ],
             [
                 "excess",
@@ -137,20 +78,23 @@ export const questions = [
             [
                 "frequency",
                 "Am I training each muscle group frequently enough?",
-                "Compare exposure days across complete rotations.",
+                "Compare exposure days across complete rotations. Check weekly volume before adding days.",
                 "lifting",
+                "dose",
             ],
             [
                 "add",
                 "Which exercises should I consider adding?",
-                "Review the equipment-compatible options for underrepresented movements.",
+                "For substitutions, match the movement pattern and target muscles to available equipment.",
                 "lifting",
+                "overlap",
             ],
             [
                 "improve",
                 "How can I improve my current workout program?",
                 "Place priority movements earlier in the session.",
                 "lifting",
+                "split",
             ],
         ],
     ),
@@ -164,6 +108,7 @@ export const questions = [
                 "Do I need a deload?",
                 "Consider an easier session if effort stays unusually high.",
                 "recovery",
+                "deload",
             ],
             [
                 "fatigue",
@@ -183,13 +128,14 @@ export const questions = [
                 "Should I reduce my training volume?",
                 "Review optional sets first if fatigue persists.",
                 "recovery",
+                "dose",
             ],
             [
                 "return",
                 "How should I return after a training break?",
                 "Restart with familiar movements and build back gradually.",
                 "activity",
-                "lifting",
+                "safety",
             ],
         ],
     ),
@@ -221,11 +167,34 @@ export const questions = [
         ["goals"],
         [],
         [
+            ["effort", "How do RPE and RIR relate?", "Compare effort on similar movements.", "effort"],
+            ["fuel", "How should I fuel training?", "Plan food and fluids around training.", "fuel", "diet"],
+            [
+                "trends",
+                "How should I interpret weight and waist trends?",
+                "Compare consistent measurements over time.",
+                "waist",
+                "composition",
+            ],
+            [
+                "safe",
+                "How can I start exercising safely?",
+                "Stop for chest pain or fainting and seek emergency help.",
+                "safety",
+                "activity",
+            ],
+            [
+                "bodyweight",
+                "How can I progress in calisthenics?",
+                "Choose a variation you can control.",
+                "bodyweight",
+                "lifting",
+            ],
             [
                 "growth",
                 "How can I support muscle growth?",
                 "Pair consistent resistance work with protein-rich meals.",
-                "lifting",
+                "dose",
                 "nutrition",
             ],
             [
@@ -252,7 +221,7 @@ export const questions = [
                 "How can I balance strength training and cardio?",
                 "Schedule manageable aerobic work around priority lifting sessions.",
                 "activity",
-                "lifting",
+                "concurrent",
             ],
         ],
     ),
@@ -264,7 +233,7 @@ export const questions = [
             [
                 "start",
                 "How should I start with my preferences?",
-                "Start with familiar exercises on your available days.",
+                "Start with familiar exercises on your available days. Practice controlled technique before adding load.",
                 "activity",
                 "lifting",
             ],
