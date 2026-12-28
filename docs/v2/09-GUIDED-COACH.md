@@ -56,3 +56,6 @@ The V2 database connector disables automatic indexes. On a fresh development dat
 ```sh
 node --import tsx --input-type=module -e "import 'dotenv/config'; import mongoose from 'mongoose'; import connect from './src/config/db.ts'; import {Entry,Usage} from './src/services/coach/storage.ts'; await connect(); try { await Entry.createIndexes(); await Usage.createIndexes(); } finally { await mongoose.disconnect(); }"
 ```
+
+## Recommendation and coaching regression
+The [evaluation suite](12-AI-EVALS.md) checks all 36 questions, onboarding, inactive proposals and recommendation evidence. Numerical recommendations remain subject to the recorded-comparable policy.

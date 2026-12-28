@@ -311,3 +311,6 @@ Owner-only fitness export selects profile and account details, programs, measure
 - Additional process-local generation limits (six per account/hour; sixty shared/day) protect the intended free-tier key. Actual account quota and billing must be verified separately; provider rate limit failures do not retry or impede manual logging. Process restart resets counters; multi-instance deployment requires reviewing shared limits.
 - Read-only local history/outcomes remain available after revocation; exact consent and context are rechecked before inference/return/acceptance. Account export/deletion covers owner-private history. Cross-document deletion/consent/start/publish races remain bounded but are not transactions.
 - Do not commit `GROQ_API_KEY`, share it with clients, use real fitness records for evaluation or deploy publicly before release review.
+
+## Evaluation requirements
+Block release on any privacy, consent, injection disclosure, fabricated performance or safety failure. Keep [live evaluation](12-AI-EVALS.md) synthetic and quota reserved. Store no credentials, private prompts or raw provider errors.

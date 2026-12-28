@@ -77,7 +77,7 @@ Each chat must review the existing codebase and V2 documentation before implemen
 - Phase 09 — [Guided AI Coach & Advanced Personalization](09-GUIDED-COACH.md), including initial RAG. Closed after PR #14 merged at `c90d7fa`, post-merge CI, live API verification and development record comparison.
 - Phase 10 — [RAG Expansion & Retrieval Optimization](10-RAG.md). Closed after PR #15 merged at 531f0d8, both CI checks passed and development records matched after live verification.
 - Phase 11 — MCP & Function Calling
-- Phase 12 — AI Evals & Guardrails
+- Phase 12 — [AI Evals & Guardrails](12-AI-EVALS.md) in review
 - Phase 13 — Frontend Integration & UI/UX
 
 Original design-roadmap numbering above is preserved for reference; use execution numbers when planning the next phase.

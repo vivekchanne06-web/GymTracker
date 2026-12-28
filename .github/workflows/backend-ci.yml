@@ -49,6 +49,11 @@ jobs:
       - name: Build backend
         run: npm run build
 
+      - name: Check test types and offline retrieval labels
+        run: |
+          npx tsc --noEmit
+          node --import tsx scripts/evaluate-retrieval.ts
+
       # Execute automated tests
       - name: Run tests with coverage
         run: npm run test:coverage

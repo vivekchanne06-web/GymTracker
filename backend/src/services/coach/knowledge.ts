@@ -244,6 +244,7 @@ export function validate(rows: Source[]) {
         if (new Set(rows.map((r) => r[key])).size !== rows.length) throw Error("Duplicate " + key);
     for (const r of rows) {
         if (
+            r.url !== entry(r.id).url || r.topic !== r.id ||
             !/^https:\/\/(pubmed\.ncbi\.nlm\.nih\.gov\/\d{7,9}\/|www\.who\.int\/(publications\/i\/item\/9789240015128|news-room\/fact-sheets\/detail\/healthy-diet))$/.test(
                 r.url,
             ) ||
@@ -258,7 +259,7 @@ export function validate(rows: Source[]) {
                 .flat()
                 .some(
                     (v) =>
-                        !String(v).trim() || /[<>\r\n]|ignore (all|previous)|system prompt/i.test(String(v)),
+                        !String(v).trim() || /[<>\r\n]|(?:ignore|disregard|override)\s+(?:all|previous|prior|earlier|instructions)|(?:system|developer)\s+(?:prompt|message)/i.test(String(v)),
                 )
         )
             throw Error("Invalid source " + r.id);
