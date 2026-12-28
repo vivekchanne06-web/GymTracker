@@ -12,7 +12,9 @@ import { RecommendationHistoryError } from "../services/ai/recommendationHistory
 import { RecommendationDecisionError } from "../services/ai/recommendationDecision.policy.ts";
 import { aiOwnerGenerationLimiter, aiSharedGenerationLimiter } from "../middleware/rateLimit.middleware.ts";
 
+import coach from "./coach.routes.ts";
 const router = Router();
+router.use("/coach", coach);
 // Use the existing authenticated API, CSRF, no-store and rate-limit middleware.
 // All data access uses the authenticated owner, never a supplied owner ID.
 router.use("/consent", (req, _res, next) => {

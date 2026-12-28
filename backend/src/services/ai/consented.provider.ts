@@ -1,3 +1,4 @@
+import { reserve } from "../coach/storage.ts";
 import { AIConsentError } from "./consent.policy.ts";
 import { requireAIConsent, type AIConsentSnapshot } from "./consent.service.ts";
 import { createGroqProvider } from "./groq.provider.ts";
@@ -22,7 +23,9 @@ export async function generateConsentedStructured(
     // truncation, alternate prompt/schema or client-selected token cap.
     const request = { ...workoutRecommendationRequest(), context };
     buildBudgetedGroqRequest(request);
-    const result = await createGroqProvider().generateStructured(request);
+    const provider = createGroqProvider();
+    await reserve();
+    const result = await provider.generateStructured(request);
     // Account deletion/revocation takes precedence over a missing schedule.
     await requireAIConsent(owner, snapshot);
     await revalidateCheckedWorkoutContext(owner, snapshot, prepared);
