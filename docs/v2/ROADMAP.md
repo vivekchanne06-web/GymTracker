@@ -73,7 +73,7 @@ Each chat must review the existing codebase and V2 documentation before implemen
 
 - Phase 06 — Progress and Analytics: merged; see the [calculation guide](08-ANALYTICS.md) and owner-reported development verification.
 - Phase 07 — AI-Powered Workout Recommendations: closed after PR #12 merge, successful hosted regression/live synthetic probes and owner-confirmed development readiness/record preservation.
-- Phase 08 — Performance & Infrastructure Optimization: isolated baseline and measured analytics/AI read optimization, load and regression verification; Redis and BullMQ deferred. Explicit merge approval and post-merge development smoke checks required.
+- Phase 08 — Performance & Infrastructure Optimization: closed after PR #13 merge (`b982cef`), isolated baseline and measured optimization, load and regression verification, controlled live AI probes, post-merge CI and owner-confirmed development smoke/record preservation. Redis and BullMQ deferred; production capacity and persistent cross-instance limits remain unverified.
 - Phase 09 — Conversational AI Coach & Advanced Personalization: future scope. No conversational coach, retrieval infrastructure or new AI integrations in Phase 07.
 
 Original design-roadmap numbering above is preserved for reference; use execution numbers when planning the next phase.
