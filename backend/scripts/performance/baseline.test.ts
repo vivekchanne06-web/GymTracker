@@ -4,6 +4,8 @@ import mongoose, { Types } from "mongoose";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { fork } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import app from "../../src/app.ts";
 import User from "../../src/models/user.model.ts";
@@ -145,7 +147,7 @@ it("measures isolated authenticated workloads and mocked AI, never an external d
             docs: plan.executionStats.totalDocsExamined, millis: plan.executionStats.executionTimeMillis });
         server = app.listen(0, "127.0.0.1");
         await once(server, "listening");
-        const port = (server.address() as { port: number }).port;
+        let port = (server.address() as { port: number }).port;
         type UserFixture = typeof users[number];
         type Response = { status: number; data: any; code?: string; ms: number };
         const request = (u: UserFixture, method: string, path: string, body?: object): Promise<Response> => new Promise((resolve, reject) => {
@@ -317,6 +319,46 @@ it("measures isolated authenticated workloads and mocked AI, never an external d
         expect(await AIRecommendationHistory.countDocuments()).toBe(historyCount);
         report("databaseRecovery", { disconnectedStatus: disconnected.status, reconnectStatus: recovered.status,
             disconnectedMs: round(disconnected.ms), historyPreserved: true });
+        // Actual process replacement on the same synthetic DB. Authenticate
+        // with the existing cookie, read the same persisted history, and prove
+        // the documented *process-local* generation allowance resets.
+        const parentPort = port;
+        async function inFreshProcess<T>(fn: () => Promise<T>) {
+            const child = fork(fileURLToPath(new URL("./restart-child.mjs", import.meta.url)), [], {
+                execArgv: ["--import", "tsx"], stdio: ["ignore", "inherit", "inherit", "ipc"],
+                env: { PATH: process.env.PATH, NODE_ENV: "test", FRONTEND_ORIGINS: "http://localhost:5173",
+                    SERVE_FRONTEND: "false", GT_SYNTHETIC_MONGO_URI: db.getUri("GymTracker_Performance_Synthetic") },
+            });
+            try {
+                const [message] = await once(child, "message", { signal: AbortSignal.timeout(20000) });
+                port = message.port;
+                return await fn();
+            } finally {
+                port = parentPort;
+                if (child.exitCode === null && child.signalCode === null) {
+                    const exited = once(child, "exit");
+                    child.kill();
+                    await exited;
+                }
+            }
+        }
+        const restartedUser = users[0];
+        const prior = await inFreshProcess(async () => {
+            const detail = await request(restartedUser, "GET", "/ai/recommendations/" + restartedUser.historyId);
+            expect(detail.status).toBe(200);
+            const checks = await Promise.all(Array.from({ length: 7 }, () =>
+                request(restartedUser, "POST", "/ai/recommendations", {})));
+            expect(checks.filter(r => r.status === 400)).toHaveLength(6);
+            expect(checks.filter(r => r.status === 429)).toHaveLength(1);
+            return detail.data;
+        });
+        await inFreshProcess(async () => {
+            const detail = await request(restartedUser, "GET", "/ai/recommendations/" + restartedUser.historyId);
+            expect(detail.status).toBe(200);
+            expect(detail.data.revision).toEqual(prior.revision);
+            expect((await request(restartedUser, "POST", "/ai/recommendations", {})).status).toBe(400);
+        });
+        report("processRestart", { persistedAuthenticationAndRevision: true, limiterCountersReset: true });
     } finally {
         if (server) await new Promise<void>(resolve => server!.close(() => resolve()));
         await mongoose.disconnect();
