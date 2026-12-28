@@ -36,9 +36,9 @@ beforeEach(async () => {
     });
 });
 it("restricts inputs, retrieval and outputs", async () => {
-    expect(new Set(questions.map((q) => q.id)).size).toBe(31);
+    expect(new Set(questions.map((q) => q.id)).size).toBe(36);
     expect((await client(app).get(root + "/categories")).body.data).toHaveLength(7);
-    expect((await client(app).get(root + "/questions")).body.data).toHaveLength(31);
+    expect((await client(app).get(root + "/questions")).body.data).toHaveLength(36);
     for (const q of questions) expect(retrieve(q.topics).length > 0).toBe(q.rag);
     expect(() => retrieve(["__proto__" as never])).toThrow();
     expect(() => select({ priority: 0, secondary: 1, claim: "cure" }, ["a", "b"])).toThrow();
@@ -107,7 +107,34 @@ it("reports working sets, overlap, effort and strength", async () => {
             },
         ],
     });
+    for (const [slug, muscle] of [
+        ["leg-curl", "Hamstrings"],
+        ["calf-raise", "Calves"],
+    ]) {
+        await Exercise.create({
+            name: slug,
+            slug,
+            primaryMuscles: [muscle],
+            equipment: "Bodyweight",
+            exerciseType: "Calisthenics",
+            trackingType: "Reps",
+        });
+    }
+    generate.mockImplementationOnce(async ({ context }) => {
+        const { actions } = JSON.parse(context).context;
+        return {
+            output: {
+                priority: actions.findIndex((a: string) => a.includes("leg-curl")),
+                secondary: actions.findIndex((a: string) => a.includes("calf-raise")),
+            },
+        };
+    });
     const result = await ask("balance").expect(201);
+    expect(result.body.data.suggestedActions).toEqual([
+        expect.stringContaining("Hamstrings"),
+        expect.stringContaining("Calves"),
+    ]);
+    expect(await WorkoutProgram.countDocuments()).toBe(0);
     expect(result.body.data.evidence.muscles).toEqual(
         expect.arrayContaining([
             expect.objectContaining({ muscle: "Glutes", secondary: 1 }),
@@ -132,7 +159,9 @@ it("validates proposals and creates only an explicitly accepted draft", async ()
         client(app)
             .post(root + "/proposals")
             .send({ split: "full-body", mode: "rotation", days: 1, minutes });
-    generate.mockResolvedValueOnce({ output: { days: [[7]] } }).mockResolvedValue({ output: { days: [[0]] } });
+    generate
+        .mockResolvedValueOnce({ output: { days: [[7]] } })
+        .mockResolvedValue({ output: { days: [[0]] } });
     await propose(20).expect(503);
     const r = await propose(30).expect(201);
     expect(await WorkoutProgram.countDocuments()).toBe(0);
@@ -237,14 +266,20 @@ it("checks exact topics for all knowledge routes", () => {
         return: "9789240015128",
         goals: "19204579",
         focus: "9789240015128",
-        growth: "19204579",
+        growth: "41843416",
+        effort: "26049792",
+        fuel: "26891166",
+        trends: "32020062",
+        safe: "26473759",
+        bodyweight: "29541130",
         loss: "28630601",
         protein: "28642676",
         sleep: "26039963",
         cardio: "9789240015128",
         start: "9789240015128",
     };
-    for (const q of questions.filter((q) => q.rag)) expect(retrieve(q.topics)[0].url).toContain(expected[q.id]);
+    for (const q of questions.filter((q) => q.rag))
+        expect(retrieve(q.topics)[0].url).toContain(expected[q.id]);
 });
 
 it("retains quota across a database reconnect and ages out reservations", async () => {
@@ -284,4 +319,15 @@ it("discards an in-flight selection on revocation", async () => {
         return { output: { priority: 0, secondary: 1 } };
     });
     await ask("growth").expect(403);
+});
+
+it("binds only selected findings and transmits each once", async () => {
+    const { data } = (await ask("cardio").expect(201)).body;
+    expect(data.guidance[0]).toEqual({ kind: "suggestion", text: data.suggestedActions[0] });
+    expect(data.guidance[1]).toEqual({
+        kind: "evidence",
+        text: data.sources[0].summary,
+        sourceId: "activity",
+    });
+    expect(generate.mock.calls[0][0].context.split(data.sources[0].summary)).toHaveLength(2);
 });

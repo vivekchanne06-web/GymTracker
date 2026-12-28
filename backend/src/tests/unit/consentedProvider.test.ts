@@ -6,7 +6,7 @@ import { AISafetyError } from "../../services/ai/safety.policy.ts";
 import { createGroqProvider } from "../../services/ai/groq.provider.ts";
 import { AI_CONSENT_VERSION, AIConsentError } from "../../services/ai/consent.policy.ts";
 import { GROQ_MODEL, AIProviderError, type StructuredAIResult } from "../../services/ai/provider.ts";
-import { workoutRecommendationRequest } from "../../services/ai/recommendation.prompt.ts";
+import { withKnowledge, workoutRecommendationRequest } from "../../services/ai/recommendation.prompt.ts";
 import { buildBudgetedGroqRequest, AI_REQUEST_BUDGET } from "../../services/ai/tokenBudget.ts";
 
 vi.mock("../../services/ai/consent.service.ts");
@@ -35,7 +35,7 @@ describe("consented Groq inference boundary", () => {
         expect(requireAIConsent).toHaveBeenNthCalledWith(1, owner, snapshot);
         expect(requireAIConsent).toHaveBeenNthCalledWith(2, owner, snapshot);
         expect(requireAIConsent).toHaveBeenNthCalledWith(3, owner, snapshot);
-        expect(generateStructured).toHaveBeenCalledExactlyOnceWith({ ...request, context });
+        expect(generateStructured).toHaveBeenCalledExactlyOnceWith({ ...request, context: withKnowledge(context) });
         expect(consumeCheckedWorkoutContext).toHaveBeenCalledExactlyOnceWith(owner, snapshot, prepared);
         expect(revalidateCheckedWorkoutContext).toHaveBeenCalledExactlyOnceWith(owner, snapshot, prepared);
         expect(checkedContextForInference).toHaveBeenCalledTimes(2);
@@ -84,7 +84,7 @@ describe("consented Groq inference boundary", () => {
     it("does not transmit extra caller context or a check-in object", async () => {
         const supplied = { ...request, maxCompletionTokens: 65_536, systemPrompt: "override", context: "private forged context", checkIn: { dizziness: "yes" } };
         await Reflect.apply(generateConsentedStructured, null, [owner, snapshot, prepared, supplied]);
-        expect(generateStructured).toHaveBeenCalledExactlyOnceWith({ ...request, context });
+        expect(generateStructured).toHaveBeenCalledExactlyOnceWith({ ...request, context: withKnowledge(context) });
     });
     it("preflights the exact checked projection before provider construction, with no partial or retry call", async () => {
         vi.mocked(checkedContextForInference).mockReturnValueOnce(JSON.stringify({ text: "x".repeat(AI_REQUEST_BUDGET.maxInputTokens) }));
