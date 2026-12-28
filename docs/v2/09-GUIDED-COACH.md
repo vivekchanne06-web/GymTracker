@@ -48,3 +48,11 @@ The fixture checks the leading citation for all 20 retrieval routes. This measur
 - generationwindows stores timestamps and reservation IDs under the owner ID or shared key. Conditional atomic updates enforce five coach attempts per owner and 60 combined coach and workout attempts over a rolling 24 hours. A failed shared reservation releases its owner token. An interruption between writes can conservatively consume a slot. Records expire after 48 hours idle. Restarting the app does not reset reservations. Existing workout request throttles remain in place.
 - Cached answers and deterministic calculations bypass inference. Provider failures after reservation count. Groq can impose lower capacity and 429s. The existing provider enforces a 30 second timeout, no retries and a conservative 81,920 input budget. Completion limits are 700 for guidance and 1,800 for plans. Successful answers include reported token usage and provider latency.
 - Both new Mongoose collections are additive. Ensure indexes are built before traffic. No development record rewrite or data migration required. Roll back via the prior application revision with AI disabled until consent and budget compatibility are reviewed.
+
+### Development provisioning
+
+The V2 database connector disables automatic indexes. On a fresh development database, before starting the backend, run the following from backend after confirming the configured target is gymtracker_v2_dev. This idempotent command only creates the two models' declared indexes. Never drop existing indexes to resolve a conflict.
+
+```sh
+node --import tsx --input-type=module -e "import 'dotenv/config'; import mongoose from 'mongoose'; import connect from './src/config/db.ts'; import {Entry,Usage} from './src/services/coach/storage.ts'; await connect(); try { await Entry.createIndexes(); await Usage.createIndexes(); } finally { await mongoose.disconnect(); }"
+```
