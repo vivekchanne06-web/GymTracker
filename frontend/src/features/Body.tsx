@@ -72,8 +72,8 @@ export default function Body({
                                             <path
                                                 key={name}
                                                 d={d}
-                                                fill="var(--deep)"
-                                                opacity={count ? 0.35 + (0.65 * count) / max : 0}
+                                                fill="var(--blue-ink)"
+                                                opacity={count ? 0.4 + (0.6 * count) / max : 0.08}
                                             >
                                                 <title>{illustration ? name : name + " · " + count}</title>
                                             </path>
@@ -91,7 +91,7 @@ export default function Body({
                                 <g key={label}>
                                     <path
                                         d={"M" + [50, 74, 61, 80, 50, 50, 62, 61][i] + " " + y + "H122"}
-                                        stroke="var(--blue)"
+                                        stroke="var(--pink)"
                                         strokeDasharray="3 2"
                                     />
                                     <text x="127" y={y + 3} fill="currentColor" fontSize="10">

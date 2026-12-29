@@ -32,7 +32,7 @@ export default function ProgressPage() {
             {/* Header */}
 
             <header className="space-y-3">
-                <h1 className="text-2xl font-bold">Progress</h1>
+                <h1 className="text-2xl font-bold">Your progress</h1>
 
                 <div className="flex flex-wrap gap-4">
                     <button onClick={refresh} disabled={loading}>

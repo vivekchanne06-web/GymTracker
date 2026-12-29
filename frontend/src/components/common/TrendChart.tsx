@@ -77,7 +77,13 @@ export default function TrendChart<T extends { date: string }>({
                             dataKey="value"
                             name={metric.label}
                             unit={" " + metric.unit}
-                            stroke="var(--color-primary-text)"
+                            stroke={
+                                title.includes("Measurement")
+                                    ? "var(--pink)"
+                                    : selected === "unpausedSeconds"
+                                      ? "var(--teal)"
+                                      : "var(--orange)"
+                            }
                             strokeWidth={3}
                             dot={{ r: 3 }}
                             isAnimationActive={false}

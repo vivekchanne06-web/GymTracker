@@ -41,12 +41,19 @@ function ExerciseDetails({ slug }: { slug: string }) {
                     <section className="space-y-2 rounded-card bg-surface p-4">
                         <h1 className="text-2xl font-bold">{exercise.name}</h1>
 
-                        <Muscles size={180} names={exercise.primaryMuscles} />
-                        <p>{exercise.difficulty}</p>
-                        {exercise.instructions?.map((i) => (
-                            <p key={i}>{i}</p>
-                        ))}
-                        <p>Equipment: {exercise.equipment}</p>
+                        <div className="movement">
+                            <Muscles size={180} names={exercise.primaryMuscles} />
+                            <div>
+                                <strong>
+                                    {exercise.difficulty} · {exercise.equipment}
+                                </strong>
+                                <ol className="list-decimal pl-5 space-y-2">
+                                    {exercise.instructions?.map((step, index) => (
+                                        <li key={index}>{step}</li>
+                                    ))}
+                                </ol>
+                            </div>
+                        </div>
 
                         <p>Type: {exercise.exerciseType}</p>
 
@@ -60,7 +67,7 @@ function ExerciseDetails({ slug }: { slug: string }) {
                     {/* Personal records */}
 
                     <section className="space-y-2 rounded-card bg-surface p-4">
-                        <h2 className="text-xl font-bold">Personal Records</h2>
+                        <h2 className="records text-xl font-bold">Personal Records</h2>
 
                         {progress && progress.totalWorkouts > 0 ? (
                             <>

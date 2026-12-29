@@ -9,7 +9,8 @@ const dashboard = {
     profile: { name: "Test athlete" },
     today: { date: "2026-12-10", status: "Ready", canStartWorkout: true, canSkipWorkout: true },
     activeWorkout: null,
-    nextWorkoutPlan: { name: "Chest + Shoulders", day: 1, exercises: Array(6).fill({}) },
+    analytics: { workouts: { daily: [] }, consistency: { calendar: [] }, exerciseTrends: [] },
+    nextWorkoutPlan: { name: "Chest + Shoulders", day: 1, exercises: [{ name: "Press", sets: 3, options: [] }] },
     attendance: { completedDays: 4, skippedDays: 0, cancelledDays: 0, restDays: 1, calendar: [] },
     recentWorkouts: [],
     latestWorkoutSummary: null,
@@ -32,6 +33,7 @@ const server = await preview({
                     onboarding: { profile: dashboard.profile, onboardingCompleted: true },
                     profile: dashboard.profile,
                     "calendar/today": dashboard.today,
+                    "workout-plans/schedule/next": null,
                 })) {
                     middlewares.use("/api/v1/" + path, (_req, res) => {
                         res.setHeader("Content-Type", "application/json");

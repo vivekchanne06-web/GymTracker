@@ -1,3 +1,4 @@
+import buddy from "../../assets/buddy.svg";
 import type { ReactNode } from "react";
 export function State({
     query,
@@ -26,23 +27,23 @@ export function State({
     return children;
 }
 export function Buddy({ celebrate = false }: { celebrate?: boolean }) {
+    return <img width={celebrate ? 96 : 78} height={celebrate ? 96 : 78} src={buddy} alt="" />;
+}
+
+export function Initials({ name }: { name?: string }) {
     return (
-        <svg width="76" height="76" viewBox="0 0 80 80" aria-hidden="true">
-            <g fill="var(--blue)" stroke="var(--blue)" strokeWidth="7" strokeLinecap="round">
-                <path d={celebrate ? "M6 23L18 39M62 39L74 23" : "M6 48L18 37M62 38L73 30"} />
-                <path d="M30 60v10m20-10v10" />
-                <rect x="17" y="14" width="46" height="46" rx="17" />
-            </g>
-            <path
-                stroke="white"
-                strokeWidth="4"
-                strokeLinecap="round"
-                fill="none"
-                d="M30 31v4m20-4v4M34 44q6 7 12 0"
-            />
-        </svg>
+        <span className="avatar">
+            {name
+                ?.trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((part) => part[0])
+                .join("")
+                .toUpperCase() || "Me"}
+        </span>
     );
 }
+
 export function Choice({
     name,
     label,

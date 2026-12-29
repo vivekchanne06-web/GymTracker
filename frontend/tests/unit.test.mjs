@@ -8,7 +8,7 @@ import {
     formatMeasurement,
     formatTimer,
 } from "../src/utils/format.ts";
-import { weekOf } from "../src/utils/week.ts";
+import { dayStatus, weekOf } from "../src/utils/week.ts";
 import { getIndiaDate, setTimezone } from "../src/utils/date.ts";
 import { getErrorMessage, isConflictError } from "../src/utils/apiError.ts";
 import { readFile } from "node:fs/promises";
@@ -106,4 +106,22 @@ test("display units preserve missing mass and convert recorded values", () => {
     setUnits("metric");
     assert.equal(formatMeasurement(10), "25.4 cm");
     setUnits("native");
+});
+
+test("weekly calendar retains partial training and distinguishes schedule gaps", () => {
+    const day = { completed: 0, partial: 0, occurrence: "rest" };
+    assert.equal(dayStatus(day), "Rest Day");
+    assert.equal(dayStatus({ ...day, partial: 1 }, "Completed"), "Partially Completed");
+    assert.equal(dayStatus({ ...day, completed: 1 }), "Completed");
+    assert.equal(dayStatus({ ...day, occurrence: "missed" }), "Automatically Skipped");
+    assert.equal(dayStatus({ ...day, occurrence: "rescheduled" }), "Rescheduled");
+    assert.equal(dayStatus(undefined), undefined);
+    assert.equal(dayStatus(undefined, "Scheduled"), "Scheduled");
+});
+
+test("local artwork and install icons have complete SVG documents", async () => {
+    for (const path of ["src/assets/buddy.svg", "src/assets/equipment.svg", "src/assets/recovery.svg", "public/favicon.svg"]) {
+        const svg = await readFile(path, "utf8");
+        assert.match(svg.trim(), /^<svg .*<\/svg>$/s);
+    }
 });

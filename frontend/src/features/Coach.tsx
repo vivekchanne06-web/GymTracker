@@ -71,9 +71,9 @@ export default function Coach() {
         });
     }
     return (
-        <div className="stack">
+        <div className="stack coach">
             <div className="between">
-                <h1>Coach</h1>
+                <h1>Your AI coach</h1>
                 <button
                     aria-label="Answer history"
                     onClick={() => {
@@ -89,17 +89,20 @@ export default function Coach() {
             <State query={questions} />
             <State query={quota} />
             {quota.data && (
-                <strong>
+                <strong className="quota" role="status">
                     {quota.data.remaining} of {quota.data.limit} generations available · rolling{" "}
                     {quota.data.windowHours}h
                 </strong>
+            )}
+            {quota.data?.remaining === 0 && (
+                <p role="status">Daily limit reached. You can still review saved answers in history.</p>
             )}
             {enabled === false && <Consent onChange={consent.reload} />}
             <State query={a} />
             <p role="status">{message}</p>
             {result ? (
                 <>
-                    <div className="cta ml-auto max-w-[90%]">
+                    <div className="question cta ml-auto max-w-[90%]">
                         {catalog.find((q) => q.id === result.question)?.text || "Program proposal"}
                     </div>
                     <section className="panel">
@@ -273,7 +276,7 @@ export default function Coach() {
                 </form>
             ) : (
                 <>
-                    <div className="row13">
+                    <div className="coach-intro row13">
                         <Buddy />
                         <h2>What would you like to explore?</h2>
                     </div>
@@ -283,7 +286,7 @@ export default function Coach() {
                     {[...new Set(catalog.map((q) => q.category))].map((c) => (
                         <details key={c} className="panel">
                             <summary className="font-bold">{categories[c] || c}</summary>
-                            <div className="stack">
+                            <div className="stack coach">
                                 {catalog
                                     .filter((q) => q.category === c)
                                     .map((q) => (

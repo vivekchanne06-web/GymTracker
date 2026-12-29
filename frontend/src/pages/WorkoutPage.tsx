@@ -167,20 +167,23 @@ function ActiveWorkout({
                         Finish
                     </a>
                 </div>
-                <p>Started {formatDateTime(session.startedAt)}</p>
-                <button
-                    onClick={() => {
-                        void confirmAction("Reload workout and discard unsaved fields?").then((ok) => {
-                            if (ok) {
-                                discardDraft();
-                                location.reload();
-                            }
-                        });
-                    }}
-                    disabled={busy}
-                >
-                    Refresh Workout
-                </button>
+                <details className="session-info">
+                    <summary>Session details</summary>
+                    <p>Started {formatDateTime(session.startedAt)}</p>
+                    <button
+                        onClick={() => {
+                            void confirmAction("Reload workout and discard unsaved fields?").then((ok) => {
+                                if (ok) {
+                                    discardDraft();
+                                    location.reload();
+                                }
+                            });
+                        }}
+                        disabled={busy}
+                    >
+                        Refresh Workout
+                    </button>
+                </details>
             </header>
 
             {/* Errors */}

@@ -14,7 +14,10 @@ type Report = {
         daily: Daily[];
         groups: { name: string; primary: number; secondary: number }[];
         byExercise: { slug: string; workingSets: number }[];
-        modalities: unknown[];
+        adherencePercent: number | null;
+        scheduled: number;
+        unknownDays: number;
+        modalities: { modality: string; seconds: number | null; distanceKm: number | null }[];
         exercises: {
             slug: string;
             mode: string;
@@ -83,7 +86,7 @@ export default function Analytics() {
                     <button>Apply up to 366 days</button>
                 </form>
             )}
-            <div className="row13">
+            <div className="metrics row13">
                 {Object.entries(sections).map(([name, value]) => (
                     <button
                         key={value}
@@ -102,7 +105,7 @@ export default function Analytics() {
                 (path === "workouts" ? (
                     <>
                         <section className="panel">
-                            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                            <div className="totals grid grid-cols-2 gap-4 sm:grid-cols-4">
                                 {[
                                     ["Training days", r.trainingDays],
                                     ["Working sets", r.workingSets],
@@ -197,8 +200,48 @@ export default function Analytics() {
                             ) : (
                                 <p>No comparable records in this period.</p>
                             )
-                        ) : path === "cardio" && !r.modalities.length ? (
-                            <p>No cardio recorded.</p>
+                        ) : path === "consistency" ? (
+                            <>
+                                <div className="totals grid grid-cols-2 gap-3">
+                                    <div>
+                                        <small>Training days</small>
+                                        <h2>{r.trainingDays}</h2>
+                                    </div>
+                                    <div>
+                                        <small>Adherence</small>
+                                        <h2>{r.adherencePercent == null ? "—" : r.adherencePercent + "%"}</h2>
+                                    </div>
+                                </div>
+                                {r.adherencePercent == null && (
+                                    <p>There isn’t enough fixed schedule data to calculate adherence.</p>
+                                )}
+                                <details>
+                                    <summary>Attendance details</summary>
+                                    <Facts value={r} />
+                                </details>
+                            </>
+                        ) : path === "cardio" ? (
+                            <>
+                                {!r.modalities.length && <p>No cardio recorded.</p>}
+                                {r.modalities.map((m) => (
+                                    <details key={m.modality}>
+                                        <summary>
+                                            {m.modality} ·{" "}
+                                            {m.seconds == null
+                                                ? "Time unavailable"
+                                                : Math.round(m.seconds / 6) / 10 + " min"}
+                                            {m.distanceKm != null && " · " + m.distanceKm + " km"}
+                                        </summary>
+                                        <Facts value={m} />
+                                    </details>
+                                ))}
+                                {!!r.modalities.length && (
+                                    <details>
+                                        <summary>All cardio data</summary>
+                                        <Facts value={r} />
+                                    </details>
+                                )}
+                            </>
                         ) : (
                             <Facts value={r} />
                         )}

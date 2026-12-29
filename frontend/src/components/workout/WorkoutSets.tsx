@@ -162,7 +162,7 @@ export default function WorkoutSets({ exercise, exerciseIndex, workout, onSetCom
                         </span>
                     </div>
 
-                    <div className="flex flex-wrap gap-3">
+                    <div className="set-inputs">
                         {/* Weight */}
 
                         {requiresWeight && (
@@ -171,6 +171,7 @@ export default function WorkoutSets({ exercise, exerciseIndex, workout, onSetCom
 
                                 <input
                                     name="weight"
+                                    inputMode="decimal"
                                     type="number"
                                     min={0}
                                     step="any"
@@ -190,6 +191,7 @@ export default function WorkoutSets({ exercise, exerciseIndex, workout, onSetCom
 
                                 <input
                                     name="reps"
+                                    inputMode="numeric"
                                     type="number"
                                     min={0}
                                     step={1}
@@ -219,18 +221,22 @@ export default function WorkoutSets({ exercise, exerciseIndex, workout, onSetCom
                                 />
                             </label>
                         )}
-                    </div>
-
-                    <div className="fields">
                         {requiresWeight && (
                             <label>
                                 Unit
-                                <select name="loadUnit" defaultValue={set.loadUnit || "kg"}>
+                                <select
+                                    disabled={disabled}
+                                    name="loadUnit"
+                                    defaultValue={set.loadUnit || "kg"}
+                                >
                                     <option>kg</option>
                                     <option>lb</option>
                                 </select>
                             </label>
                         )}
+                    </div>
+
+                    <div className="fields">
                         {metrics.map((k) => (
                             <label key={k}>
                                 {

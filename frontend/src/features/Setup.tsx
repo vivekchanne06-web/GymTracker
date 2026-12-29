@@ -68,9 +68,12 @@ export default function Setup({ data }: { data: SetupData }) {
     const [plan, choose] = useState(""),
         [saved, save] = useState(!!data.measurement);
     return (
-        <main className="app-content stack mx-auto max-w-xl p-4">
+        <main className="setup app-content stack mx-auto max-w-xl p-4">
             <div className="between">
-                <strong>GymTracker</strong>
+                <strong className="row13">
+                    <img width="32" src="/favicon.svg" alt="" />
+                    GymTracker
+                </strong>
                 <button
                     onClick={() =>
                         a.run(async () => {
@@ -96,7 +99,7 @@ export default function Setup({ data }: { data: SetupData }) {
                     a.run(async () => {
                         if (step === 12) {
                             await request("/onboarding/complete", "POST");
-                            location.replace(plan ? "/plans" : "/");
+                            location.replace(plan === "coach" ? "/coach?program=1" : plan ? "/plans" : "/");
                             return;
                         }
                         if (step === 4) {
@@ -108,7 +111,7 @@ export default function Setup({ data }: { data: SetupData }) {
                             }
                         } else if (step === 11 && !plan) {
                             const id = String(f.get("template") || "");
-                            if (id && id !== "build") {
+                            if (id && id !== "build" && id !== "coach") {
                                 await request("/workout-templates/" + id + "/copy", "POST", {});
                             }
                             choose(id);
@@ -293,6 +296,7 @@ export default function Setup({ data }: { data: SetupData }) {
                                 <select name="template">
                                     <option value="">Decide later</option>
                                     <option value="build">Build my own</option>
+                                    <option value="coach">Review an AI proposal after setup</option>
                                     {templates.data?.map((t) => (
                                         <option key={t.id} value={t.id}>
                                             {t.name}
@@ -305,6 +309,9 @@ export default function Setup({ data }: { data: SetupData }) {
                 {step === 12 && (
                     <>
                         <Buddy celebrate />
+                        <p>
+                            Early recommendations may need more recorded workouts to estimate your strength.
+                        </p>
                         <p>
                             {p.name} · {p.height} cm · {p.dateOfBirth?.slice(0, 10)}
                         </p>
