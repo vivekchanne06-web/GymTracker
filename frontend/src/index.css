@@ -1168,16 +1168,6 @@ button:disabled {
     align-content: center;
     padding: 16px;
 }
-.welcome13 .photo13 {
-    min-height: clamp(360px, 66dvh, 620px);
-    background-position: 70% center;
-}
-.welcome13 h1 {
-    font-size: 2rem;
-    font-weight: 750;
-    line-height: 1.08;
-    letter-spacing: -0.04em;
-}
 .week13 {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
@@ -1289,11 +1279,6 @@ button:disabled {
 .workout-page summary {
     cursor: pointer;
     min-height: 44px;
-}
-.welcome13 .photo13 {
-    min-width: 0;
-    width: 100%;
-    overflow-wrap: anywhere;
 }
 .stack summary,
 .panel summary {

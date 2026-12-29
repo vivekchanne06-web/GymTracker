@@ -165,6 +165,15 @@ test("production shell, private API and training journal in Chromium", { timeout
                 mobile: width < 768,
             });
             await evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))");
+            if (label.startsWith("Welcome") || label === "Offline") {
+                await send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+                assert.ok(
+                    await evaluate(
+                        "[...document.querySelectorAll('.tour-switch button, .welcome-tour .cta')].every(b => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().height >= 44)",
+                    ),
+                    label + " control bounds at " + width,
+                );
+            }
             if (width === 390 || width === 1440) {
                 await capture(label, width);
                 const theme = await evaluate("document.documentElement.dataset.theme");
@@ -274,6 +283,15 @@ test("production shell, private API and training journal in Chromium", { timeout
     t.diagnostic("Temporary database and Chromium ready");
     await has("Continue with Google");
     await verifyWidth("Welcome");
+    for (const feature of ["Log", "Progress", "Plan"]) {
+        await button(feature);
+        await wait(
+            "document.querySelector('.welcome-tour [aria-pressed=true]')?.innerText.trim() === " +
+                JSON.stringify(feature),
+        );
+        if (feature !== "Plan") await verifyWidth("Welcome " + feature);
+    }
+    assert.equal(providerCalls, 0);
     assert.equal(await evaluate(q("a.cta") + ".getAttribute('href')"), "/api/v1/auth/google");
     assert.equal(await evaluate("fetch('/api/v1/auth/session').then(r=>r.status)"), 401);
     await unlock();

@@ -3,7 +3,7 @@ import { setTimezone } from "../../utils/date";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTheme } from "../../hooks/useTheme";
 import { useRead, clearPrivate, signOut, request } from "../../api/client";
-import { baseURL } from "../../api/axios";
+import Welcome from "./Welcome";
 import { State } from "../ui/Kit";
 import Setup, { type SetupData } from "../../features/Setup";
 export default function AccessGate({ children }: { children: ReactNode }) {
@@ -45,25 +45,13 @@ export default function AccessGate({ children }: { children: ReactNode }) {
     if (locked || session.error)
         return (
             <main className="welcome13 stack">
-                <div className="photo13">
-                    <div className="row13 font-bold">
-                        <img width="48" src="/favicon.svg" alt="" />
-                        GymTracker
-                    </div>
-                    <h1>
-                        Train smarter.
-                        <br />
-                        Grow stronger.
-                    </h1>
-                    <p>Plan sessions, log every set and track your progress.</p>
-                    <a className="cta" href={baseURL + "/auth/google"}>
-                        Continue with Google
-                    </a>
-                </div>
+                <Welcome />
                 {location.search.includes("error=") && <p role="alert">Sign-in failed. Please try again.</p>}
                 <State query={session} />
                 <p className="muted">Your journal is private to your account. AI sharing is optional.</p>
-                <button onClick={() => location.reload()}>Check session again</button>
+                <button className="session-check" onClick={() => location.reload()}>
+                    Check session again
+                </button>
             </main>
         );
     if (!setup.data)
