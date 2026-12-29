@@ -1,3 +1,4 @@
+import { lockJournal, storageError, expired, owner } from "../../offline/store";
 import { setUnits } from "../../utils/format";
 import { setTimezone } from "../../utils/date";
 import { useEffect, useState, type ReactNode } from "react";
@@ -22,21 +23,33 @@ export default function AccessGate({ children }: { children: ReactNode }) {
             }
         }
         function reset() {
+            void lockJournal().catch(storageError);
             clearPrivate();
             lock(true);
         }
         function check() {
-            if (document.hidden || !session.data) return;
-            request<{ sessionId: string }>("/auth/session")
+            if (document.hidden || !session.data || !owner) return;
+            if (expired()) return reset();
+            request<{ sessionId: string; userId: string }>("/auth/session")
                 .then((r) => {
-                    if (r.data.sessionId !== session.data?.sessionId) signOut();
+                    if (
+                        r.data.userId !== session.data?.userId ||
+                        (session.data.sessionId !== "offline" && r.data.sessionId !== session.data.sessionId)
+                    )
+                        signOut();
                 })
                 .catch(() => {});
         }
+        const interval = setInterval(() => {
+            if (expired()) reset();
+        }, 30000);
         window.addEventListener("gymtracker:locked", reset);
+        window.addEventListener("online", check);
         window.addEventListener("pageshow", check);
         document.addEventListener("visibilitychange", check);
         return () => {
+            clearInterval(interval);
+            window.removeEventListener("online", check);
             window.removeEventListener("pageshow", check);
             window.removeEventListener("gymtracker:locked", reset);
             document.removeEventListener("visibilitychange", check);
@@ -48,7 +61,10 @@ export default function AccessGate({ children }: { children: ReactNode }) {
                 <Welcome />
                 {location.search.includes("error=") && <p role="alert">Sign-in failed. Please try again.</p>}
                 <State query={session} />
-                <p className="muted">Your journal is private to your account. AI sharing is optional.</p>
+                <p className="muted">
+                    Your journal is private to your account. Sign in again to sync device workouts. AI sharing
+                    is optional.
+                </p>
                 <button className="session-check" onClick={() => location.reload()}>
                     Check session again
                 </button>

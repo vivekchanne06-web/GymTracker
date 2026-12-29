@@ -1,5 +1,9 @@
 # GymTracker development progress
 
+## Phase 14 — offline storage and synchronization in review
+
+Implemented an owner-scoped IndexedDB journal, cached training reads, durable workout replay, revision conflict review, authentication recovery and MongoDB operation receipts. [Verification and limitations](docs/v2/14-OFFLINE-SYNCHRONIZATION.md) include synthetic Chromium outage tests and coverage. Physical-device validation and post-merge checks remain open. No migration or public deployment.
+
 ## Phase 13.1 — premium UI closed for development
 
 Following visual approval, [PR #19](https://github.com/vivekchanne06-web/GymTracker/pull/19) merged into develop/v2 at 8feecfb. Both hosted workflows passed and all 12 development collections matched across read-only verification. See the [verification record](docs/v2/13.1-DESIGN-SYSTEM.md#post-merge-verification) for remaining device and release checks.

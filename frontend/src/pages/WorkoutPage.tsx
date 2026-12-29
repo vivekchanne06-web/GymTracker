@@ -1,3 +1,4 @@
+import { onlineOnly } from "../offline/store";
 import { Targets } from "../features/Completion";
 import Dashboard from "./DashboardPage";
 import Recommendations from "../features/Recommendations";
@@ -104,7 +105,7 @@ function ActiveWorkout({
         });
 
         if (completedWorkout) {
-            notify("Workout saved");
+            notify(onlineOnly ? "Workout saved on server" : "Workout saved on device");
 
             discardDraft();
             restTimer.reset();
@@ -200,7 +201,7 @@ function ActiveWorkout({
                 </p>
             )}
 
-            {busy && <p>Synchronizing workout...</p>}
+            {busy && <p>Saving workout…</p>}
 
             {/* Workout statistics */}
 

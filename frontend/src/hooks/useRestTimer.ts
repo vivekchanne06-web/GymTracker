@@ -1,3 +1,4 @@
+import { readDraft, saveDraft } from "../offline/store";
 import { useEffect, useState } from "react";
 
 import { restoreTimer, type RestTimerState } from "../utils/timer";
@@ -11,7 +12,7 @@ export const useRestTimer = (
     const [timer, setTimer] = useState<RestTimerState>(() => {
         try {
             return restoreTimer(
-                sessionStorage.getItem(key) ??
+                readDraft(key) ??
                     (recovered
                         ? JSON.stringify({
                               durationSeconds: recovered.plannedRestSeconds,
@@ -29,6 +30,7 @@ export const useRestTimer = (
     const pausedMs = timer.deadline === null ? timer.remainingMs : null;
     useEffect(() => {
         try {
+            saveDraft(sessionId,key,JSON.stringify({durationSeconds:timer.durationSeconds,deadline:timer.deadline,remainingMs:pausedMs}));
             sessionStorage.setItem(
                 key,
                 JSON.stringify({
@@ -40,7 +42,7 @@ export const useRestTimer = (
         } catch {
             /* Timer still works without storage. */
         }
-    }, [key, timer.deadline, timer.durationSeconds, pausedMs]);
+    }, [sessionId, key, timer.deadline, timer.durationSeconds, pausedMs]);
 
     // ==================== COUNTDOWN ====================
 

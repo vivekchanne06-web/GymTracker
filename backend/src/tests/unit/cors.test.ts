@@ -171,12 +171,12 @@ describe("Secure CORS Middleware", () => {
             .options("/test")
             .set("Origin", trustedOrigin)
             .set("Access-Control-Request-Method", "POST")
-            .set("Access-Control-Request-Headers", "Content-Type, Idempotency-Key")
+            .set("Access-Control-Request-Headers", "Content-Type, X-Workout-Owner, Idempotency-Key")
             .expect(204);
 
         expect(
             response.headers["access-control-allow-headers"]
-        ).toBe("Content-Type,Idempotency-Key");
+        ).toBe("Content-Type,X-Workout-Owner,Idempotency-Key");
     });
 
     it("does not authorize arbitrary request headers", async () => {

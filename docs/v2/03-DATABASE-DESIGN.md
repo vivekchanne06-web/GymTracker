@@ -770,3 +770,9 @@ The existing optional `user_exercise_history` index from Phase 06 is modeled in 
 Use native owner-scoped indexes and cursor pagination for recommendation history, one revision per detail, immutable occurrence claim CAS, and token-hash/expiry plus active user checks for sessions. The existing write and uniqueness predicates are unchanged. The lifetime scan budget (10,000 matching sessions) is unchanged; the AI-only lifetime scan batch is 64, while general scan remains 32. All-time PR evidence, old records, IDs and ordering are unchanged; AI-only summary skips chart allocation and the bounded feedback read skips total count. No separate summaries, cache, duplicate collections or session migration; no connection pool settings changed without evidence of pool saturation.
 
 See [performance verification](../../DEVELOPMENT_PROGRESS.md#phase-08--performance--infrastructure-optimization) for measurements and limitations.
+
+## Phase 14 workout synchronization
+
+WorkoutSession.receipts is an optional array of operation IDs and SHA-256 command signatures. The application appends each receipt in the same optimistic document save as the mutation. The existing _id, unique_user_active_workout, unique_user_scheduled_date and unique_user_workout_start_request indexes remain authoritative. Receipts have no TTL and last for the workout lifetime. They must never be pruned independently. Missing workout edits conflict. There is no supported per-workout hard delete and recreation workflow. A future hard-delete feature would need tombstones before allowing offline start replay. Account removal invalidates authentication. No backfill is required.
+
+See [offline synchronization](14-OFFLINE-SYNCHRONIZATION.md).

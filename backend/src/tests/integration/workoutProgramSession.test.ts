@@ -146,6 +146,58 @@ describe("V2 Workout Program Sessions", () => {
     });
 
 
+    it("replays offline starts, sets and finishes exactly once with owner and revision checks", async () => {
+        const api=client(app);
+        const program=await createActiveProgram();
+        const {plan}=(await api.get(workoutPath+"/preview").expect(200)).body.data;
+        const workout="a".repeat(24);
+        const meta=()=>({owner:String(userId),workout,at:Date.now(),id:crypto.randomUUID()});
+        const sync={...meta(),plan};
+        const start=()=>api.post(workoutPath+"/start").set("Idempotency-Key",workout).send({mode:"scheduled",sync});
+        await start().expect(200);
+        await start().expect(200);
+        await api.post(workoutPath+"/start").set("Idempotency-Key","b".repeat(24))
+            .send({mode:"freestyle",sync:{...meta(),workout:"b".repeat(24)}}).expect(409);
+        const base=workoutPath+"/"+workout;
+        const sets=base+"/exercises/0/sets";
+        const add={version:0,sync:meta()};
+        await Promise.all([api.post(sets).send(add),api.post(sets).send(add)]);
+        expect((await api.post(sets).send(add).expect(200)).body.data.exercises[0].sets).toHaveLength(4);
+        await api.post(sets).send({...add,version:1}).expect(409);
+        await api.post(sets).send({version:1,sync:{...meta(),owner:"other"}}).expect(403);
+        const patch={version:1,sync:meta(),weight:45,reps:8,completed:true};
+        await api.patch(sets+"/1").send(patch).expect(200);
+        await api.patch(sets+"/1").send({...patch,sync:meta()}).expect(409);
+        vi.advanceTimersByTime(60000);
+        const finish={version:2,sync:meta(),notes:"offline"};
+        await api.patch(base+"/finish").send(finish).expect(200);
+        await api.patch(base+"/finish").send(finish).expect(200);
+        await api.patch(sets+"/1").send({...patch,version:3,sync:meta()}).expect(409);
+        expect(await WorkoutSession.countDocuments({userId})).toBe(1);
+        const other=client(app,await deviceCookie(userId));
+        const result=(await other.get("/api/workout-history/"+workout).expect(200)).body.data;
+        expect(result.notes).toBe("offline");
+        expect(result.advancesRotation).toBe(true);
+        expect(result.__v).toBe(3);
+        expect(result.workoutDayId).toBe(program.days[0]._id);
+        vi.advanceTimersByTime(86400000);
+        const next=(await other.get(workoutPath+"/preview").expect(200)).body.data;
+        expect(next.workoutDayId).toBe(program.days[1]._id);
+    });
+
+    it("rejects outdated schedules, missing workouts and unavailable exercises",async()=>{
+        const api=client(app);
+        const program=await createActiveProgram();
+        const {plan}=(await api.get(workoutPath+"/preview").expect(200)).body.data;
+        await api.patch(programPath+"/"+program._id+"/schedule").send({version:program.version,paused:true}).expect(200);
+        const workout="c".repeat(24);
+        const sync={owner:String(userId),workout,at:Date.now(),id:crypto.randomUUID(),plan};
+        await api.post(workoutPath+"/start").set("Idempotency-Key",workout).send({mode:"scheduled",sync}).expect(409);
+        await api.patch(workoutPath+"/"+workout+"/finish").send({version:0,sync}).expect(409);
+        await api.post(workoutPath+"/start").set("Idempotency-Key",workout).send({mode:"freestyle",sync}).expect(200);
+        await api.post(workoutPath+"/"+workout+"/exercises").send({version:0,exerciseSlug:"archived",sync:{...sync,id:crypto.randomUUID()}}).expect(404);
+    });
+
     it("uses dated scheduling changes and preserves planned set context",async()=>{
         const api=client(app);
         const program=await createActiveProgram();

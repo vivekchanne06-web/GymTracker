@@ -1,3 +1,4 @@
+import { attachCache } from "../offline/cache";
 import axios from "axios";
 
 // ==================== ENVIRONMENT ====================
@@ -24,25 +25,12 @@ const api = axios.create({
 // ==================== REQUEST INTERCEPTOR ====================
 
 api.interceptors.request.use((config) => {
-    if (!navigator.onLine && config.method !== "get") {
+    if (!navigator.onLine && config.method !== "get" && !config.data?.sync) {
         throw new Error("Reconnect before saving changes.");
     }
 
     return config;
 });
 
-// ==================== RESPONSE INTERCEPTOR ====================
-
-api.interceptors.response.use(
-    (response) => response,
-
-    (error) => {
-        if (axios.isAxiosError(error) && error.response?.status === 401) {
-            window.dispatchEvent(new Event("gymtracker:locked"));
-        }
-
-        return Promise.reject(error);
-    },
-);
-
+attachCache(api);
 export default api;

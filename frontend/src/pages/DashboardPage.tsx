@@ -1,7 +1,12 @@
 import { Ellipsis, Play, Sparkles, Dumbbell, Check, Moon, TrendingUp } from "lucide-react";
 import { Muscles } from "../features/Body";
 import Sheet from "../components/ui/Sheet";
-import { useState } from "react";
+import api from "../api/axios";
+import { begin } from "../offline/workout";
+import { journal, owner, cached, onlineOnly } from "../offline/store";
+import { sync } from "../offline/sync";
+import type { IWorkoutSession } from "../types/workoutSession.types";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { request, useRead, useAction } from "../api/client";
 import { State } from "../components/ui/Kit";
@@ -20,16 +25,76 @@ export default function DashboardPage({ entry = false }: { entry?: boolean }) {
     const programs = useRead<
         { _id: string; name: string; isDraft: boolean; days: { _id: string; name: string }[] }[]
     >(entry ? "/workout-plans/programs" : null);
+    const [pendingDay, setPendingDay] = useState(false);
+    const [local, setLocal] = useState<IWorkoutSession | null | undefined>();
+    useEffect(() => {
+        if (!q.data) return;
+        const dashboard = q.data;
+        void journal(
+            owner,
+            (j) => {
+                if (
+                    !j.queue.length &&
+                    !q.response?.cachedAt &&
+                    !j.drafts?.["gymtracker-active-draft"] &&
+                    !j.drafts?.["gymtracker-extra-exercise"] &&
+                    (!j.active ||
+                        j.active._id !== dashboard.activeWorkout?._id ||
+                        j.active.__v !== dashboard.activeWorkout?.__v)
+                ) {
+                    j.active = dashboard.activeWorkout ?? null;
+                    j.drafts = {};
+                }
+                return {
+                    active:
+                        j.queue.length || (j.active && Object.keys(j.drafts ?? {}).length)
+                            ? j.active
+                            : undefined,
+                    done: Object.values(j.pending).some(
+                        (w) => w.status === "Completed" && w.scheduledDate === dashboard.today.date,
+                    ),
+                };
+            },
+            true,
+        )
+            .then((state) => {
+                setLocal(state.active);
+                setPendingDay(state.done);
+            })
+            .catch(() => {});
+        if (q.response?.cachedAt) return;
+        void navigator.storage?.persist?.().catch(() => {});
+        for (const path of [
+            "/exercises",
+            "/workout-plans/programs",
+            "/workout-plans/schedule/current",
+            ...(dashboard.today.canStartWorkout && dashboard.nextWorkoutPlan ? ["/workouts/preview"] : []),
+        ])
+            void cached(owner, path)
+                .then((entry) => {
+                    if (!entry || Date.now() - entry.at > 300000 || path === "/workouts/preview")
+                        return api.get(path);
+                })
+                .catch(() => {});
+    }, [q.data, q.response]);
+    useEffect(() => {
+        window.addEventListener("workout-synced", q.reload);
+        return () => window.removeEventListener("workout-synced", q.reload);
+    }, [q.reload]);
     if (!q.data) return <State query={q} />;
     const {
         profile,
-        today,
+        today: serverToday,
         attendance,
-        activeWorkout: active,
+        activeWorkout: serverActive,
         nextWorkoutPlan: next,
         recentWorkouts,
         activeProgram,
     } = q.data;
+    const today = pendingDay
+        ? { ...serverToday, status: "Completed", canStartWorkout: false, canSkipWorkout: false }
+        : serverToday;
+    const active = local === undefined ? serverActive : local;
     const days = weekOf(today.date),
         daily = q.data.analytics.workouts.daily,
         week = daily.filter((d) => days.includes(d.period)),
@@ -71,12 +136,25 @@ export default function DashboardPage({ entry = false }: { entry?: boolean }) {
     }
     const start = (mode: string, programId?: string, workoutDayId?: string) =>
         a.run(async () => {
-            if (!active) await request("/workouts/start", "POST", { mode, programId, workoutDayId });
+            if (!active) {
+                if (programId || onlineOnly)
+                    await request("/workouts/start", "POST", { mode, programId, workoutDayId });
+                else {
+                    const preview =
+                        mode === "scheduled"
+                            ? ((await cached<{ data: IWorkoutSession }>(owner, "/workouts/preview"))?.value
+                                  .data ?? (await api.get("/workouts/preview")).data.data)
+                            : undefined;
+                    await begin(mode, preview);
+                    sync();
+                }
+            }
             if (entry) location.reload();
             else navigate("/workout");
         });
     return (
         <div className="stack">
+            {q.response?.cachedAt && <small>Cached {new Date(q.response.cachedAt).toLocaleString()}</small>}
             <h1>{entry ? "Ready to train?" : "Hello, " + (profile?.name?.split(" ")[0] || "athlete")}</h1>
             {!entry && (
                 <Link to="/calendar" className="week13">

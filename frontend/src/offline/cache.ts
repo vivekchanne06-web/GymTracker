@@ -1,0 +1,162 @@
+import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
+import { owner, identify, lockJournal, reopen, cached, remember, journal, storageError } from "./store";
+import type { IExercise } from "../types/exercise.types";
+
+const reads = new Set([
+    "/onboarding",
+    "/dashboard",
+    "/calendar/today",
+    "/exercises",
+    "/custom-exercises",
+    "/workout-plans",
+    "/workout-plans/next",
+    "/workout-plans/programs",
+    "/workout-plans/schedule/current",
+    "/workout-plans/schedule/next",
+    "/workouts/preview",
+    "/ai/recommendations/current",
+    "/workout-history",
+]);
+function cacheKey(c: InternalAxiosRequestConfig) {
+    const path = c.url ?? "";
+    if (
+        c.method !== "get" ||
+        !(
+            reads.has(path) ||
+            /^\/workout-history\/[a-f0-9]{24}(\/summary)?$/.test(path) ||
+            /^\/exercises\/[a-z0-9-]+$/.test(path)
+        )
+    )
+        return;
+    const query = new URLSearchParams(c.params).toString();
+    return path + (query ? "?" + query : "");
+}
+async function library(user: string, path: string) {
+    const catalog = await cached<{ data: IExercise[] }>(user, "/exercises");
+    if (!catalog) return;
+    if (!path.startsWith("/exercises?")) {
+        const data = catalog.value.data.find((e) => path === "/exercises/" + e.slug);
+        return data && { data };
+    }
+    const params = new URLSearchParams(path.split("?")[1]);
+    const page = Number(params.get("page") || 1),
+        limit = Number(params.get("limit") || 16);
+    const list = catalog.value.data.filter((e) =>
+        Array.from(params).every(
+            ([key, value]) =>
+                !value ||
+                key === "page" ||
+                key === "limit" ||
+                (key === "search"
+                    ? e.name.toLowerCase().includes(value.toLowerCase())
+                    : key === "muscleGroup"
+                      ? [...e.primaryMuscles, ...e.secondaryMuscles].some((m) => m === value)
+                      : Reflect.get(e, key) === value),
+        ),
+    );
+    return {
+        data: list.slice((page - 1) * limit, page * limit),
+        pagination: { total: list.length, totalPages: Math.ceil(list.length / limit) },
+    };
+}
+
+export function attachCache(api: AxiosInstance) {
+    api.interceptors.request.use(async (config) => {
+        if (owner) config.headers.set("X-Workout-Owner", owner);
+        if (
+            owner &&
+            (config.url?.startsWith("/auth/logout") ||
+                (config.url === "/account" && config.method === "delete"))
+        ) {
+            const count = await journal(owner, (j) => j.queue.length).catch(() => -1);
+            if (
+                count &&
+                !window.confirm(
+                    "Workouts may still be saved only on this device. Sync before leaving or deleting your account. Continue?",
+                )
+            )
+                throw Error("Cancelled");
+        }
+        return config;
+    });
+    api.interceptors.response.use(
+        async (response) => {
+            const { config, data } = response;
+            const user = String(config.headers.get("X-Workout-Owner") ?? "");
+            if (user && owner !== user) throw Error("Account changed");
+            if (config.url === "/auth/session" && !config.signal?.aborted) {
+                await identify(data.data.userId, data.data.expiresAt).catch(storageError);
+            }
+            if (!user) return response;
+            if (user !== owner) throw Error("Account changed");
+            const key = cacheKey(config);
+            if (key) {
+                const value =
+                    key === "/onboarding"
+                        ? {
+                              data: {
+                                  onboardingCompleted: data.data.onboardingCompleted,
+                                  profile: { preferences: data.data.profile?.preferences },
+                              },
+                          }
+                        : { ...data };
+                if (key === "/dashboard") {
+                    const d = data.data;
+                    value.data = {
+                        ...d,
+                        profile: {
+                            name: d.profile?.name,
+                            trainingDaysPerWeek: d.profile?.trainingDaysPerWeek,
+                        },
+                        bodyComposition: undefined,
+                        bodyProgress: undefined,
+                    };
+                }
+                await remember(user, key, value).catch(storageError);
+            }
+            if (
+                config.url === "/auth/logout" ||
+                config.url === "/auth/logout-all" ||
+                (config.url === "/account" && config.method === "delete")
+            )
+                await lockJournal().catch(storageError);
+            if (config.method !== "get" && config.url?.startsWith("/custom-exercises")) {
+                const slug = config.url.split("/")[2];
+                if (slug) await remember(user, "/exercises/" + slug, undefined).catch(storageError);
+                await remember(user, "/exercises", undefined).catch(storageError);
+                void api.get("/exercises").catch(() => {});
+            }
+            if (
+                config.method !== "get" &&
+                /^\/(workout-plans|workouts\/skip|profile|ai|custom-exercises)/.test(config.url ?? "")
+            ) {
+                await remember(user, "/ai/recommendations/current", undefined).catch(storageError);
+                if (!config.url?.startsWith("/ai"))
+                    await remember(user, "/workouts/preview", undefined).catch(storageError);
+            }
+            return response;
+        },
+        async (error) => {
+            if (!axios.isAxiosError(error) || !error.config || axios.isCancel(error)) throw error;
+            const c = error.config;
+            if (error.response?.status === 401) {
+                if (!owner) await reopen().catch(() => {});
+                await lockJournal().catch(storageError);
+                window.dispatchEvent(new Event("gymtracker:locked"));
+            }
+            if ((error.response && error.response.status < 500) || c.method !== "get") throw error;
+            const user = String(c.headers.get("X-Workout-Owner") ?? "");
+            let result: unknown;
+            if (c.url === "/auth/session" && !user) {
+                result = { data: { userId: await reopen(), sessionId: "offline" } };
+            } else if (user && owner === user) {
+                const key = cacheKey(c);
+                const entry = key && (await cached<object>(user, key));
+                if (entry) result = { ...entry.value, cachedAt: entry.at };
+                else if (c.url?.startsWith("/exercises")) result = await library(user, c.url);
+            }
+            if (!result) throw error;
+            return { config: c, data: result, status: 200, statusText: "Device cache", headers: {} };
+        },
+    );
+}

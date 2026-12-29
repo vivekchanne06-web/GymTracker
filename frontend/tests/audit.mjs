@@ -29,7 +29,7 @@ const server = await preview({
             name: "isolated-dashboard-audit",
             configurePreviewServer({ middlewares }) {
                 for (const [path, data] of Object.entries({
-                    "auth/session": { userId: "fixture", sessionId: "fixture" },
+                    "auth/session": { userId: "fixture", sessionId: "fixture", expiresAt:new Date(Date.now()+3600000).toISOString() },
                     onboarding: { profile: dashboard.profile, onboardingCompleted: true },
                     profile: dashboard.profile,
                     "calendar/today": dashboard.today,

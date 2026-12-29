@@ -1,3 +1,4 @@
+import { operation } from "../../utils/workoutOperation.ts";
 import WorkoutSession from "../../models/workoutSession.model.ts";
 import { isObjectIdOrHexString, Types } from "mongoose";
 
@@ -53,6 +54,7 @@ export const getOwnedSession = async (
         _id: sessionId,
         userId
     });
+    if (operation.getStore()) query.select("+receipts");
     const session = await (includeSetRequests ? query.select("+setRequests") : query);
 
     if (!session) {
@@ -140,6 +142,7 @@ export async function buildPlannedWorkout(
         ? await getExercisesBySlugs(userId, slugs, true)
         : [];
 
+    if (operation.getStore() && catalog.some(e => ("isArchived" in e && e.isArchived) || ("isActive" in e && e.isActive===false))) throw new Error("Workout version conflict");
     const exerciseMap = new Map(
         catalog.map(exercise => [exercise.slug, exercise])
     );

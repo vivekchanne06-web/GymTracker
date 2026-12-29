@@ -803,12 +803,13 @@ After deploying a verified HTTPS release:
 | --- | --- |
 | Cached application shell | Available after a successful online cache installation |
 | Theme preference | Restored from local browser storage |
-| Authentication verification on reopening | Requires connectivity |
-| Loading personal workout history or measurements | Requires connectivity |
-| Saving workout sets or other API writes | Requires connectivity; no offline sync queue |
-| Unsubmitted workout drafts and timer | May survive reload in the same tab; server data and session revision must still match |
+| Reopening | Last verified account for up to 24 hours, bounded by server session expiry |
+| Exercises, plans, history and saved recommendations | Previously cached data |
+| Scheduled and freestyle workout logging | IndexedDB device saves and ordered foreground synchronization |
+| Drafts, pause and rest timers | Recovered from the account journal |
+| New AI requests, account and program edits, measurements | Online only |
 
-Workout drafts and timer state are tab-scoped; losing the tab or clearing browser storage can lose them. The service worker intentionally excludes `/api` from its static cache. Personal workout data is not offered as an offline database.
+Review the [offline setup, recovery and conflict guide](docs/v2/14-OFFLINE-SYNCHRONIZATION.md) before using a shared device. Clearing site data can destroy pending workouts.
 
 ### Application updates
 
@@ -976,7 +977,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for detailed release instructions and [DEVELO
 - Designed for one owner; no multi-user registration, user roles or per-user data isolation.
 - Four-digit PIN authentication and in-memory throttling are not suitable as the only protection for public personal data.
 - Stateless logout cannot revoke a previously copied cookie.
-- Offline support is limited to the application shell and browser-local state; no offline write synchronization.
+- Workout synchronization needs a foreground app and a verified account. Device storage can be evicted.
 - Draft persistence depends on the current browser tab and matching workout revision.
 - Seeded workout plans are predefined; the current API does not expose general workout-plan authoring.
 - Body composition estimates depend on the quality and completeness of entered measurements.
@@ -988,7 +989,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for detailed release instructions and [DEVELO
 - Backup and export of training records.
 - Configurable workout templates and rest-day schedules.
 - More detailed strength and body composition trend analysis.
-- Carefully designed offline synchronization with conflict handling, if needed.
+- Verify installed offline workouts on physical devices.
 
 These are potential improvements, not implemented features or committed release dates.
 

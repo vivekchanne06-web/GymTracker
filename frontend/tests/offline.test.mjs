@@ -1,0 +1,89 @@
+import "fake-indexeddb/auto";
+import { openDB } from "idb";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+    openJournal,
+    identify,
+    lockJournal,
+    reopen,
+    journal,
+    remember,
+    cached,
+    database,
+} from "../src/offline/store.ts";
+import { begin, edit, recover } from "../src/offline/workout.ts";
+
+globalThis.window = new EventTarget();
+const expiry = () => new Date(Date.now() + 3600000).toISOString();
+
+test("upgrade preserves a queued journal and adds the owner cache index", async () => {
+    const old = await openDB("upgrade", 1, {
+        upgrade(db) {
+            db.createObjectStore("context");
+            db.createObjectStore("journal");
+        },
+    });
+    await old.put("journal", { queue: [{ id: "unchanged" }] }, "alice");
+    old.close();
+    const db = await openJournal("upgrade");
+    assert.equal((await db.get("journal", "alice")).queue[0].id, "unchanged");
+    assert.equal(db.transaction("cache").store.index("owner").keyPath, "owner");
+    db.close();
+});
+
+test("offline edits, concurrent writers, recovery, atomic write failure and account isolation", async () => {
+    await assert.rejects(reopen);
+    await identify("alice", expiry());
+    const w = await begin("freestyle");
+    await remember("alice", "/exercises", {
+        data: [{ name: "Plank", slug: "plank", trackingType: "Duration" }],
+    });
+    const add = () => edit(w, "exercises", { exerciseSlug: "plank", sets: 2 }, "POST");
+    const results = await Promise.allSettled([add(), add()]);
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    const offline = () => Promise.reject(Error("offline"));
+    const active = await recover(offline);
+    assert.equal(active.exercises.length, 1);
+    await assert.rejects(edit(active, "exercises/0/sets/1", { completed: true }, "PATCH"), /seconds/);
+    const recorded = await edit(
+        active,
+        "exercises/0/sets/1",
+        { durationSeconds: 30, completed: true },
+        "PATCH",
+    );
+    const db = await database();
+    const before = await db.get("journal", "alice");
+    await assert.rejects(
+        journal(
+            "alice",
+            (j) => {
+                j.active = null;
+                j.queue.push(() => {});
+            },
+            true,
+        ),
+    );
+    assert.deepEqual(await db.get("journal", "alice"), before);
+    const completed = await edit(recorded, "finish", { notes: "done" }, "PATCH");
+    assert.equal(completed.status, "Completed");
+    assert.equal(await recover(offline), null);
+    await lockJournal();
+    await assert.rejects(reopen);
+    await identify("bob", expiry());
+    await assert.rejects(journal("alice", (j) => j));
+    assert.equal(await cached("alice", "/exercises"), undefined);
+    assert.equal(await journal("bob", (j) => j.queue.length), 0);
+    await lockJournal();
+    await identify("alice", expiry());
+    const row = await journal("alice", (j) => j);
+    assert.equal(row.pending[w._id].exercises[0].sets[0].durationSeconds, 30);
+    assert.deepEqual(
+        row.queue.map((o) => o.version),
+        [undefined, 0, 1, 2],
+    );
+    assert.equal(new Set(row.queue.map((o) => o.id)).size, 4);
+    await identify("alice", new Date(0).toISOString());
+    await assert.rejects(reopen);
+    await assert.rejects(journal("alice", (j) => j));
+});

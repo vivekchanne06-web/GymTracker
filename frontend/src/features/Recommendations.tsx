@@ -33,7 +33,9 @@ type Saved = {
     };
 };
 const base = "/ai/recommendations";
+import { useOnline } from "../hooks/useOnline";
 export default function Recommendations() {
+    const online=useOnline();
     const [open, toggle] = useState(false),
         [note, say] = useState("");
     const check = useRead<Check>(open ? "/ai/check-in" : null),
@@ -99,13 +101,14 @@ export default function Recommendations() {
                                     </select>
                                 </label>
                             ))}
-                            <button disabled={a.busy}>Request workout targets</button>
+                            <button disabled={a.busy || !online}>Request workout targets</button>
                         </form>
                     )}
                     <State query={a} />
                     <p role="status">{note}</p>
                     {r && h && (
                         <>
+                            {q.response?.cachedAt && <p>Cached {new Date(q.response.cachedAt).toLocaleString()}</p>}
                             <h2>Saved suggestions · {new Date(r.generatedAt).toLocaleDateString()}</h2>
                             <Facts value={r.recommendation.optionalSuggestions} />
                             <details>

@@ -40,7 +40,15 @@ import {
 
 import { getCurrentWorkoutContext } from "../services/analytics/history.ts";
 import { setEquipmentContext } from "../services/workoutSession/exercise.service.ts";
+import { workoutOperation } from "../middleware/workoutOperation.ts";
+import { startWorkout } from "../services/workoutSession/session.service.ts";
+import { WorkoutStartMode } from "../types/workoutSession.types.ts";
 const router = Router();
+router.use(workoutOperation);
+router.get("/preview", async (req, res) => {
+    const data = await startWorkout(req.auth!.userId, { mode: WorkoutStartMode.SCHEDULED, preview: true });
+    res.json({ success: true, data });
+});
 
 router.get("/active/context",async (req,res)=>{
     const ref=req.query.exerciseId;

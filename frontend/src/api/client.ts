@@ -3,6 +3,7 @@ import api from "./axios";
 import { getErrorMessage } from "../utils/apiError";
 
 export type Envelope<T> = {
+    cachedAt?: number;
     data: T;
     id?: string;
     state?: string;
