@@ -1,5 +1,7 @@
 # GymTracker V1 — Deployment and Release Guide
 
+For the unpublished V2 development build see [Phase 13](docs/v2/13-FRONTEND.md). Keep V1 configuration separate. The V2 client requires a trusted frontend origin and Google callback, an API base ending in /api/v1 and SPA fallback for deep links. No Phase 13 deployment is authorized.
+
 **V1 only.** All PIN, signing-secret, cookie rotation, Render and rollback instructions below apply to the historical single-user application.
 
 **V2 is not ready for public deployment.** Development OAuth and migration verification passed on 17 December 2026. Production OAuth, HTTPS and the other release requirements remain open. Use the V2 development setup for this branch. [V2 setup](docs/v2/02-DEVELOPMENT-SETUP.md) · [V2 public-release requirements](docs/v2/05-SECURITY-REQUIREMENTS.md#public-release-requirements)

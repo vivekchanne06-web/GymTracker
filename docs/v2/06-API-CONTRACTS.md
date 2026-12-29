@@ -1,5 +1,7 @@
 # GymTracker V2 — API Contracts
 
+See the [frontend matrix](13-FRONTEND.md) for the routes used in Phase 13. The client normalizes a configured /api suffix to /api/v1 for the auth router. Workout mutations send version from the session's __v. Program edits use version. Coach decisions and workout suggestions use separate endpoints and preconditions.
+
 ## 1. API Architecture
 
 The V2 backend serves a versioned REST API. The implemented Phase 04 contract below supersedes older numbered-day write endpoints.
