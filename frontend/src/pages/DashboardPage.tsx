@@ -1,461 +1,237 @@
-import { Activity, ArrowRight, RotateCw } from "lucide-react";
-import Sheet from "../components/ui/Sheet";
-import { LoadingState, EmptyState } from "../components/ui/Feedback";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-
-import { useDashboard } from "../hooks/useDashboard";
-
-import {
-    startWorkout,
-    skipTodayWorkout
-} from "../services/workoutSession.service";
-
-import { getErrorMessage } from "../utils/apiError";
-
-import {
-    formatDate
-} from "../utils/date";
-
-import {
-    formatWeight,
-    formatMeasurement,
-    formatPercentage,
-    formatDuration,
-    formatNumber
-} from "../utils/format";
-
-
-export default function DashboardPage() {
-
-    // ==================== HOOKS ====================
-
-    const {
-        dashboard,
-        loading,
-        error,
-        refresh
-    } = useDashboard();
-
-    const [skipOpen, setSkipOpen] = useState(false);
-    const [reason, setReason] = useState("");
-    const navigate = useNavigate();
-
-
-    // ==================== STATE ====================
-
-    const [mutating, setMutating] = useState(false);
-
-    const [actionError, setActionError] =
-        useState<string | null>(null);
-
-    const requestLock = useRef(false);
-
-
-    // ==================== WORKOUT ACTIONS ====================
-
-    const handleStartWorkout = async () => {
-
-        if (
-            requestLock.current ||
-            loading ||
-            error ||
-            !dashboard?.today.canStartWorkout
-        ) {
-            return;
-        }
-
-        requestLock.current = true;
-
-        setMutating(true);
-        setActionError(null);
-
-        try {
-
-            await startWorkout();
-
-            navigate("/workout");
-
-        } catch (error) {
-
-            setActionError(getErrorMessage(error));
-
-            refresh();
-
-        } finally {
-
-            requestLock.current = false;
-            setMutating(false);
-
-        }
-
-    };
-
-
-    const handleSkipWorkout = async () => {
-
-        if (
-            requestLock.current ||
-            loading ||
-            error ||
-            !dashboard?.today.canSkipWorkout
-        ) {
-            return;
-        }
-
-        requestLock.current = true;
-
-        setMutating(true);
-        setActionError(null);
-
-        try {
-
-            await skipTodayWorkout({reason: reason.trim() || undefined});
-            setSkipOpen(false);
-            setReason("");
-
-        } catch (error) {
-
-            setActionError(getErrorMessage(error));
-
-        } finally {
-
-            refresh();
-
-            requestLock.current = false;
-            setMutating(false);
-
-        }
-
-    };
-
-
-    // ==================== LOADING STATE ====================
-
-    if (loading && !dashboard) {
-
-        return <LoadingState>Loading dashboard…</LoadingState>;
-
-    }
-
-
-    // ==================== INITIAL ERROR ====================
-
-    if (!dashboard) {
-
-        return (
-
-            <div className="space-y-3">
-
-                <p role="alert" className="text-danger">
-                    {error ?? "Dashboard unavailable"}
-                </p>
-
-                <button onClick={refresh}>
-                    Try Again
-                </button>
-
-            </div>
-
-        );
-
-    }
-
-
-    // ==================== DERIVED DATA ====================
-
+import { request, useRead, useAction } from "../api/client";
+import { State } from "../components/ui/Kit";
+import type { IDashboard } from "../types/dashboard.types";
+import { confirmAction } from "../utils/confirm";
+import { weekOf } from "../utils/week";
+export default function DashboardPage({ entry = false }: { entry?: boolean }) {
+    const q = useRead<IDashboard & { activeProgram?: { name: string } }>("/dashboard"),
+        a = useAction(),
+        navigate = useNavigate();
+    const todaySession = useRead<{ session?: { status: string; rescheduledTo?: string } }>("/calendar/today");
+    const [month, toggle] = useState(false);
+    const programs = useRead<
+        { _id: string; name: string; isDraft: boolean; days: { _id: string; name: string }[] }[]
+    >(entry ? "/workout-plans/programs" : null);
+    if (!q.data) return <State query={q} />;
     const {
         profile,
         today,
-        activeWorkout,
-        nextWorkoutPlan,
         attendance,
+        activeWorkout: active,
+        nextWorkoutPlan: next,
         recentWorkouts,
-        latestWorkoutSummary,
-        bodyComposition,
-        bodyProgress
-    } = dashboard;
-
-    const busy = loading || mutating;
-
-
-    // ==================== PAGE ====================
-
+        activeProgram,
+    } = q.data;
+    const days = weekOf(today.date),
+        monthStart = today.date.slice(0, 8) + "01",
+        monthDays = Array.from(
+            {
+                length: new Date(
+                    Date.UTC(Number(today.date.slice(0, 4)), Number(today.date.slice(5, 7)), 0),
+                ).getUTCDate(),
+            },
+            (_, i) => monthStart.slice(0, 8) + String(i + 1).padStart(2, "0"),
+        ),
+        count = attendance.calendar.filter((d) => days.includes(d.date) && d.status === "Completed").length,
+        target = profile?.trainingDaysPerWeek;
+    const start = (mode: string, programId?: string, workoutDayId?: string) =>
+        a.run(async () => {
+            if (!active) await request("/workouts/start", "POST", { mode, programId, workoutDayId });
+            if (entry) location.reload();
+            else navigate("/workout");
+        });
     return (
-
-        <div className="dashboard-grid">
-            <header className="dashboard-heading">
-                <div><p className="eyebrow">{formatDate(today.date)}</p>
-                <h1>Training overview</h1>
-                {profile && <p className="text-text-secondary">Welcome back, {profile.name}.</p>}</div>
-                <button aria-label="Refresh dashboard" disabled={busy} onClick={refresh}><RotateCw size={18}/></button>
-            </header>
-            {skipOpen && <Sheet title="Skip today's workout?" onClose={() => {if (!busy) setSkipOpen(false)}}>
-                <label>Reason (optional)<input className="sheet-input" value={reason} onChange={e => setReason(e.target.value)}/></label>
-                {actionError && <p role="alert">{actionError}</p>}
-                <div className="flex gap-2"><button className="sheet-close" disabled={busy} onClick={() => setSkipOpen(false)}>Go back</button>
-                <button className="primary-action" disabled={busy} onClick={handleSkipWorkout}>Skip workout</button></div>
-            </Sheet>}
-            {/* Errors */}
-
-            {error && (
-                <p role="alert" className="text-danger">{error}</p>
-            )}
-
-            {actionError && (
-                <p role="alert" className="text-danger">{actionError}</p>
-            )}
-
-
-            {/* Today's Workout */}
-
-            <section className="session-hero">
-                <div aria-hidden="true" className="plate-art"><i/><i/><i/></div>
-                <p className="eyebrow"><Activity size={16}/> Today's workout</p>
-                <h2>{activeWorkout?.split ?? nextWorkoutPlan?.name ?? today.status}</h2>
-                <p className="hero-meta">{today.status}{nextWorkoutPlan && ` · Day ${nextWorkoutPlan.day} · ${nextWorkoutPlan.exercises.length} exercise slots`}{activeWorkout && ` · ${activeWorkout.exercises.length} exercises`}</p>
-                <div className="flex flex-wrap gap-3">
-
-                    {today.canStartWorkout && (
-
-                        <button
-                            disabled={busy || Boolean(error)}
-                            onClick={() => void handleStartWorkout()}
-                            className="rounded-button bg-primary px-4 py-3 text-primary-foreground"
-                        >
-                            Start Workout <ArrowRight size={17}/>
+        <div className="stack">
+            <h1>{entry ? "Workout" : "Hello, " + profile?.name?.split(" ")[0]}</h1>
+            {!entry && (
+                <section className="panel">
+                    <div className="between">
+                        <button aria-expanded={month} onClick={() => toggle(!month)}>
+                            {new Date(today.date + "T12:00").toLocaleDateString("en", {
+                                month: "long",
+                                year: "numeric",
+                            })}{" "}
+                            {month ? "−" : "+"}
                         </button>
-
-                    )}
-
-
-                    {today.canResumeWorkout && (
-
-                        <button
-                            disabled={busy || Boolean(error)}
-                            onClick={() => navigate("/workout")}
-                            className="rounded-button bg-primary px-4 py-3 text-primary-foreground"
-                        >
-                            Resume Workout
-                        </button>
-
-                    )}
-
-
-                    {today.canSkipWorkout && (
-
-                        <button
-                            disabled={busy || Boolean(error)}
-                            onClick={() => setSkipOpen(true)}
-                            className="rounded-button bg-fill px-4 py-3"
-                        >
-                            Skip Workout
-                        </button>
-
-                    )}
-
-                </div>
-
-            </section>
-
-
-            {/* Profile Setup */}
-
-            {!profile && (
-
-                <section className="space-y-2 rounded-card bg-surface p-4">
-
-                    <h2 className="font-bold">
-                        Complete Your Profile
-                    </h2>
-
-                    <p>
-                        Add your personal information and fitness goals.
-                    </p>
-
-                    <Link to="/profile" className="text-primary-text">
-                        Set Up Profile
-                    </Link>
-
-                </section>
-
-            )}
-
-
-            {/* Attendance */}
-
-            <section className="space-y-2 rounded-card bg-surface p-4">
-
-                <h2 className="text-xl font-bold">
-                    Attendance
-                </h2>
-
-                <div className="attendance-metrics">{[
-                    ["Completed", attendance.completedDays], ["Skipped", attendance.skippedDays],
-                    ["Cancelled", attendance.cancelledDays], ["Rest", attendance.restDays]
-                ].map(([label, count]) => <div key={label}><strong>{count}</strong><span>{label}</span></div>)}</div>
-                {attendance.calendar.length > 0 && <div className="attendance-strip" aria-label="Recent attendance">
-                    {attendance.calendar.slice(-28).map(day => <span key={day.date} data-status={day.status} title={day.date + " · " + day.status}/>)}
-                </div>}
-                <Link to="/calendar" className="text-primary-text">
-                    View Calendar
-                </Link>
-
-            </section>
-
-
-            {/* Body Composition */}
-
-            <section className="space-y-2 rounded-card bg-surface p-4">
-
-                <h2 className="text-xl font-bold">
-                    Body Composition
-                </h2>
-
-                <div className="stat-row"><span>Weight</span><strong>{formatWeight(bodyComposition?.weight)}</strong></div>
-
-                <div className="stat-row"><span>Waist</span><strong>{formatMeasurement(bodyComposition?.waist)}</strong></div>
-
-                <div className="stat-row"><span>BMI</span><strong>{bodyComposition?.bmi ?? "N/A"}</strong></div>
-
-                <div className="stat-row"><span>Body fat</span><strong>{formatPercentage(bodyComposition?.bodyFatPercentage)}</strong></div>
-
-                <div className="stat-row"><span>Lean mass</span><strong>{formatWeight(bodyComposition?.leanBodyMass)}</strong></div>
-
-                <Link to="/measurements" className="text-primary-text">
-                    Record Measurements
-                </Link>
-
-            </section>
-
-
-            {/* Body Progress */}
-
-            <section className="space-y-2 rounded-card bg-surface p-4">
-
-                <h2 className="text-xl font-bold">
-                    Body Progress
-                </h2>
-
-                {bodyProgress ? (
-
-                    <>
-
-                        <div className="stat-row"><span>Tracking days</span><strong>{bodyProgress.trackingDays}</strong></div>
-
-                        <div className="stat-row"><span>Starting weight</span><strong>{formatWeight(bodyProgress.weight.starting)}</strong></div>
-
-                        <div className="stat-row"><span>Current weight</span><strong>{formatWeight(bodyProgress.weight.current)}</strong></div>
-
-                        <div className="stat-row"><span>Weight lost</span><strong>{formatWeight(bodyProgress.weight.lost)}</strong></div>
-
-                        <div className="stat-row"><span>Waist lost</span><strong>{formatMeasurement(bodyProgress.waist.lost)}</strong></div>
-
-                        <div className="stat-row"><span>Target weight</span><strong>{formatWeight(bodyProgress.weight.target)}</strong></div>
-
-                    </>
-
-                ) : (
-
-                    <EmptyState>No measurements recorded yet.</EmptyState>
-
-                )}
-
-                <Link to="/progress" className="text-primary-text">
-                    View Progress
-                </Link>
-
-            </section>
-
-
-            {/* Latest Workout Summary */}
-
-            <section className="space-y-2 rounded-card bg-surface p-4">
-
-                <h2 className="text-xl font-bold">
-                    Latest Workout Summary
-                </h2>
-
-                {latestWorkoutSummary ? (
-
-                    <>
-
-                        <p>{latestWorkoutSummary.split}</p>
-
-                        <div className="stat-row"><span>Duration</span><strong>{formatDuration(
-                                latestWorkoutSummary.workoutDurationMinutes
-                            )}</strong></div>
-
-                        <div className="stat-row"><span>Completed sets</span><strong>{latestWorkoutSummary.totalCompletedSets}</strong></div>
-
-                        <div className="stat-row"><span>Total reps</span><strong>{latestWorkoutSummary.totalReps}</strong></div>
-
-                        <div className="stat-row"><span>Volume</span><strong>{formatNumber(
-                                latestWorkoutSummary.totalVolume
-                            )} kg</strong></div>
-
-                        <div className="stat-row"><span>Cardio</span><strong>{formatDuration(
-                                latestWorkoutSummary.totalCardioMinutes
-                            )}</strong></div>
-
-                        <Link
-                            to={`/history/${latestWorkoutSummary.sessionId}`}
-                            className="text-primary-text"
-                        >
-                            View Summary
+                        <Link className="tap" to="/calendar">
+                            Calendar
                         </Link>
-
-                    </>
-
-                ) : (
-
-                    <EmptyState>No completed workouts yet.</EmptyState>
-
-                )}
-
-            </section>
-
-
-            {/* Recent Workouts */}
-
-            <section className="space-y-3 rounded-card bg-surface p-4">
-
-                <h2 className="text-xl font-bold">
-                    Recent Workouts
+                    </div>
+                    <div className="week13">
+                        {(month ? monthDays : days).map((date) => {
+                            const status = attendance.calendar.find((d) => d.date === date)?.status;
+                            return (
+                                <div
+                                    key={date}
+                                    style={
+                                        month && date === monthStart
+                                            ? { gridColumnStart: weekOf(date).indexOf(date) + 1 }
+                                            : undefined
+                                    }
+                                    aria-current={date === today.date ? "date" : undefined}
+                                    title={status}
+                                >
+                                    <span>
+                                        {new Date(date + "T12:00").toLocaleDateString("en", {
+                                            weekday: "short",
+                                        })}
+                                    </span>
+                                    <b>{Number(date.slice(-2))}</b>
+                                    <span aria-label={status}>
+                                        {status === "Completed"
+                                            ? "✓"
+                                            : status === "Skipped"
+                                              ? "×"
+                                              : status === "Partially Completed"
+                                                ? "½"
+                                                : "·"}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            )}
+            <div className="photo13">
+                <strong>
+                    {active?.pausedAt
+                        ? "Paused"
+                        : todaySession.data?.session?.rescheduledTo
+                          ? "Moved to " + todaySession.data.session.rescheduledTo
+                          : todaySession.data?.session?.status || today.status}{" "}
+                    · {activeProgram?.name || "Today"}
+                </strong>
+                <h2>
+                    {active?.split ||
+                        (today.canStartWorkout ? next?.name || "No active program" : today.status)}
                 </h2>
-
-                {recentWorkouts.length === 0 && (
-                    <EmptyState>No recent workouts.</EmptyState>
+                {(active || (today.canStartWorkout && next)) && (
+                    <span>
+                        {(active || next)?.exercises.length}{" "}
+                        {(active || next)?.exercises.length === 1 ? "exercise" : "exercises"}
+                    </span>
                 )}
-
-                {recentWorkouts.map(workout => (
-
-                    <Link
-                        key={workout._id}
-                        to={`/history/${workout._id}`}
-                        className="block rounded-input bg-fill p-3"
-                    >
-
-                        <p className="font-semibold">
-                            {workout.split}
-                        </p>
-
-                        <p>{formatDate(workout.startedAt)}</p>
-
-                        <p>{workout.status}</p>
-
-                    </Link>
-
-                ))}
-
-                <Link to="/history" className="text-primary-text">
-                    View All Workouts
+            </div>
+            <State query={a} />
+            {active || (today.canStartWorkout && next) ? (
+                <button className="cta" disabled={a.busy} onClick={() => start("scheduled")}>
+                    {active ? "Resume Workout" : "Start Workout"}
+                </button>
+            ) : (
+                <Link className="cta" to="/plans">
+                    {activeProgram ? "View schedule" : "Choose a program"}
                 </Link>
-
-            </section>
-
+            )}
+            {entry && !active && (
+                <>
+                    <button onClick={() => start("freestyle")}>Start freestyle</button>
+                    <button onClick={() => start("unscheduled")}>Start unscheduled</button>
+                    <State query={programs} />
+                    {programs.data?.some((p) => !p.isDraft) && (
+                        <details className="panel">
+                            <summary>Train a different day</summary>
+                            {programs.data
+                                .filter((p) => !p.isDraft)
+                                .map((p) => (
+                                    <div key={p._id} className="stack">
+                                        <b>{p.name}</b>
+                                        {p.days.map((d) => (
+                                            <button
+                                                key={d._id}
+                                                disabled={a.busy}
+                                                onClick={() => start("unscheduled", p._id, d._id)}
+                                            >
+                                                {d.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                ))}
+                        </details>
+                    )}
+                    <Link className="tap" to="/exercises">
+                        Exercise Library
+                    </Link>
+                </>
+            )}
+            {!active && next && (
+                <details className="panel">
+                    <summary>Preview · {next.name}</summary>
+                    {next.exercises.map((e, i) => (
+                        <p key={i}>
+                            {e.name} · {e.sets} sets
+                        </p>
+                    ))}
+                </details>
+            )}
+            {today.canSkipWorkout && next && (
+                <button
+                    onClick={() =>
+                        a.run(async () => {
+                            if (await confirmAction("Skip today’s workout?")) {
+                                await request("/workouts/skip", "POST", {});
+                                q.reload();
+                            }
+                        })
+                    }
+                >
+                    Skip Workout
+                </button>
+            )}
+            {!entry && (
+                <>
+                    <div className="pair13 space-y-3">
+                        <section className="panel">
+                            <h2>This week</h2>
+                            <div className="row13">
+                                <svg width="96" height="96" viewBox="0 0 100 100" aria-hidden="true">
+                                    <circle
+                                        cx="50"
+                                        cy="50"
+                                        r="40"
+                                        fill="none"
+                                        stroke="var(--color-fill)"
+                                        strokeWidth="10"
+                                    />
+                                    <circle
+                                        cx="50"
+                                        cy="50"
+                                        r="40"
+                                        fill="none"
+                                        stroke="var(--blue)"
+                                        strokeWidth="10"
+                                        pathLength="100"
+                                        strokeDasharray={
+                                            Math.min(100, (count / (target || 7)) * 100) + " 100"
+                                        }
+                                        transform="rotate(-90 50 50)"
+                                    />
+                                </svg>
+                                <strong>
+                                    {count}
+                                    {target ? " / " + target : ""} completed days
+                                </strong>
+                            </div>
+                        </section>
+                        <section className="panel">
+                            <h2>Recent sessions</h2>
+                            {!recentWorkouts.length && <p>Finish a workout to see it here.</p>}
+                            {recentWorkouts.slice(0, 3).map((w) => (
+                                <Link className="tap" key={w._id} to={"/history/" + w._id}>
+                                    {w.split} · {w.status}
+                                </Link>
+                            ))}
+                            <Link className="tap" to="/history">
+                                Workout history
+                            </Link>
+                        </section>
+                    </div>
+                    <Link className="tap" to="/coach">
+                        Explore Coach questions →
+                    </Link>
+                </>
+            )}
         </div>
-
     );
-
 }
