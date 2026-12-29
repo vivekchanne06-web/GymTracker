@@ -70,8 +70,8 @@ export default function AppLayout() {
                 </header>
                 <Suspense fallback={<p role="status">Opening…</p>}>
                     <Outlet />
+                    <InstallApp />
                 </Suspense>
-                <InstallApp />
             </main>
         </div>
     );

@@ -1320,7 +1320,15 @@ button:disabled {
 :root {
     scroll-padding-block: 16px 120px;
 }
-.frame13:has(.workout-page) .sheet-close:has(svg) {
+.install-app {
+    margin-top: var(--space);
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: var(--sub);
+    color: var(--blue-ink);
+    font-weight: 600;
+}
+.shell13:has(.loading13, .loading-panel, .workout-page) > .install-app {
     display: none;
 }
 .panel .row13 > .inline-block + div {
