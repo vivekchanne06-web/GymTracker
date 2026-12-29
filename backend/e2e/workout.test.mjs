@@ -75,7 +75,9 @@ test("production shell, private API and training journal in Chromium", { timeout
         if (scenario !== "exhausted") return next();
         res.json({ success: true, data: { limit: 5, remaining: 0, windowHours: 24 } });
     });
+    const dashboardReady = Promise.withResolvers();
     host.get("/api/v1/dashboard", (_req, res, next) => {
+        if (scenario === "loading") return dashboardReady.promise.then(() => next());
         if (scenario !== "rest") return next();
         res.json({ success: true, data: scenarioData });
     });
@@ -319,11 +321,19 @@ test("production shell, private API and training journal in Chromium", { timeout
         await has(title);
         await button("Continue");
     }
+    scenario = "loading";
     await button("Finish setup");
-    await has("Hello, Test");
+    // Wait for the new document, since setup also shows a pending state before redirecting.
+    await wait(q(".shell13 .loading13"));
     await evaluate(`window.installOffered = new Event("beforeinstallprompt", {cancelable:true});
         window.installOffered.prompt = async () => { window.installPromptCalls = (window.installPromptCalls || 0) + 1 };
         window.dispatchEvent(window.installOffered)`);
+    await wait(q("main .install-app"));
+    assert.equal(await evaluate(q("main .install-app") + ".getClientRects().length"), 0);
+    assert.equal(await evaluate("window.installPromptCalls || 0"), 0);
+    scenario = undefined;
+    dashboardReady.resolve();
+    await has("Hello, Test");
     await button("Install GymTracker");
     assert.equal(await evaluate("window.installPromptCalls"), 1);
     await wait("document.querySelector('.nav13 a[aria-current=page]')?.innerText === 'Today'");
