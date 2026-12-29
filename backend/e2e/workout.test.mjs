@@ -69,6 +69,17 @@ test("production shell, private API and training journal in Chromium", { timeout
     });
 
     const dist = resolve("../frontend/dist-e2e");
+    // Visual edge cases are confined to the disposable browser host. No records are rewritten.
+    let scenario;
+    host.get("/api/v1/ai/coach/quota", (_req, res, next) => {
+        if (scenario !== "exhausted") return next();
+        res.json({ success: true, data: { limit: 5, remaining: 0, windowHours: 24 } });
+    });
+    host.get("/api/v1/dashboard", (_req, res, next) => {
+        if (scenario !== "rest") return next();
+        res.json({ success: true, data: scenarioData });
+    });
+    let scenarioData;
     host.use("/api", (req, res, next) => {
         req.url = "/api" + req.url;
         api(req, res, next);
@@ -168,6 +179,18 @@ test("production shell, private API and training journal in Chromium", { timeout
                     );
                 }
             }
+            if (label.startsWith("Profile")) {
+                assert.ok(
+                    await evaluate(`(() => {
+                    const track = document.querySelector('.appearance');
+                    const box = track.getBoundingClientRect();
+                    return track.querySelectorAll('[aria-pressed=true]').length === 1 &&
+                        [...track.children].every(b => b.scrollWidth <= b.clientWidth &&
+                            b.getBoundingClientRect().left >= box.left && b.getBoundingClientRect().right <= box.right);
+                })()`),
+                    label + " appearance at " + width,
+                );
+            }
             if (width === 375)
                 assert.equal(await evaluate("document.querySelectorAll('main img:not([alt])').length"), 0);
             if (width === 430)
@@ -255,6 +278,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     assert.equal(await evaluate("fetch('/api/v1/auth/session').then(r=>r.status)"), 401);
     await unlock();
     await has("Meet Buddy");
+    assert.equal(await evaluate("document.querySelector('progress').max"), 13);
     await verifyWidth("Onboarding");
     await button("Get started");
     await fill("[name=name]", "Test athlete");
@@ -284,17 +308,45 @@ test("production shell, private API and training journal in Chromium", { timeout
         window.dispatchEvent(window.installOffered)`);
     await button("Install GymTracker");
     assert.equal(await evaluate("window.installPromptCalls"), 1);
+    await wait("document.querySelector('.nav13 a[aria-current=page]')?.innerText === 'Today'");
     await verifyWidth("Dashboard");
     if (process.env.GYM_E2E_SCREENSHOT) {
         const { data } = await send("Page.captureScreenshot");
         await writeFile(process.env.GYM_E2E_SCREENSHOT, Buffer.from(data, "base64"));
     }
     await visit("/profile");
+    await button("System");
+    for (const value of ["dark", "light"]) {
+        await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+        await wait(
+            "getComputedStyle(document.documentElement).backgroundColor === '" +
+                (value === "dark" ? "rgb(12, 17, 27)" : "rgb(245, 246, 248)") +
+                "'",
+        );
+    }
     await button("Light");
+    await wait("localStorage.getItem('gymtracker-theme') === 'light'");
+    await send("Page.reload");
+    await has("Personal Profile");
+    assert.equal(await evaluate("document.documentElement.dataset.theme"), "light");
     await verifyWidth("Profile light");
     await visit("/");
     await has("Hello, Test");
     await verifyWidth("Dashboard light");
+    scenarioData = await evaluate("fetch('/api/v1/dashboard').then(r=>r.json()).then(j=>j.data)");
+    scenarioData.today = {
+        ...scenarioData.today,
+        status: "Rest Day",
+        canStartWorkout: false,
+        canSkipWorkout: false,
+    };
+    scenarioData.attendance.calendar = [{ date: scenarioData.today.date, status: "Rest Day" }];
+    scenario = "rest";
+    await send("Page.reload");
+    await has("Time to recover");
+    assert.equal(await evaluate("document.querySelector('.hero-actions button')"), null);
+    await verifyWidth("Rest day");
+    scenario = undefined;
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('nav a'),a=>a.textContent)"), [
         "Today",
         "Plan",
@@ -338,11 +390,13 @@ test("production shell, private API and training journal in Chromium", { timeout
     await has("Measurement trends");
     await verifyWidth("Progress");
     await visit("/");
+    await click('[aria-label="Workout options"]');
     await button("Skip Workout");
     await verifyWidth("Skip sheet");
     await button("Go back");
     await button("Start Workout");
     await wait(q("form.set-editor"));
+    assert.equal(await evaluate("document.querySelector('.nav13').getClientRects().length"), 0);
     await verifyWidth("Workout");
     await evaluate(q("form.set-editor") + ".scrollIntoView({block:'center'})");
     await capture("Set entry", 390);
@@ -363,6 +417,8 @@ test("production shell, private API and training journal in Chromium", { timeout
     await fill("form.set-editor:nth-of-type(2) input[name=reps]", "12");
     await tapCompleteSet();
     await has("Undo Completion");
+    await wait("document.querySelector('.timer-card[data-running]')");
+    await capture("Rest timer", 390);
     await button("Pause");
     assert.equal(await evaluate(q("form.set-editor:nth-of-type(2) input[name=reps]") + ".value"), "12");
     const paused = await evaluate(q(".timer-line strong") + ".textContent");
@@ -434,6 +490,9 @@ test("production shell, private API and training journal in Chromium", { timeout
     assert.equal(await evaluate("sessionStorage.getItem('gymtracker-active-draft')"), null);
     assert.equal(await evaluate("sessionStorage.getItem('gymtracker-extra-exercise')"), null);
     await verifyWidth("Workout details");
+    await visit("/");
+    await has("Workout complete");
+    await verifyWidth("Completed day");
     await visit("/exercises");
     await has("Total exercises:");
     await verifyWidth("Exercises");
@@ -453,6 +512,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     await button("Build a program");
     await fill(".fields input", "Fixture strength");
     await button("Next");
+    await wait("document.querySelector('progress[aria-label=\"Program builder\"]')?.value === 2");
     await button("Add workout day");
     await button("Add exercise");
     await fill("dialog input[name=search]", "Barbell Bench Press");
@@ -461,6 +521,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     await wait("document.querySelectorAll('dialog a[href]').length===1");
     await button("Preview");
     await button("Select exercise");
+    await verifyWidth("Program builder");
     await button("Next");
     await button("Save program");
     await button("Activate");
@@ -472,9 +533,22 @@ test("production shell, private API and training journal in Chromium", { timeout
     await has("Blue marks");
     await verifyWidth("Muscle analysis");
     await visit("/coach");
+    await has("I agree to share this data and enable AI");
+    assert.equal(await evaluate("document.querySelector('.quota')"), null);
     await button("I agree to share this data and enable AI");
     await has("generations available");
+    assert.match(
+        await evaluate("document.querySelector('.quota').innerText"),
+        /\d+ of \d+ generations available/,
+    );
     await verifyWidth("Coach");
+    scenario = "exhausted";
+    await send("Page.reload");
+    await has("Daily limit reached");
+    await verifyWidth("Coach limit");
+    scenario = undefined;
+    await send("Page.reload");
+    await has("generations available");
     await click("details summary");
     await button("What is my estimated body fat percentage?");
     await has("Supporting data");
@@ -534,6 +608,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     );
     await button("Do I need a deload?");
     await has("AI unavailable. Continue manually.");
+    await verifyWidth("Coach outage");
     assert.equal(providerCalls, 3);
     await visit("/profile");
     await button("Revoke consent");
@@ -613,5 +688,6 @@ test("production shell, private API and training journal in Chromium", { timeout
     await send("Page.reload");
     await has("Continue with Google");
     await has("Your journal is private");
+    await verifyWidth("Offline");
     assert.equal(await evaluate("document.documentElement.dataset.theme"), "dark");
 });
