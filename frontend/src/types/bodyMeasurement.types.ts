@@ -5,7 +5,7 @@ export interface IBodyMeasurement {
 
     date: string;
 
-    weight: number;
+    weight?: number;
 
     waist?: number;
     neck?: number;
@@ -24,7 +24,6 @@ export interface IBodyMeasurement {
     updatedAt: string;
 }
 
-
 // ==================== CREATE MEASUREMENT ====================
 
 export type CreateBodyMeasurementInput = Omit<
@@ -34,8 +33,6 @@ export type CreateBodyMeasurementInput = Omit<
     date?: string;
 };
 
-
 // ==================== UPDATE MEASUREMENT ====================
 
-export type UpdateBodyMeasurementInput =
-    Partial<CreateBodyMeasurementInput>;
+export type UpdateBodyMeasurementInput = Partial<CreateBodyMeasurementInput>;

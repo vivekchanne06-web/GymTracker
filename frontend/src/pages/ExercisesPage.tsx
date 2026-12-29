@@ -1,218 +1,300 @@
-import Badge from "../components/ui/Badge";
-import { LoadingState, EmptyState } from "../components/ui/Feedback";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-
-import { useExercises } from "../hooks/useExercises";
-
-import {
-    MuscleGroup,
-    Equipment,
-    ExerciseType,
-    TrackingType
-} from "../types/exercise.types";
-
-
-export default function ExercisesPage() {
-
-    const {
-        exercises,
-        filters,
-        loading,
-        error,
-        updateFilters,
-        resetFilters,
-        refresh
-    } = useExercises();
-
-
+import { Muscles } from "../features/Body";
+import { request, useRead, useAction } from "../api/client";
+import { State, Choice } from "../components/ui/Kit";
+import Sheet from "../components/ui/Sheet";
+import { confirmAction } from "../utils/confirm";
+import { Equipment, MuscleGroup, TrackingType, ExerciseType, type IExercise } from "../types/exercise.types";
+type Options = { select?: (e: IExercise) => void; alternatives?: string };
+export function Picker({ close, ...props }: Options & { close: () => void }) {
     return (
-
-        <div className="space-y-5">
-
-            <h1 className="text-2xl font-bold">
-                Exercise Library
-            </h1>
-
-
-            {/* Search */}
-
-            <input
-                type="search" aria-label="Search exercises"
-                placeholder="Search exercises..."
-                value={filters.search ?? ""}
-                onChange={event => updateFilters({
-                    search: event.target.value
-                })}
-                className="w-full rounded-input border border-border bg-surface p-3"
-            />
-
-
-            {/* Filters */}
-
-            <div className="grid grid-cols-2 gap-3">
-
-                <select
-                    aria-label="Muscle group" value={filters.muscleGroup ?? ""}
-                    onChange={event => updateFilters({
-                        muscleGroup:
-                            (event.target.value || undefined) as MuscleGroup | undefined
-                    })}
-                    className="rounded-input border border-border bg-surface p-3"
-                >
-
-                    <option value="">All Muscles</option>
-
-                    {Object.values(MuscleGroup).map(value => (
-
-                        <option key={value} value={value}>
-                            {value}
-                        </option>
-
-                    ))}
-
-                </select>
-
-
-                <select
-                    aria-label="Equipment" value={filters.equipment ?? ""}
-                    onChange={event => updateFilters({
-                        equipment:
-                            (event.target.value || undefined) as Equipment | undefined
-                    })}
-                    className="rounded-input border border-border bg-surface p-3"
-                >
-
-                    <option value="">All Equipment</option>
-
-                    {Object.values(Equipment).map(value => (
-
-                        <option key={value} value={value}>
-                            {value}
-                        </option>
-
-                    ))}
-
-                </select>
-
-
-                <select
-                    aria-label="Exercise type" value={filters.exerciseType ?? ""}
-                    onChange={event => updateFilters({
-                        exerciseType:
-                            (event.target.value || undefined) as ExerciseType | undefined
-                    })}
-                    className="rounded-input border border-border bg-surface p-3"
-                >
-
-                    <option value="">All Exercise Types</option>
-
-                    {Object.values(ExerciseType).map(value => (
-
-                        <option key={value} value={value}>
-                            {value}
-                        </option>
-
-                    ))}
-
-                </select>
-
-
-                <select
-                    aria-label="Tracking type" value={filters.trackingType ?? ""}
-                    onChange={event => updateFilters({
-                        trackingType:
-                            (event.target.value || undefined) as TrackingType | undefined
-                    })}
-                    className="rounded-input border border-border bg-surface p-3"
-                >
-
-                    <option value="">All Tracking Types</option>
-
-                    {Object.values(TrackingType).map(value => (
-
-                        <option key={value} value={value}>
-                            {value}
-                        </option>
-
-                    ))}
-
-                </select>
-
-            </div>
-
-
-            {/* Actions */}
-
-            <div className="flex gap-4">
-
-                <button onClick={resetFilters}>
-                    Reset Filters
-                </button>
-
-                <button onClick={refresh} disabled={loading}>
-                    Refresh
-                </button>
-
-            </div>
-
-
-            {/* Loading and errors */}
-
-            {loading && <LoadingState>Loading exercises…</LoadingState>}
-
-            {error && (
-                <p role="alert" className="text-danger">{error}</p>
-            )}
-
-
-            {/* Exercise list */}
-
-            {!loading && !error && (
-
-                <>
-
-                    <p>Total exercises: {exercises.length}</p>
-
-                    {exercises.length === 0 && (
-                        <EmptyState>No exercises found.</EmptyState>
-                    )}
-
-                    <div className="grid gap-3 md:grid-cols-2">
-
-                        {exercises.map(exercise => (
-
-                            <Link
-                                key={exercise._id}
-                                to={`/exercises/${encodeURIComponent(exercise.slug)}`}
-                                className="exercise-tile space-y-2 rounded-card border border-border bg-surface p-4"
-                            >
-
-                                <h2 className="font-bold">
-                                    {exercise.name}
-                                </h2>
-
-                                <Badge>{exercise.equipment}</Badge>
-
-                                <span className="ml-2 text-sm text-text-secondary">{exercise.exerciseType}</span>
-
-                                <p>
-                                    Muscles: {exercise.primaryMuscles.join(", ")}
-                                </p>
-
-                                <p>{exercise.trackingType}</p>
-
-                            </Link>
-
-                        ))}
-
-                    </div>
-
-                </>
-
-            )}
-
-        </div>
-
+        <Sheet title="Choose exercise" onClose={close}>
+            <button className="sheet-close" onClick={close}>
+                Close
+            </button>
+            <Library {...props} />
+        </Sheet>
     );
-
+}
+export default function Exercises() {
+    return <Library />;
+}
+function Library({ select, alternatives }: Options) {
+    const [page, set] = useState(1),
+        [filter, apply] = useState(""),
+        [preview, view] = useState<IExercise>(),
+        [custom, edit] = useState<IExercise | null>();
+    const preferences = useRead<{ availableEquipment: string[] }>(alternatives ? "/profile" : null);
+    const q = useRead<IExercise[]>("/exercises?limit=16&page=" + page + "&" + filter),
+        mine = useRead<IExercise[]>(select ? null : "/custom-exercises"),
+        alts = useRead<IExercise[]>(alternatives ? "/exercises/" + alternatives + "/alternatives" : null),
+        a = useAction();
+    function refresh() {
+        mine.reload();
+        q.reload();
+        edit(undefined);
+    }
+    return (
+        <div className="stack">
+            <h1>Exercise Library</h1>
+            <State query={a} />
+            {alternatives && (
+                <>
+                    <State query={alts} />
+                    <h2>Alternatives</h2>
+                    {alts.data?.map((e) => (
+                        <button key={e.slug} onClick={() => view(e)}>
+                            {e.name} · {e.equipment} · {e.primaryMuscles.join(", ")}{" "}
+                            {preferences.data?.availableEquipment?.includes(e.equipment) &&
+                                " · Your equipment"}
+                        </button>
+                    ))}
+                </>
+            )}
+            {!select && (
+                <details className="panel">
+                    <summary>Private exercises</summary>
+                    <State query={mine} />
+                    <button onClick={() => edit(null)}>New private exercise</button>
+                    {mine.data?.map((e) => (
+                        <div className="row13" key={e.slug}>
+                            {e.name}
+                            <button onClick={() => edit(e)}>Edit</button>
+                            <button
+                                onClick={() =>
+                                    a.run(async () => {
+                                        if (await confirmAction("Archive " + e.name + "?")) {
+                                            await request("/custom-exercises/" + e._id, "DELETE");
+                                            refresh();
+                                        }
+                                    })
+                                }
+                            >
+                                Archive
+                            </button>
+                        </div>
+                    ))}
+                    {custom !== undefined && (
+                        <form
+                            key={custom?.slug || "new"}
+                            className="fields"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                const data = Object.fromEntries(new FormData(e.currentTarget));
+                                a.run(async () => {
+                                    await request(
+                                        "/custom-exercises" + (custom ? "/" + custom._id : ""),
+                                        custom ? "PATCH" : "POST",
+                                        {
+                                            ...data,
+                                            primaryMuscles: [
+                                                data.primaryMuscles,
+                                                ...(custom?.primaryMuscles.slice(1) || []),
+                                            ],
+                                            instructions: String(data.instructions)
+                                                .split("\n")
+                                                .filter((v) => v.trim()),
+                                            perSide: !!data.perSide,
+                                            category: ["Compound", "Isolation"].includes(
+                                                String(data.exerciseType),
+                                            )
+                                                ? "Strength"
+                                                : data.exerciseType,
+                                        },
+                                    );
+                                    refresh();
+                                });
+                            }}
+                        >
+                            <label>
+                                Name
+                                <input required name="name" defaultValue={custom?.name} />
+                            </label>
+                            <Choice
+                                label="Primary muscle"
+                                values={Object.values(MuscleGroup)}
+                                name="primaryMuscles"
+                                value={custom?.primaryMuscles[0]}
+                            />
+                            <Choice
+                                label="Equipment"
+                                name="equipment"
+                                values={Object.values(Equipment)}
+                                value={custom?.equipment}
+                            />
+                            <Choice
+                                label="Type"
+                                name="exerciseType"
+                                values={Object.values(ExerciseType)}
+                                value={custom?.exerciseType}
+                            />
+                            <Choice
+                                label="Tracking"
+                                name="trackingType"
+                                values={Object.values(TrackingType)}
+                                value={custom?.trackingType}
+                            />
+                            <Choice
+                                name="movementPattern"
+                                label="Movement"
+                                values={[
+                                    "Horizontal Push",
+                                    "Vertical Push",
+                                    "Horizontal Pull",
+                                    "Vertical Pull",
+                                    "Squat",
+                                    "Hinge",
+                                    "Lunge",
+                                    "Hip Extension",
+                                    "Hip Abduction",
+                                    "Hip Adduction",
+                                    "Knee Flexion",
+                                    "Knee Extension",
+                                    "Plantar Flexion",
+                                    "Shoulder Abduction",
+                                    "Shoulder Adduction",
+                                    "Shoulder Elevation",
+                                    "Elbow Flexion",
+                                    "Elbow Extension",
+                                    "Wrist Flexion",
+                                    "Wrist Extension",
+                                    "Core Flexion",
+                                    "Core Stability",
+                                    "Carry",
+                                    "Locomotion",
+                                    "Stretch",
+                                    "Rotation",
+                                ]}
+                                value={custom?.movementPattern}
+                            />
+                            <Choice
+                                name="difficulty"
+                                label="Difficulty"
+                                values={["Beginner", "Intermediate", "Advanced"]}
+                                value={custom?.difficulty}
+                            />
+                            <label>
+                                Instructions, one step per line
+                                <textarea
+                                    name="instructions"
+                                    required
+                                    defaultValue={custom?.instructions?.join("\n")}
+                                />
+                            </label>
+                            <label>
+                                <input type="checkbox" name="perSide" defaultChecked={custom?.perSide} />
+                                Track each side
+                            </label>
+                            <button>Save exercise</button>
+                        </form>
+                    )}
+                </details>
+            )}
+            <form
+                className="fields panel"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    const params = new URLSearchParams();
+                    new FormData(e.currentTarget).forEach((v, k) => {
+                        if (v) params.set(k, String(v));
+                    });
+                    apply(params.toString());
+                    set(1);
+                }}
+            >
+                <label>
+                    Search
+                    <input name="search" type="search" placeholder="Exercise name" />
+                </label>
+                <details>
+                    <summary>Filters</summary>
+                    <div className="fields">
+                        <Choice
+                            optional
+                            name="muscleGroup"
+                            label="Muscle"
+                            values={Object.values(MuscleGroup)}
+                        />
+                        <Choice
+                            optional
+                            label="Equipment"
+                            name="equipment"
+                            values={Object.values(Equipment)}
+                        />
+                        <Choice
+                            optional
+                            label="Tracking"
+                            name="trackingType"
+                            values={Object.values(TrackingType)}
+                        />
+                        <Choice
+                            optional
+                            label="Difficulty"
+                            name="difficulty"
+                            values={["Beginner", "Intermediate", "Advanced"]}
+                        />
+                    </div>
+                </details>
+                <button className="cta">Search library</button>
+            </form>
+            <State query={q} />
+            {q.response && <p>Total exercises: {q.response.pagination?.total ?? q.data?.length}</p>}
+            <section className="panel">
+                {q.data?.map((e) => (
+                    <div key={e.slug} className="between">
+                        <div className="row13">
+                            <Muscles names={e.primaryMuscles} />
+                            <div>
+                                <Link className="tap" to={"/exercises/" + e.slug}>
+                                    {e.name}
+                                </Link>
+                                <p className="muted">
+                                    {e.equipment} · {e.primaryMuscles.join(", ")}
+                                </p>
+                            </div>
+                        </div>
+                        <button onClick={() => view(e)}>Preview</button>
+                    </div>
+                ))}
+            </section>
+            <div className="between">
+                <button disabled={page === 1} onClick={() => set(page - 1)}>
+                    Previous
+                </button>
+                {page}
+                <button
+                    disabled={page >= (q.response?.pagination?.totalPages || 1)}
+                    onClick={() => set(page + 1)}
+                >
+                    Next
+                </button>
+            </div>
+            {preview && (
+                <Sheet title={preview.name} onClose={() => view(undefined)}>
+                    <div className="stack">
+                        <Muscles names={preview.primaryMuscles} size={132} />
+                        <p>
+                            {preview.equipment} · {preview.trackingType}
+                        </p>
+                        <p>{preview.primaryMuscles.join(", ")}</p>
+                        {preview.instructions?.map((i) => (
+                            <p key={i}>{i}</p>
+                        ))}
+                        {select && (
+                            <button className="cta" onClick={() => select(preview)}>
+                                Select exercise
+                            </button>
+                        )}
+                        <Link className="tap" to={"/exercises/" + preview.slug}>
+                            View details
+                        </Link>
+                        <button className="sheet-close" onClick={() => view(undefined)}>
+                            Back
+                        </button>
+                    </div>
+                </Sheet>
+            )}
+        </div>
+    );
 }

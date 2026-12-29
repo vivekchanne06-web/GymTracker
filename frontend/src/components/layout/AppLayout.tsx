@@ -1,77 +1,47 @@
-import InstallApp from "../common/InstallApp";
 import { Suspense } from "react";
-import { LoadingState } from "../ui/Feedback";
-import { Outlet } from "react-router-dom";
-
-import { useTheme } from "../../hooks/useTheme";
-
-import ThemeSwitcher from "../common/ThemeSwitcher";
-
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { House, CalendarDays, Dumbbell, ChartNoAxesCombined, MessagesSquare } from "lucide-react";
 import WorkoutFeedback from "../common/WorkoutFeedback";
-import Sidebar from "./Sidebar";
-import MobileNavigation from "./MobileNavigation";
-
-
+import InstallApp from "../common/InstallApp";
+import { useRead } from "../../api/client";
+const links = [
+    ["/", "Today", House],
+    ["/plans", "Plan", CalendarDays],
+    ["/workout", "Workout", Dumbbell],
+    ["/progress", "Progress", ChartNoAxesCombined],
+    ["/coach", "Coach", MessagesSquare],
+] as const;
 export default function AppLayout() {
-
-    const { theme, setTheme } = useTheme();
-
-
+    const { pathname } = useLocation();
+    const account = useRead<{ name: string }>("/profile");
     return (
-
-        <div className="
-            ambient-background min-h-dvh
-            bg-background text-text-primary
-        ">
-
-            <a className="skip-link" href="#content">Skip to content</a>
+        <div className="frame13" key={pathname}>
+            <a className="skip-link" href="#content">
+                Skip to content
+            </a>
             <WorkoutFeedback />
-
-            <Sidebar
-                themeControl={
-                    <ThemeSwitcher
-                        theme={theme}
-                        onChange={setTheme}
-                    />
-                }
-            />
-
-
-            {/* Main content */}
-
-            <main id="content" tabIndex={-1} className="
-                min-h-dvh
-                pb-[calc(5rem_+_env(safe-area-inset-bottom))]
-                md:pb-8 md:pl-64
-            ">
-
-                <div className="
-                    app-content mx-auto w-full max-w-6xl
-                    px-4 py-6
-                    md:px-8 md:py-8
-                ">
-
-                    <Suspense fallback={<LoadingState>Opening page…</LoadingState>}><Outlet /></Suspense>
-                    <div className="mt-4"><InstallApp /></div>
-
-                </div>
-
+            <nav aria-label="Main" className="nav13">
+                {links.map(([path, label, Icon]) => (
+                    <NavLink key={path} to={path}>
+                        <Icon size={22} />
+                        {label}
+                    </NavLink>
+                ))}
+            </nav>
+            <main className="app-content shell13" id="content" tabIndex={-1}>
+                <header className="between mb-4">
+                    <Link className="row13 font-bold" to="/">
+                        <img src="/favicon.svg" alt="" width="36" /> GymTracker
+                    </Link>
+                    <Link className="avatar" aria-label="Profile" to="/profile">
+                        {account.data?.name?.slice(0, 1).toUpperCase() || "Me"}
+                    </Link>
+                </header>
+                <Suspense fallback={<p role="status">Opening…</p>}>
+                    <Outlet />
+                </Suspense>
+                <InstallApp />
             </main>
-
-
-            {/* Mobile navigation */}
-
-            <MobileNavigation
-                themeControl={
-                    <ThemeSwitcher
-                        theme={theme}
-                        onChange={setTheme}
-                    />
-                }
-            />
-
         </div>
-
     );
-
 }

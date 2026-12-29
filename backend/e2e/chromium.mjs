@@ -84,7 +84,12 @@ export async function openBrowser(url) {
         }
         async function wait(expression) {
             for(let i=0;i<100;i++) {
-                if(await evaluate("Boolean("+expression+")")) return;
+                try {
+                    if(await evaluate("Boolean("+expression+")")) return;
+                } catch (error) {
+                    // A reload can discard the execution context while polling the next document.
+                    if (!/Inspected target navigated or closed|Execution context was destroyed|Cannot find context/.test(error.message)) throw error;
+                }
                 await delay(100);
             }
             throw Error("Timed out waiting for "+expression+"\n"+await evaluate("document.body?.innerText.slice(0,600) ?? ''"));

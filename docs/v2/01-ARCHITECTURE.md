@@ -1,5 +1,7 @@
 # GymTracker V2 — System Architecture
 
+The [Phase 13 client](13-FRONTEND.md) uses route-level React modules and credentialed Axios calls to the existing monolith. Server snapshots, scheduling, AI validation and access control remain authoritative. Components own temporary form and display state.
+
 **V2 development architecture through Phase 06.** One Express backend authenticates Google users, stores revocable per-device sessions in MongoDB, and scopes private fitness records to the authenticated account. The backend also provides shared/private exercise lookup, user-owned workout programs, static shared templates, flexible scheduling, session logging and historical snapshots.
 
 The diagrams and module layout below also describe the longer-term design. AI, health integrations, workers, distributed caches and offline synchronization remain planned or conditional. V2 frontend integration and public-release reviews remain open. [Implemented routes](06-API-CONTRACTS.md) · [Release gates](05-SECURITY-REQUIREMENTS.md#public-release-requirements)

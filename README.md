@@ -1,5 +1,7 @@
 # GymTracker
 
+V2 development uses Google sign-in and private training journals. See the [Phase 13 frontend guide](docs/v2/13-FRONTEND.md) for setup, screen contracts, visual QA and remaining release checks. V1 remains the public version.
+
 **A mobile-first fitness journal for strength, cardio and body measurements.**
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)

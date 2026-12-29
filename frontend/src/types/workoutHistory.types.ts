@@ -1,23 +1,16 @@
-import type {
-    IWorkoutSession
-} from "./workoutSession.types";
+import type { IWorkoutSession } from "./workoutSession.types";
 
-import {
-    WorkoutStatus
-} from "./workoutSession.types";
+import { WorkoutStatus } from "./workoutSession.types";
 
-import type {
-    WorkoutSplit
-} from "./workoutPlan.types";
-
+import type { WorkoutSplit } from "./workoutPlan.types";
 
 // ==================== HISTORY STATUS ====================
 
 export type WorkoutHistoryStatus =
     | typeof WorkoutStatus.COMPLETED
+    | typeof WorkoutStatus.PARTIAL
     | typeof WorkoutStatus.SKIPPED
     | typeof WorkoutStatus.CANCELLED;
-
 
 // ==================== HISTORY FILTERS ====================
 
@@ -27,22 +20,14 @@ export interface WorkoutHistoryFilters {
     status?: WorkoutHistoryStatus;
 }
 
-
 // ==================== HISTORY ITEM ====================
 
 export type IWorkoutHistoryItem = Pick<
     IWorkoutSession,
-    | "_id"
-    | "split"
-    | "day"
-    | "startedAt"
-    | "completedAt"
-    | "notes"
-    | "skipReason"
+    "_id" | "split" | "day" | "startedAt" | "completedAt" | "notes" | "skipReason"
 > & {
     status: WorkoutHistoryStatus;
 };
-
 
 // ==================== PAGINATION ====================
 
@@ -57,14 +42,12 @@ export interface IPagination {
     hasPreviousPage: boolean;
 }
 
-
 // ==================== WORKOUT HISTORY ====================
 
 export interface IWorkoutHistory {
     workouts: IWorkoutHistoryItem[];
     pagination: IPagination;
 }
-
 
 // ==================== WORKOUT SUMMARY ====================
 

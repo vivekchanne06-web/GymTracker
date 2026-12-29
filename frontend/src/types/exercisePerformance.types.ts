@@ -1,7 +1,4 @@
-import type {
-    WorkoutSplit
-} from "./workoutPlan.types";
-
+import type { WorkoutSplit } from "./workoutPlan.types";
 
 // ==================== PERFORMANCE SET ====================
 
@@ -14,7 +11,6 @@ export interface IPerformanceSet {
 
     perSide: boolean;
 }
-
 
 // ==================== PREVIOUS PERFORMANCE ====================
 
@@ -34,7 +30,6 @@ export interface IPreviousExercisePerformance {
     sets: IPerformanceSet[];
 }
 
-
 // ==================== PERSONAL RECORDS ====================
 
 export interface IExercisePersonalRecords {
@@ -43,7 +38,6 @@ export interface IExercisePersonalRecords {
     maxVolume: number;
     maxDurationSeconds: number;
 }
-
 
 // ==================== PERFORMANCE HISTORY ====================
 
@@ -61,10 +55,18 @@ export interface IExercisePerformanceHistory {
     maxWeight: number | null;
 }
 
-
 // ==================== EXERCISE PROGRESS ====================
 
 export interface IExerciseProgress {
+    profiles: {
+        mode: string;
+        equipment?: string;
+        basis: string;
+        side?: string;
+        equipmentContextId?: string;
+        sufficiency: string;
+        records: Record<string, { value: number }>;
+    }[];
     exerciseSlug: string;
 
     totalWorkouts: number;
