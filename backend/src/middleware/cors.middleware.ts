@@ -31,6 +31,7 @@ export const createCorsMiddleware = (
 
         allowedHeaders: [
             "Content-Type",
+            "X-Workout-Owner",
             "Idempotency-Key"
         ],
 

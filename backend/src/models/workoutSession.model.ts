@@ -1,3 +1,4 @@
+import { operation } from "../utils/workoutOperation.ts";
 import mongoose, { Schema } from "mongoose";
 
 import { MuscleGroup, Equipment, ExerciseType, TrackingType } from "../types/exercise.types.ts";
@@ -270,6 +271,7 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
         startRequestSignature: { type: String, select: false, immutable: true },
         feedback: feedbackSchema,
         corrections: { type: [correctionSchema], default: undefined },
+        receipts: { type: [new Schema({ id: String, signature: String }, { _id: false })], default: undefined, select: false },
         setRequests: { type: [setRequestSchema], default: undefined, select: false },
 
         planName: String,
@@ -372,6 +374,14 @@ const workoutSessionSchema = new Schema<IWorkoutSession>(
 
 // Ensure a user has only one active workout.
 workoutSessionSchema.pre("save", function () {
+    const op = operation.getStore();
+    if (op) {
+        if (String(this._id) !== op.workout || String(this.userId) !== op.owner ||
+            (this.isNew ? -1 : this.__v) !== op.version ||
+            this.receipts?.some(item => item.id === op.id)) throw new Error("Workout version conflict");
+        this.receipts ??= [];
+        this.receipts.push({ id: op.id, signature: op.signature });
+    }
     if (mongoose.mongo.BSON.calculateObjectSize(this.toObject()) > 15 * 1024 * 1024) {
         throw new Error("Workout storage limit reached");
     }

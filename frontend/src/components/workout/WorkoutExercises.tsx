@@ -1,3 +1,4 @@
+import { owner, remember, storageError, readDraft, saveDraft } from "../../offline/store";
 import { Muscles } from "../../features/Body";
 import { Picker } from "../../pages/ExercisesPage";
 import { useRead } from "../../api/client";
@@ -42,7 +43,7 @@ export default function WorkoutExercises({ session, workout, onSetCompleted }: W
 
     const [extra, setExtra] = useState(() => {
         try {
-            return readExtraExercise(sessionStorage.getItem(extraExerciseDraftKey), session._id);
+            return readExtraExercise(readDraft(extraExerciseDraftKey), session._id);
         } catch {
             return readExtraExercise(null, session._id);
         }
@@ -50,6 +51,7 @@ export default function WorkoutExercises({ session, workout, onSetCompleted }: W
     const { selectedSlug, sets, perSide } = extra;
     useEffect(() => {
         try {
+            saveDraft(session._id,extraExerciseDraftKey,selectedSlug || sets!==3 || perSide ? JSON.stringify({sessionId:session._id,...extra}):null);
             if (selectedSlug || sets !== 3 || perSide) {
                 sessionStorage.setItem(
                     extraExerciseDraftKey,
@@ -113,6 +115,7 @@ export default function WorkoutExercises({ session, workout, onSetCompleted }: W
                     alternatives={session.exercises[picker]?.exerciseSlug}
                     close={() => pick(undefined)}
                     select={async (e) => {
+                        await remember(owner,"/exercises/"+e.slug,{data:e}).catch(storageError);
                         const done =
                             picker < 0
                                 ? await workout.addExercise({ exerciseSlug: e.slug, sets: 1 })
@@ -227,7 +230,7 @@ export default function WorkoutExercises({ session, workout, onSetCompleted }: W
                             </p>
                             <Previous slug={exercise.exerciseSlug} />
                             <button onClick={() => pick(exerciseIndex)}>Substitute exercise</button>
-                            <form
+                            <form data-draft={"notes-"+(exercise.exerciseId ?? exerciseIndex)}
                                 className="fields"
                                 onSubmit={(e) => {
                                     e.preventDefault();

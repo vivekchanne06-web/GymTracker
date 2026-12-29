@@ -1,3 +1,4 @@
+import { readDraft, saveDraft } from "../offline/store";
 import { useLayoutEffect, useRef } from "react";
 import { extraExerciseDraftKey, readWorkoutDraft, workoutDraftKey } from "../utils/workoutDraft";
 
@@ -22,7 +23,7 @@ export function useWorkoutDraft(sessionId: string, revision: number) {
         if (firstRender.current) {
             firstRender.current = false;
             try {
-                const saved = readWorkoutDraft(sessionStorage.getItem(workoutDraftKey), sessionId, revision);
+                const saved = readWorkoutDraft(readDraft(workoutDraftKey), sessionId, revision);
                 for (const field of fields()) {
                     const value = saved.get(key(field));
                     if (value !== undefined) field.value = value;
@@ -38,6 +39,7 @@ export function useWorkoutDraft(sessionId: string, revision: number) {
                     : field.defaultValue;
                 if (field.value !== baseline) changes.push([key(field), field.value]);
             }
+            saveDraft(sessionId,workoutDraftKey,changes.length ? JSON.stringify({sessionId,revision,fields:changes}) : null,revision);
             try {
                 if (changes.length) sessionStorage.setItem(workoutDraftKey, JSON.stringify({sessionId, revision, fields:changes}));
                 else sessionStorage.removeItem(workoutDraftKey);
@@ -57,6 +59,8 @@ export function useWorkoutDraft(sessionId: string, revision: number) {
     }, [sessionId, revision]);
     function discard() {
         discarded.current = true;
+        saveDraft(sessionId,workoutDraftKey,null);
+        saveDraft(sessionId,extraExerciseDraftKey,null);
         try {
             sessionStorage.removeItem(workoutDraftKey);
             sessionStorage.removeItem(extraExerciseDraftKey);

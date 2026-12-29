@@ -47,7 +47,7 @@ export const useWorkoutDetails = (sessionId: string) => {
                 // Summary is available only for completed workouts
                 const summary =
                     workout.status === WorkoutStatus.COMPLETED || workout.status === WorkoutStatus.PARTIAL
-                        ? await getWorkoutSummary(sessionId)
+                        ? await getWorkoutSummary(sessionId).catch(()=>null)
                         : null;
 
                 if (!ignore) {
@@ -73,8 +73,11 @@ export const useWorkoutDetails = (sessionId: string) => {
         };
 
         void fetchDetails();
+        const updated=()=>{void fetchDetails();};
+        window.addEventListener("workout-synced",updated);
 
         return () => {
+            window.removeEventListener("workout-synced",updated);
             ignore = true;
         };
     }, [sessionId, refreshCount]);

@@ -1,3 +1,5 @@
+import { operation, workoutTime } from "../../utils/workoutOperation.ts";
+import { createHash } from "node:crypto";
 import WorkoutSession from "../../models/workoutSession.model.ts";
 import { captureRecommendationLink } from "../ai/recommendationOutcome.service.ts";
 
@@ -49,6 +51,7 @@ export const getActiveWorkout = async (userId: string) => {
 };
 
 interface StartWorkoutOptions {
+  preview?: boolean;
   mode?: WorkoutStartMode;
   programId?: string;
   workoutDayId?: string;
@@ -77,7 +80,7 @@ function isDuplicateKey(error: unknown) {
 
 async function replayStart(userId: string, key: string, signature: string) {
   const session = await WorkoutSession.findOne({ userId, startRequestKey: key })
-    .select("+startRequestSignature").lean();
+    .select(operation.getStore() ? "+startRequestSignature +receipts" : "+startRequestSignature").lean();
 
   if (!session) return null;
   if (session.startRequestSignature !== signature) {
@@ -88,11 +91,14 @@ async function replayStart(userId: string, key: string, signature: string) {
   return data;
 }
 
-export const startWorkout = async (userId: string, options: StartWorkoutOptions = {}) => {
+export async function startWorkout(userId: string, options?: Omit<StartWorkoutOptions,"preview">): Promise<NonNullable<Awaited<ReturnType<typeof getActiveWorkout>>>>;
+export async function startWorkout(userId: string, options: StartWorkoutOptions & {preview:true}): Promise<Partial<IWorkoutSession>>;
+export async function startWorkout(userId: string, options: StartWorkoutOptions = {}) {
   if (!isObjectIdOrHexString(userId)) throw new Error("Invalid user identity");
 
   const { mode, programId, workoutDayId, requestKey } = options;
-  const signature = JSON.stringify([mode, programId, workoutDayId]);
+  const op = operation.getStore();
+  const signature = JSON.stringify(op ? [op.signature] : [mode, programId, workoutDayId]);
 
   if (requestKey) {
     const previous = await replayStart(userId, requestKey, signature);
@@ -101,13 +107,14 @@ export const startWorkout = async (userId: string, options: StartWorkoutOptions 
 
   const active = await getActiveWorkout(userId);
   if (active) {
+    if (options.preview) throw new Error("Complete or cancel your active workout first");
     if (!requestKey) return active;
     const previous = await replayStart(userId, requestKey, signature);
     if (previous) return previous;
     throw new Error("Complete or cancel your active workout first");
   }
 
-  const now = new Date();
+  const now = workoutTime();
   let details: Partial<IWorkoutSession> = {
     planName: "Freestyle",
     split: "Freestyle",
@@ -181,10 +188,16 @@ export const startWorkout = async (userId: string, options: StartWorkoutOptions 
 
   // A local optional link only; never change default exercises/sets or block
   // manual tracking if AI history/consent is unavailable.
+  const plan = createHash("sha256").update(JSON.stringify([details.workoutPlanId, details.workoutDayId, details.planVersion,
+    details.scheduledDate, timezone, details.planSnapshot])).digest("hex");
+  if (options.preview) return { ...details, plan, timezone, localDate };
+  if (op && mode === WorkoutStartMode.SCHEDULED && plan !== op.plan)
+    throw new Error("Workout version conflict");
   const aiLink = await captureRecommendationLink(userId, details, now);
   try {
     const session = await WorkoutSession.create({
       ...details,
+      ...(op ? { _id: op.workout } : {}),
       ...(aiLink ? { aiRecommendationLink: aiLink } : {}),
       userId,
       localDate,
@@ -224,7 +237,7 @@ export const skipTodayWorkout = async (
     throw new Error("Invalid user identity");
   }
 
-  const now = new Date();
+  const now = workoutTime();
 
   const current = await getCurrentWorkoutSchedule(userId, now);
 
@@ -400,7 +413,7 @@ export async function setWorkoutPaused(
     throw new Error(paused ? "Workout is already paused" : "Workout is not paused");
   }
 
-  const now = new Date();
+  const now = workoutTime();
   if (paused) {
     session.pausedAt = now;
   } else {
@@ -434,7 +447,7 @@ export const cancelWorkout = async (userId: string, sessionId: string, expectedV
   assertActive(session);
   assertWorkoutVersion(session, expectedVersion);
 
-  const now = new Date();
+  const now = workoutTime();
   endPause(session, now);
   session.status = WorkoutStatus.CANCELLED;
   session.cancelledAt = now;
@@ -468,7 +481,7 @@ export const finishWorkout = async (
     throw new Error("Complete at least one workout set or cardio activity before finishing");
   }
 
-  const now = new Date();
+  const now = workoutTime();
   endPause(session, now);
   session.status = status;
   session.completedAt = now;

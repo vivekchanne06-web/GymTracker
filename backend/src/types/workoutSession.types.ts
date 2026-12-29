@@ -156,6 +156,7 @@ export interface IWorkoutCorrection {
 }
 
 export interface IWorkoutSession {
+    receipts?: { id: string; signature: string }[];
     userId: Types.ObjectId;
     localDate?: string;
     scheduledDate?: string;

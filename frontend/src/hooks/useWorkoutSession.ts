@@ -1,4 +1,7 @@
 import { request } from "../api/client";
+import { onlineOnly } from "../offline/store";
+import { edit, recover } from "../offline/workout";
+import { sync } from "../offline/sync";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as workoutService from "../services/workoutSession.service";
@@ -69,7 +72,7 @@ export const useWorkoutSession = () => {
 
         const fetchSession = async () => {
             try {
-                const data = await workoutService.getActiveWorkout();
+                const data = await recover(workoutService.getActiveWorkout);
 
                 if (!ignore) {
                     applySession(data);
@@ -111,7 +114,7 @@ export const useWorkoutSession = () => {
         setError(null);
 
         try {
-            const data = await workoutService.getActiveWorkout();
+            const data = await recover(workoutService.getActiveWorkout);
 
             applySession(data);
 
@@ -158,6 +161,7 @@ export const useWorkoutSession = () => {
             const updatedSession = await operation();
 
             applySession(updatedSession);
+            sync();
 
             return updatedSession;
         } catch (error) {
@@ -168,13 +172,13 @@ export const useWorkoutSession = () => {
             setError(message);
 
             // Recover from conflicts or uncertain server state
-            if (status === 409 || status === undefined || status >= 500) {
+            if (status === 409 || (status === undefined && onlineOnly) || (status != null && status >= 500)) {
                 synchronizedRef.current = false;
 
                 setNeedsRefresh(true);
 
                 try {
-                    const latestSession = await workoutService.getActiveWorkout();
+                    const latestSession = await recover(workoutService.getActiveWorkout);
 
                     applySession(latestSession);
                     // Uncontrolled inputs must never be silently rebound to a newer revision.
@@ -202,15 +206,9 @@ export const useWorkoutSession = () => {
             setError("Refresh before editing.");
             return Promise.resolve(null);
         }
-        return runMutation(
-            async () =>
-                (
-                    await request<IWorkoutSession>("/workouts/" + current._id + "/" + suffix, method, {
-                        ...data,
-                        version: current.__v,
-                    })
-                ).data,
-        );
+        return runMutation(async () => onlineOnly
+            ? (await request<IWorkoutSession>("/workouts/"+current._id+"/"+suffix,method,{...data,version:current.__v})).data
+            : edit(current,suffix,data,method));
     };
     return {
         session,

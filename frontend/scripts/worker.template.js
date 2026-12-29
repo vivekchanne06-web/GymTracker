@@ -15,7 +15,8 @@ self.addEventListener("fetch", event => {
     const {request} = event;
     const url = new URL(request.url);
     if (request.method !== "GET" || url.origin !== self.location.origin ||
-        url.pathname === "/api" || url.pathname.startsWith("/api/") || request.headers.has("Authorization")) return;
+        url.searchParams.has("code") || url.searchParams.has("state") ||
+        /^\/(auth|oauth|account)(\/|$)/.test(url.pathname) || url.pathname === "/api" || url.pathname.startsWith("/api/") || request.headers.has("Authorization")) return;
     // Keep lazy chunks and navigation HTML on the same installed release.
     const path = request.mode === "navigate" ? "/index.html" : url.pathname;
     if (!shell.includes(path)) return;

@@ -43,6 +43,11 @@ export const requireAuth = async (
             return;
         }
 
+        const expectedOwner = req.headers?.["x-workout-owner"];
+        if (expectedOwner && expectedOwner !== session.userId) {
+            res.status(401).json({ success: false, message: "Account changed" });
+            return;
+        }
         req.auth = session;
 
         next();

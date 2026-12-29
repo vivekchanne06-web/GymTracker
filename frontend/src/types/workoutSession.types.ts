@@ -17,6 +17,7 @@ export type WorkoutStatus = (typeof WorkoutStatus)[keyof typeof WorkoutStatus];
 // ==================== WORKOUT SET ====================
 
 export interface IWorkoutSet {
+    status?: string;
     setId?: string;
     setType?: string;
     loadUnit?: string;
@@ -83,6 +84,7 @@ export interface ICardioSession {
 // ==================== WORKOUT SESSION ====================
 
 export interface IWorkoutSession {
+    scheduledDate?:string;
     restTimer?: { endsAt: string; plannedRestSeconds: number };
     pausedAt?: string;
     pausedDurationMs?: number;

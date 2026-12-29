@@ -158,7 +158,7 @@ export default function WorkoutSets({ exercise, exerciseIndex, workout, onSetCom
                         <span className="font-semibold">Set {set.setNumber}</span>
 
                         <span className={set.completed ? "text-success" : "text-text-secondary"}>
-                            {set.completed ? "Completed" : "Pending"}
+                            {set.completed ? "Completed" : set.status==="skipped" ? "Skipped" : "Pending"}
                         </span>
                     </div>
 
@@ -318,6 +318,11 @@ export default function WorkoutSets({ exercise, exerciseIndex, workout, onSetCom
                             Save
                         </button>
 
+                        {!set.completed && <button type="button" disabled={disabled}
+                            onClick={()=>workout.updateWorkoutSet(exerciseIndex,set.setNumber,
+                                {status:set.status==="skipped"?"pending":"skipped"})}>
+                            {set.status==="skipped"?"Restore set":"Skip set"}
+                        </button>}
                         {!set.completed ? (
                             <button
                                 type="submit"

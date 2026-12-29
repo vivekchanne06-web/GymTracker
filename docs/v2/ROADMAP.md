@@ -80,6 +80,6 @@ Each chat must review the existing codebase and V2 documentation before implemen
 - Phase 12 — [AI Evals & Guardrails](12-AI-EVALS.md) closed after PR #17 at ebc2364, green CI and development verification.
 - Phase 13 — [Frontend integration and UI/UX](13-FRONTEND.md#post-merge-verification) closed after PR #18 at 3a7e82a, green CI and development verification.
 - Phase 13.1 — [Premium UI and UX](13.1-DESIGN-SYSTEM.md#post-merge-verification) closed for development after visual approval, PR #19 and post-merge verification.
-- Phase 14 — Offline storage, mutation queues, reconciliation and synchronization remain pending
+- Phase 14 — [Offline storage and synchronization](14-OFFLINE-SYNCHRONIZATION.md) implemented on the feature branch, awaiting CI and review.
 
 Original design-roadmap numbering above is preserved for reference; use execution numbers when planning the next phase.

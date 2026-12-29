@@ -1,3 +1,4 @@
+import SyncStatus from "../../offline/SyncStatus";
 import { Suspense } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
@@ -68,6 +69,7 @@ export default function AppLayout() {
                         <Initials name={account.data?.name} />
                     </Link>
                 </header>
+                <SyncStatus />
                 <Suspense fallback={<p role="status">Opening…</p>}>
                     <Outlet />
                     <InstallApp />

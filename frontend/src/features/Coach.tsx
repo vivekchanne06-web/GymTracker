@@ -1,3 +1,4 @@
+import { useOnline } from "../hooks/useOnline";
 import { useState } from "react";
 import { History } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -28,6 +29,7 @@ type Answer = {
 };
 const base = "/ai/coach/";
 export default function Coach() {
+    const online=useOnline();
     const consent = useRead<{ state: { enabled: boolean } }>("/ai/consent"),
         enabled = consent.data?.state.enabled;
     const questions = useRead<Question[]>(base + "questions"),
@@ -74,6 +76,7 @@ export default function Coach() {
         <div className="stack coach">
             <div className="between">
                 <h1>Your AI coach</h1>
+                {!online && <p>Reconnect to request new coaching.</p>}
                 <button
                     aria-label="Answer history"
                     onClick={() => {
@@ -272,7 +275,7 @@ export default function Coach() {
                             "Vertical Pull",
                         ]}
                     />
-                    <button disabled={!enabled || a.busy}>Request proposal</button>
+                    <button disabled={!online || !enabled || a.busy}>Request proposal</button>
                 </form>
             ) : (
                 <>
@@ -280,7 +283,7 @@ export default function Coach() {
                         <Buddy />
                         <h2>What would you like to explore?</h2>
                     </div>
-                    <button className="cta" onClick={() => plan(true)}>
+                    <button className="cta" disabled={!online} onClick={() => plan(true)}>
                         Create a program with AI
                     </button>
                     {[...new Set(catalog.map((q) => q.category))].map((c) => (
@@ -291,7 +294,7 @@ export default function Coach() {
                                     .filter((q) => q.category === c)
                                     .map((q) => (
                                         <button
-                                            disabled={!enabled || a.busy}
+                                            disabled={!online || !enabled || a.busy}
                                             key={q.id}
                                             onClick={() => ask("answers", { question: q.id })}
                                         >

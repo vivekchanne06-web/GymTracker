@@ -1,3 +1,4 @@
+import { workoutTime } from "../utils/workoutOperation.ts";
 import { Equipment, ExerciseType, TrackingType } from "../types/exercise.types.ts";
 import {
     WorkoutLoadBasis, WorkoutSetStatus, WorkoutSetType, type IWorkoutSessionExercise, type IWorkoutSet, type IWorkoutSide
@@ -99,7 +100,7 @@ function updateSetDetails(set: IWorkoutSet, patch: Record<string, unknown>) {
     const wasCompleted = set.completed;
     set.status = nextStatus;
     set.completed = nextStatus === WorkoutSetStatus.COMPLETED;
-    if (set.completed && !wasCompleted) set.completedAt = new Date();
+    if (set.completed && !wasCompleted) set.completedAt = workoutTime();
     if (!set.completed) set.completedAt = undefined;
 }
 

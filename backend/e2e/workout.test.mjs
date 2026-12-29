@@ -82,6 +82,21 @@ test("production shell, private API and training journal in Chromium", { timeout
         res.json({ success: true, data: scenarioData });
     });
     let scenarioData;
+    let interrupted = false;
+    let hold = false;
+    host.use("/api/v1/workouts", (req,res,next)=>{
+        if (hold && req.method!=="GET") return res.sendStatus(503);
+        if (req.path.endsWith("/finish") && !interrupted) {
+            const json = res.json.bind(res);
+            res.json = data => {
+                if (!data.success) return json(data);
+                interrupted = true;
+                res.destroy();
+                return res;
+            };
+        }
+        next();
+    });
     host.use("/api", (req, res, next) => {
         req.url = "/api" + req.url;
         api(req, res, next);
@@ -422,6 +437,11 @@ test("production shell, private API and training journal in Chromium", { timeout
     await button("Skip Workout");
     await verifyWidth("Skip sheet");
     await button("Go back");
+    await send("Network.enable");
+    const network = offline => send("Network.emulateNetworkConditions", {
+        offline, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+    });
+    await network(true);
     await button("Start Workout");
     await wait(q("form.set-editor"));
     assert.equal(await evaluate("document.querySelector('.nav13').getClientRects().length"), 0);
@@ -458,6 +478,9 @@ test("production shell, private API and training journal in Chromium", { timeout
         `const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`,
     );
     await fill('[aria-label="Workout notes"]', "Fixture workout note");
+    await evaluate("sessionStorage.clear()");
+    await send("Page.navigate",{url:"about:blank"});
+    await wait("location.href === 'about:blank'");
     await visit("/");
     await button("Resume Workout");
     await wait(q(".timer-line strong") + "?.textContent === " + JSON.stringify(paused));
@@ -515,6 +538,11 @@ test("production shell, private API and training journal in Chromium", { timeout
     await button("Confirm");
     await wait("location.pathname.startsWith('/history/')");
     await has("Fixture workout note");
+    await has("Offline");
+    await network(false);
+    await has("All changes synchronized");
+    assert.ok(interrupted);
+    assert.equal(await mongoose.connection.collection("workoutsessions").countDocuments({status:"Completed"}),1);
     assert.equal(await evaluate("sessionStorage.getItem('gymtracker-active-draft')"), null);
     assert.equal(await evaluate("sessionStorage.getItem('gymtracker-extra-exercise')"), null);
     await verifyWidth("Workout details");
@@ -577,7 +605,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     scenario = undefined;
     await send("Page.reload");
     await has("generations available");
-    await click("details summary");
+    await click("details:not(.sync-status) summary");
     await button("What is my estimated body fat percentage?");
     await has("Supporting data");
     await verifyWidth("Coach answer");
@@ -630,9 +658,9 @@ test("production shell, private API and training journal in Chromium", { timeout
     assert.deepEqual(choices, ["accept", "override", "reject"]);
     assert.equal(providerCalls, 2);
     await visit("/coach");
-    await wait("document.querySelectorAll('main details').length===6");
+    await wait("document.querySelectorAll('main details:not(.sync-status)').length===6");
     await evaluate(
-        "[...document.querySelectorAll('main details')].find(d=>d.innerText.toLowerCase().includes('recovery')).open=true",
+        "[...document.querySelectorAll('main details:not(.sync-status)')].find(d=>d.innerText.toLowerCase().includes('recovery')).open=true",
     );
     await button("Do I need a deload?");
     await has("AI unavailable. Continue manually.");
@@ -651,6 +679,8 @@ test("production shell, private API and training journal in Chromium", { timeout
         q('dialog a[href="/exercises/plank"]') + ".closest('.between').querySelector('button').click()",
     );
     await button("Select exercise");
+    await has("All changes synchronized");
+    await network(true);
     await fill("form.set-editor input[name=durationSeconds]", "30");
     await button("Complete Set");
     await has("Undo Completion");
@@ -658,6 +688,8 @@ test("production shell, private API and training journal in Chromium", { timeout
     await button("Confirm");
     await has("Partially Completed");
     await verifyWidth("Partial workout");
+    await network(false);
+    await has("All changes synchronized");
     await evaluate(
         "[...document.querySelectorAll('summary')].find(s=>s.innerText==='Correct workout record').click()",
     );
@@ -667,7 +699,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     await has("Corrected fixture");
     await visit("/exercises");
     await has("Private exercises");
-    await click("main details summary");
+    await click("main details:not(.sync-status) summary");
     await button("New private exercise");
     await fill("input[name=name]", "Practice press");
     await fill("textarea[name=instructions]", "Record practice sets.");
@@ -684,6 +716,18 @@ test("production shell, private API and training journal in Chromium", { timeout
     );
     assert.ok(entries.length > 4 && entries.every((e) => !e.includes("/api/")));
     // Keep the running release until its last tab closes, then open the new cached shell offline.
+    await visit("/workout");
+    hold = true;
+    await button("Start freestyle");
+    await has("Pause workout");
+    await fill("input[name=durationMinutes]", "17");
+    await button("Add Cardio");
+    await has("Update Cardio");
+    await fill('[aria-label="Workout notes"]', "Across worker update");
+    await button("Finish Workout");
+    await button("Confirm");
+    await has("Across worker update");
+    await has("pending");
     nextRelease = true;
     await evaluate(
         "(async()=>{const reg=await navigator.serviceWorker.ready;await reg.update();return true})()",
@@ -714,8 +758,20 @@ test("production shell, private API and training journal in Chromium", { timeout
         uploadThroughput: 0,
     });
     await send("Page.reload");
-    await has("Continue with Google");
-    await has("Your journal is private");
+    await has("Workout History");
+    await has("Offline");
+    await has("pending");
     await verifyWidth("Offline");
+    await send("Network.clearBrowserCookies");
+    hold=false;
+    await network(false);
+    await has("Continue with Google");
+    await network(true);
+    await send("Page.reload");
+    await has("Your journal is private");
+    await network(false);
+    await unlock();
+    await has("All changes synchronized");
+    assert.equal(await mongoose.connection.collection("workoutsessions").countDocuments({notes:"Across worker update"}),1);
     assert.equal(await evaluate("document.documentElement.dataset.theme"), "dark");
 });
