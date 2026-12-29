@@ -1,3 +1,5 @@
+import { syntheticNoTarget } from "../src/tests/fixtures/aiRecommendation.fixture.ts";
+import { GROQ_MODEL } from "../src/services/ai/provider.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -15,15 +17,45 @@ import WorkoutPlan from "../src/models/workoutPlan.model.ts";
 import { exerciseSeed } from "../src/seeds/exercise.seed.ts";
 import { workoutPlanSeed } from "../src/seeds/workoutPlan.seed.ts";
 
-test("production shell, private API and training journal in Chromium", { timeout: 180000 }, async t => {
+test("production shell, private API and training journal in Chromium", { timeout: 180000 }, async (t) => {
+    // Preserve consent, reservation, semantic validation and SDK checks. Only the provider transport is synthetic.
+    const originalFetch = globalThis.fetch;
+    process.env.GROQ_API_KEY = "test-only";
+    let providerCalls = 0;
+    globalThis.fetch = async (url, init) => {
+        const where = new URL(url.url ?? url);
+        if (where.hostname === "127.0.0.1") return originalFetch(url, init);
+        assert.equal(where.hostname, "api.groq.com");
+        const payload = JSON.parse(init.body);
+        providerCalls++;
+        const schema = payload.response_format.json_schema;
+        if (schema.name === "guided_coach" && !schema.schema.properties.days)
+            return new Response("Unavailable", { status: 503 });
+        const output = schema.name === "guided_coach" ? { days: [[0]] } : syntheticNoTarget();
+        return Response.json({
+            model: GROQ_MODEL,
+            choices: [
+                { finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(output) } },
+            ],
+            usage: { prompt_tokens: 20, completion_tokens: 12, total_tokens: 32 },
+        });
+    };
+    t.after(() => {
+        globalThis.fetch = originalFetch;
+    });
     const mongo = await MongoMemoryServer.create();
-    t.after(async () => { await mongoose.disconnect(); await mongo.stop(); });
+    t.after(async () => {
+        await mongoose.disconnect();
+        await mongo.stop();
+    });
     await mongoose.connect(mongo.getUri("GymTracker_Browser_Test"));
     await Exercise.insertMany(exerciseSeed);
     const { user } = await findOrCreateGoogleUser({
-        googleId: "browser-fixture", name: "Test athlete", email: "athlete@example.org"
+        googleId: "browser-fixture",
+        name: "Test athlete",
+        email: "athlete@example.org",
     });
-    await WorkoutPlan.insertMany(workoutPlanSeed.map(plan => ({ ...plan, userId: user._id })));
+    await WorkoutPlan.insertMany(workoutPlanSeed.map((plan) => ({ ...plan, userId: user._id })));
     process.env.NODE_ENV = "test";
     process.env.SERVE_FRONTEND = "false";
     const host = express();
@@ -37,23 +69,40 @@ test("production shell, private API and training journal in Chromium", { timeout
     });
 
     const dist = resolve("../frontend/dist-e2e");
-    host.use("/api", (req, res, next) => { req.url = "/api/v1" + req.url; api(req, res, next); });
-    host.use((_req, res, next) => { res.set("Content-Security-Policy", "connect-src 'self'"); next(); });
+    host.use("/api", (req, res, next) => {
+        req.url = "/api" + req.url;
+        api(req, res, next);
+    });
+    host.use((_req, res, next) => {
+        res.set("Content-Security-Policy", "connect-src 'self'");
+        next();
+    });
     let nextRelease = false;
     const workerSource = await readFile(resolve(dist, "sw.js"), "utf8");
     const originalCache = workerSource.match(/gymtracker-shell-[a-f0-9]+/)[0];
     const updatedCache = originalCache + "-updated";
     const activation = Promise.withResolvers();
-    host.post("/test-worker-activated", (_req, res) => { activation.resolve(); res.sendStatus(204); });
+    host.post("/test-worker-activated", (_req, res) => {
+        activation.resolve();
+        res.sendStatus(204);
+    });
     host.get("/sw.js", (_req, res) => {
-        res.type("application/javascript").set("Cache-Control", "no-store")
-            .send(nextRelease ? workerSource.replace(originalCache, updatedCache) +
-                "\nself.addEventListener('activate',e=>e.waitUntil(fetch('/test-worker-activated',{method:'POST'})));" : workerSource);
+        res.type("application/javascript")
+            .set("Cache-Control", "no-store")
+            .send(
+                nextRelease
+                    ? workerSource.replace(originalCache, updatedCache) +
+                          "\nself.addEventListener('activate',e=>e.waitUntil(fetch('/test-worker-activated',{method:'POST'})));"
+                    : workerSource,
+            );
     });
     host.use(express.static(dist));
     host.get("/{*route}", (_req, res) => res.sendFile(resolve(dist, "index.html")));
     const server = host.listen(0, "127.0.0.1");
-    t.after(() => { server.closeAllConnections(); server.close(); });
+    t.after(() => {
+        server.closeAllConnections();
+        server.close();
+    });
     await once(server, "listening");
     const url = "http://127.0.0.1:" + server.address().port;
     process.env.FRONTEND_ORIGINS = url;
@@ -62,18 +111,21 @@ test("production shell, private API and training journal in Chromium", { timeout
     const browser = await openBrowser(url);
     t.after(browser.close);
     const { send, evaluate, wait } = browser;
-    const q = s => "document.querySelector(" + JSON.stringify(s) + ")";
+    const q = (s) => "document.querySelector(" + JSON.stringify(s) + ")";
     async function click(selector) {
-        const el = q(selector); await wait(el + " && !" + el + ".matches(':disabled')"); await evaluate(el + ".click()");
+        const el = q(selector);
+        await wait(el + " && !" + el + ".matches(':disabled')");
+        await evaluate(el + ".click()");
     }
     async function button(label) {
         const el = `[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===${JSON.stringify(label)} && !b.matches(':disabled') && b.getClientRects().length)`;
-        await wait(el); await evaluate(el + ".click()");
+        await wait(el);
+        await evaluate(el + ".click()");
     }
     async function waitAsync(expression) {
         for (let attempt = 0; attempt < 100; attempt++) {
             if (await evaluate(expression)) return;
-            await new Promise(resolve => setTimeout(resolve, 100));
+            await new Promise((resolve) => setTimeout(resolve, 100));
         }
         assert.fail("Service worker transition timed out");
     }
@@ -81,38 +133,99 @@ test("production shell, private API and training journal in Chromium", { timeout
         if (!process.env.GYM_SCREEN_DIR) return;
         // Capture the settled screen after navigation, theme changes and transient save notices.
         await wait("!document.querySelector('.journal-toast')");
-        await evaluate("Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))");
+        await evaluate(
+            "Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))",
+        );
         const dir = resolve(process.env.GYM_SCREEN_DIR);
         await mkdir(dir, { recursive: true });
         const { data } = await send("Page.captureScreenshot", { format: "png" });
-        await writeFile(resolve(dir, label.toLowerCase().replaceAll(" ", "-") + "-" + width + ".png"), Buffer.from(data, "base64"));
+        await writeFile(
+            resolve(dir, label.toLowerCase().replaceAll(" ", "-") + "-" + width + ".png"),
+            Buffer.from(data, "base64"),
+        );
     }
     async function verifyWidth(label) {
         await evaluate("window.scrollTo(0,0)");
-        for (const width of [320, 360, 390, 412, 768, 1024, 1440, 1920]) {
-            await send("Emulation.setDeviceMetricsOverride", { width, height: 880, deviceScaleFactor: 1, mobile: width < 768 });
+        for (const width of [320, 360, 375, 390, 412, 430, 768, 1024, 1440, 1920]) {
+            await send("Emulation.setDeviceMetricsOverride", {
+                width,
+                height: 880,
+                deviceScaleFactor: 1,
+                mobile: width < 768,
+            });
             await evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))");
-            if (width === 390 || width === 1440) await capture(label, width);
+            if (width === 390 || width === 1440) {
+                await capture(label, width);
+                const theme = await evaluate("document.documentElement.dataset.theme");
+                const alternate = theme === "light" ? "dark" : "light";
+                if (process.env.GYM_SCREEN_DIR && !label.startsWith("Profile") && !label.endsWith("light")) {
+                    await evaluate("document.documentElement.dataset.theme=" + JSON.stringify(alternate));
+                    await capture(label + " " + alternate, width);
+                    await evaluate(
+                        theme
+                            ? "document.documentElement.dataset.theme=" + JSON.stringify(theme)
+                            : "delete document.documentElement.dataset.theme",
+                    );
+                }
+            }
+            if (width === 375)
+                assert.equal(await evaluate("document.querySelectorAll('main img:not([alt])').length"), 0);
+            if (width === 430)
+                assert.equal(
+                    await evaluate(
+                        "Array.from(document.querySelectorAll('main input:not([type=hidden]),main select,main textarea')).filter(x=>x.getClientRects().length&&!x.labels.length&&!x.hasAttribute('aria-label')&&!x.hasAttribute('aria-labelledby')).map(x=>x.name||x.tagName).join(',')",
+                    ),
+                    "",
+                    label + " requires input labels",
+                );
             if (await evaluate("document.documentElement.scrollWidth > innerWidth")) {
-                const overflow = await evaluate("[...document.querySelectorAll('main *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>[e.tagName,e.className?.toString().slice(0,70)])");
+                const overflow = await evaluate(
+                    "[...document.querySelectorAll('main *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>[e.tagName,e.className?.toString().slice(0,70)])",
+                );
                 assert.fail(label + " overflow at " + width + " " + JSON.stringify(overflow));
             }
         }
-        await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+        await send("Emulation.setDeviceMetricsOverride", {
+            width: 844,
+            height: 390,
+            deviceScaleFactor: 1,
+            mobile: true,
+        });
+        assert.equal(
+            await evaluate("document.documentElement.scrollWidth>innerWidth"),
+            false,
+            label + " landscape",
+        );
+        await send("Emulation.setDeviceMetricsOverride", {
+            width: 390,
+            height: 844,
+            deviceScaleFactor: 1,
+            mobile: true,
+        });
     }
-    async function has(value) { await wait("document.body?.innerText.includes(" + JSON.stringify(value) + ")"); }
+    async function has(value) {
+        await wait("document.body?.innerText.includes(" + JSON.stringify(value) + ")");
+    }
     async function visit(path) {
         const anchor = `[...document.querySelectorAll('a')].find(a => a.getAttribute('href') === ${JSON.stringify(path)} && a.getClientRects().length)`;
-        if (!await evaluate("Boolean(" + anchor + ")")) await button("More");
-        await wait(anchor); await evaluate(anchor + ".click()");
+        if (!(await evaluate("Boolean(" + anchor + ")"))) {
+            await send("Page.navigate", { url: url + path });
+            await wait("location.pathname === " + JSON.stringify(path));
+            return;
+        }
+        await wait(anchor);
+        await evaluate(anchor + ".click()");
         await wait("location.pathname === " + JSON.stringify(path));
     }
     async function fill(selector, value) {
-        const el = q(selector); await wait(el + " && !" + el + ".matches(':disabled')");
-        await evaluate(`Object.getOwnPropertyDescriptor(Object.getPrototypeOf(${el}),'value').set.call(${el},${JSON.stringify(value)}); ${el}.dispatchEvent(new Event('input',{bubbles:true}))`);
+        const el = q(selector);
+        await wait(el + " && !" + el + ".matches(':disabled')");
+        await evaluate(
+            `Object.getOwnPropertyDescriptor(Object.getPrototypeOf(${el}),'value').set.call(${el},${JSON.stringify(value)}); ${el}.dispatchEvent(new Event('input',{bubbles:true}))`,
+        );
     }
     async function tapCompleteSet() {
-        const selector = 'form.set-editor button[value=complete]';
+        const selector = "form.set-editor button[value=complete]";
         await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
         await evaluate(q(selector) + ".scrollIntoView({block:'center'})");
         const target = await evaluate(`(() => {
@@ -120,8 +233,14 @@ test("production shell, private API and training journal in Chromium", { timeout
             const x = box.x + box.width / 2, y = box.y + box.height / 2;
             return {x,y,width:box.width,height:box.height,reachable:button.contains(document.elementFromPoint(x,y))};
         })()`);
-        assert.ok(target.width >= 44 && target.height >= 44 && target.reachable, "Complete Set is visible and touch-sized");
-        await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: target.x, y: target.y }] });
+        assert.ok(
+            target.width >= 44 && target.height >= 44 && target.reachable,
+            "Complete Set is visible and touch-sized",
+        );
+        await send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [{ x: target.x, y: target.y }],
+        });
         await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await send("Emulation.setTouchEmulationEnabled", { enabled: false });
     }
@@ -130,13 +249,36 @@ test("production shell, private API and training journal in Chromium", { timeout
         await send("Page.reload");
     }
     t.diagnostic("Temporary database and Chromium ready");
-    await fill("input[name=pin]", "0000");
-    await verifyWidth("Unlock");
-    await button("Unlock");
-    await wait("!!document.querySelector('input[name=pin]') && !document.querySelector('button[type=submit]').disabled");
-    assert.equal(await evaluate("fetch('/api/auth/session').then(r=>r.status)"), 401);
+    await has("Continue with Google");
+    await verifyWidth("Welcome");
+    assert.equal(await evaluate(q("a.cta") + ".getAttribute('href')"), "/api/v1/auth/google");
+    assert.equal(await evaluate("fetch('/api/v1/auth/session').then(r=>r.status)"), 401);
     await unlock();
-    await has("Training overview");
+    await has("Meet Buddy");
+    await verifyWidth("Onboarding");
+    await button("Get started");
+    await fill("[name=name]", "Test athlete");
+    await fill("[name=dateOfBirth]", "2000-02-15");
+    await fill("[name=height]", "173");
+    await button("Continue");
+    await click("[type=checkbox]");
+    for (const title of [
+        "Your goals",
+        "Experience",
+        "Body measurements",
+        "Previous strength",
+        "Equipment",
+        "Training frequency",
+        "Your schedule",
+        "Activity and recovery",
+        "Optional AI",
+        "Choose a starting point",
+    ]) {
+        await has(title);
+        await button("Continue");
+    }
+    await button("Finish setup");
+    await has("Hello, Test");
     await evaluate(`window.installOffered = new Event("beforeinstallprompt", {cancelable:true});
         window.installOffered.prompt = async () => { window.installPromptCalls = (window.installPromptCalls || 0) + 1 };
         window.dispatchEvent(window.installOffered)`);
@@ -147,23 +289,38 @@ test("production shell, private API and training journal in Chromium", { timeout
         const { data } = await send("Page.captureScreenshot");
         await writeFile(process.env.GYM_E2E_SCREENSHOT, Buffer.from(data, "base64"));
     }
-    await button("More"); await button("Light");
-    await capture("More sheet light", 390); await button("Close menu");
+    await visit("/profile");
+    await button("Light");
+    await verifyWidth("Profile light");
+    await visit("/");
+    await has("Hello, Test");
     await verifyWidth("Dashboard light");
-    await visit("/workout"); await has("No Active Workout"); await verifyWidth("No active workout"); await visit("/");
-    await button("More"); await button("Dark");
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('nav a'),a=>a.textContent)"), [
+        "Today",
+        "Plan",
+        "Workout",
+        "Progress",
+        "Coach",
+    ]);
+    await visit("/workout");
+    await has("Start freestyle");
+    await verifyWidth("No active workout");
+    await visit("/profile");
+    await button("Dark");
     assert.equal(await evaluate("document.documentElement.dataset.theme"), "dark");
-    await click('dialog a[href="/profile"]');
-    await fill('[name=name]', "Test athlete"); await fill('[name=dateOfBirth]', "2000-02-15");
-    await fill('[name=height]', "173"); await click('[type=checkbox]'); await click('form [type=submit]');
-    await has("Profile saved successfully."); await verifyWidth("Profile");
+    await fill("[name=name]", "Test athlete");
+    await fill("[name=dateOfBirth]", "2000-02-15");
+    await fill("[name=height]", "173");
+    await click("form [type=submit]");
+    await has("Profile saved successfully.");
+    await verifyWidth("Profile");
     await button("Log out");
 
-    await has("Unlock GymTracker");
+    await has("Continue with Google");
 
     await send("Page.reload");
 
-    await has("Enter your 4-digit PIN");
+    await has("Your journal is private");
 
     await unlock();
 
@@ -172,10 +329,20 @@ test("production shell, private API and training journal in Chromium", { timeout
     await send("Page.reload");
 
     await has("Personal Profile");
-    await visit("/measurements"); await fill('[name=weight]', "75"); await button("Save Measurement");
-    await has("75 kg"); await verifyWidth("Measurements"); await visit("/progress"); await has("Measurement trends"); await verifyWidth("Progress");
-    await visit("/"); await button("Skip Workout"); await verifyWidth("Skip sheet"); await button("Go back");
-    await button("Start Workout"); await wait(q("form.set-editor"));
+    await visit("/measurements");
+    await fill("[name=weight]", "75");
+    await button("Save Measurement");
+    await has("75 kg");
+    await verifyWidth("Measurements");
+    await visit("/progress");
+    await has("Measurement trends");
+    await verifyWidth("Progress");
+    await visit("/");
+    await button("Skip Workout");
+    await verifyWidth("Skip sheet");
+    await button("Go back");
+    await button("Start Workout");
+    await wait(q("form.set-editor"));
     await verifyWidth("Workout");
     await evaluate(q("form.set-editor") + ".scrollIntoView({block:'center'})");
     await capture("Set entry", 390);
@@ -184,30 +351,38 @@ test("production shell, private API and training journal in Chromium", { timeout
     await wait(q(alternative) + "?.options.length > 1 && !" + q(alternative) + ".matches(':disabled')");
     // The option initially shows a slug while the catalog is loading.
     const slug = await evaluate(q(alternative) + ".options[1].value");
-    const chosen = exerciseSeed.find(exercise => exercise.slug === slug)?.name;
+    const chosen = exerciseSeed.find((exercise) => exercise.slug === slug)?.name;
     assert.ok(chosen, "The alternative must resolve to a seeded exercise");
     await wait(q(alternative) + ".options[1].text === " + JSON.stringify(chosen));
-    await evaluate(`const choice=${q(alternative)}; choice.value = choice.options[1].value; choice.dispatchEvent(new Event("change", {bubbles:true}));`);
+    await evaluate(
+        `const choice=${q(alternative)}; choice.value = choice.options[1].value; choice.dispatchEvent(new Event("change", {bubbles:true}));`,
+    );
     await wait(q(".exercise-heading h3") + ".textContent.trim() === " + JSON.stringify(chosen));
-    await fill('form.set-editor input[name=weight]', "15");
-    await fill('form.set-editor input[name=reps]', "10");
-    await fill('form.set-editor:nth-of-type(2) input[name=reps]', "12");
-    await tapCompleteSet(); await has("Undo Completion"); await button("Pause");
-    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]') + ".value"), "12");
+    await fill("form.set-editor input[name=weight]", "15");
+    await fill("form.set-editor input[name=reps]", "10");
+    await fill("form.set-editor:nth-of-type(2) input[name=reps]", "12");
+    await tapCompleteSet();
+    await has("Undo Completion");
+    await button("Pause");
+    assert.equal(await evaluate(q("form.set-editor:nth-of-type(2) input[name=reps]") + ".value"), "12");
     const paused = await evaluate(q(".timer-line strong") + ".textContent");
-    await fill('input[name=durationMinutes]', "20");
+    await fill("input[name=durationMinutes]", "20");
     const extraSelector = 'select[aria-label="Extra exercise"]';
     await wait(q(extraSelector) + ".options.length > 1");
     const extraSlug = await evaluate(q(extraSelector) + ".options[1].value");
-    await evaluate(`const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`);
+    await evaluate(
+        `const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`,
+    );
     await fill('[aria-label="Workout notes"]', "Fixture workout note");
-    await visit("/"); await button("Resume Workout");
+    await visit("/");
+    await button("Resume Workout");
     await wait(q(".timer-line strong") + "?.textContent === " + JSON.stringify(paused));
-    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]') + ".value"), "12");
+    assert.equal(await evaluate(q("form.set-editor:nth-of-type(2) input[name=reps]") + ".value"), "12");
     assert.equal(await evaluate(q('[aria-label="Workout notes"]') + ".value"), "Fixture workout note");
-    assert.equal(await evaluate(q('input[name=durationMinutes]') + ".value"), "20");
+    assert.equal(await evaluate(q("input[name=durationMinutes]") + ".value"), "20");
     await button("Resume");
-    const timerDeadline = "JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(key=>key.startsWith('gymtracker-rest-'))))?.deadline";
+    const timerDeadline =
+        "JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(key=>key.startsWith('gymtracker-rest-'))))?.deadline";
     await wait(timerDeadline);
     const deadline = await evaluate(timerDeadline);
     await send("Page.reload");
@@ -217,73 +392,226 @@ test("production shell, private API and training journal in Chromium", { timeout
     assert.equal(
         await evaluate("Boolean(document.querySelector('input[name=pin]'))"),
         false,
-        "Session should remain authenticated after reload"
+        "Session should remain authenticated after reload",
     );
     await has("Pause");
     assert.equal(await evaluate(timerDeadline), deadline);
     await wait(q(extraSelector) + ".value === " + JSON.stringify(extraSlug));
-    assert.equal(await evaluate(q('form.set-editor:nth-of-type(2) input[name=reps]') + ".value"), "12");
+    assert.equal(await evaluate(q("form.set-editor:nth-of-type(2) input[name=reps]") + ".value"), "12");
     assert.equal(await evaluate(q('[aria-label="Workout notes"]') + ".value"), "Fixture workout note");
-    assert.equal(await evaluate(q('input[name=durationMinutes]') + ".value"), "20");
+    assert.equal(await evaluate(q("input[name=durationMinutes]") + ".value"), "20");
     const { cookies } = await send("Network.getCookies", {
-        urls: [url]
+        urls: [url],
     });
 
-    const sessionCookie = cookies.find(
-        cookie => cookie.name === "gymtracker_v2_session"
-    );
+    const sessionCookie = cookies.find((cookie) => cookie.name === "gymtracker_v2_session");
 
     assert.ok(sessionCookie);
     assert.equal(sessionCookie.httpOnly, true);
 
-    assert.ok(
-        !await evaluate("document.cookie.includes('gymtracker_v2_session=')")
-    );
+    assert.ok(!(await evaluate("document.cookie.includes('gymtracker_v2_session=')")));
 
     assert.ok(
-        !await evaluate(
+        !(await evaluate(
             `[localStorage, sessionStorage].some(storage =>
             Object.values(storage).some(value =>
                 value.includes(${JSON.stringify(sessionCookie.value)})
             )
-        )`
-        )
+        )`,
+        )),
     );
     await button("Add Cardio");
-    await has("Update Cardio"); await button("Remove Cardio"); await button("Go back");
-    await button("Finish Workout"); await verifyWidth("Finish confirmation"); await button("Confirm");
+    await has("Update Cardio");
+    await button("Remove Cardio");
+    await button("Go back");
+    await button("Pause workout");
+    await button("Resume workout");
+    await button("Finish Workout");
+    await verifyWidth("Finish confirmation");
+    await button("Confirm");
     await wait("location.pathname.startsWith('/history/')");
     await has("Fixture workout note");
     assert.equal(await evaluate("sessionStorage.getItem('gymtracker-active-draft')"), null);
     assert.equal(await evaluate("sessionStorage.getItem('gymtracker-extra-exercise')"), null);
-    await verifyWidth("Workout details"); await visit("/exercises"); await has("Total exercises:"); await verifyWidth("Exercises");
-    await click('main a[href^="/exercises/"]'); await has("Exercise Progress"); await verifyWidth("Exercise details");
-    for (const [path, title] of [["/plans", "Workout Plans"], ["/calendar", "Attendance Summary"], ["/history", "Workout History"]]) {
-        await visit(path); await has(title); await verifyWidth(title);
+    await verifyWidth("Workout details");
+    await visit("/exercises");
+    await has("Total exercises:");
+    await verifyWidth("Exercises");
+    await click('main a[href^="/exercises/"]');
+    await has("Exercise Progress");
+    await verifyWidth("Exercise details");
+    for (const [path, title] of [
+        ["/plans", "My Program"],
+        ["/calendar", "Attendance Summary"],
+        ["/history", "Workout History"],
+    ]) {
+        await visit(path);
+        await has(title);
+        await verifyWidth(title);
     }
+    await visit("/plans");
+    await button("Build a program");
+    await fill(".fields input", "Fixture strength");
+    await button("Next");
+    await button("Add workout day");
+    await button("Add exercise");
+    await fill("dialog input[name=search]", "Barbell Bench Press");
+    await button("Search library");
+    await wait(q('dialog a[href="/exercises/barbell-bench-press"]'));
+    await wait("document.querySelectorAll('dialog a[href]').length===1");
+    await button("Preview");
+    await button("Select exercise");
+    await button("Next");
+    await button("Save program");
+    await button("Activate");
+    await button("Confirm");
+    await has("Active · rotation");
+    await verifyWidth("Active program");
+    await visit("/progress");
+    await button("Muscle analysis");
+    await has("Blue marks");
+    await verifyWidth("Muscle analysis");
+    await visit("/coach");
+    await button("I agree to share this data and enable AI");
+    await has("generations available");
+    await verifyWidth("Coach");
+    await click("details summary");
+    await button("What is my estimated body fat percentage?");
+    await has("Supporting data");
+    await verifyWidth("Coach answer");
+    await click('[aria-label="Answer history"]');
+    await wait(q("main select"));
+    await evaluate(
+        `const sel=document.querySelector("main select");sel.value="fat";sel.dispatchEvent(new Event("change",{bubbles:true}))`,
+    );
+    await wait(
+        "document.querySelector('main label + button') || document.querySelectorAll('main button').length>=3",
+    );
+    assert.equal(providerCalls, 0);
+    await button("Back to questions");
+    await button("Create a program with AI");
+    await fill("input[name=days]", "1");
+    await button("Request proposal");
+    await button("Accept as inactive draft");
+    await has("Inactive draft saved");
+    await visit("/workout");
+    await button("Optional AI targets");
+    await wait("document.querySelectorAll('#readiness select').length===7");
+    await evaluate("document.querySelectorAll('#readiness select').forEach(el=>{el.selectedIndex=1})");
+    await button("Request workout targets");
+    await wait(
+        "document.body.innerText.includes('No numerical target is recommended')||document.querySelector('main [role=alert]')",
+    );
+    assert.equal(
+        await evaluate("document.querySelector('main [role=alert]')?.innerText??''"),
+        "",
+        "Calls " + providerCalls + " " + (await evaluate("document.body.innerText.slice(-400)")),
+    );
+    await button("Follow");
+    await has("Choice saved");
+    await wait(
+        "document.querySelector('button[value=accept]') && !document.body.innerText.includes('Working…')",
+    );
+    await click("main form details summary");
+    await fill("input[name=sets]", "2");
+    await button("Save my targets");
+    await waitAsync(
+        "fetch('/api/v1/ai/recommendations/current').then(r=>r.json()).then(j=>j.data.history.decisionSequence===2)",
+    );
+    await button("Reject");
+    await waitAsync(
+        "fetch('/api/v1/ai/recommendations/current').then(r=>r.json()).then(j=>j.data.history.decisionSequence===3)",
+    );
+    const choices = await evaluate(
+        "fetch('/api/v1/ai/recommendations/current').then(r=>r.json()).then(j=>j.data.history.decisionEvents.map(e=>e.action))",
+    );
+    assert.deepEqual(choices, ["accept", "override", "reject"]);
+    assert.equal(providerCalls, 2);
+    await visit("/coach");
+    await wait("document.querySelectorAll('main details').length===6");
+    await evaluate(
+        "[...document.querySelectorAll('main details')].find(d=>d.innerText.toLowerCase().includes('recovery')).open=true",
+    );
+    await button("Do I need a deload?");
+    await has("AI unavailable. Continue manually.");
+    assert.equal(providerCalls, 3);
+    await visit("/profile");
+    await button("Revoke consent");
+    await has("AI personalization · Off");
+    await visit("/workout");
+    await button("Start freestyle");
+    await button("Browse Exercise Library");
+    await fill("dialog input[name=search]", "Plank");
+    await button("Search library");
+    await wait(q('dialog a[href="/exercises/plank"]'));
+    await evaluate(
+        q('dialog a[href="/exercises/plank"]') + ".closest('.between').querySelector('button').click()",
+    );
+    await button("Select exercise");
+    await fill("form.set-editor input[name=durationSeconds]", "30");
+    await button("Complete Set");
+    await has("Undo Completion");
+    await button("Finish partial");
+    await button("Confirm");
+    await has("Partially Completed");
+    await verifyWidth("Partial workout");
+    await evaluate(
+        "[...document.querySelectorAll('summary')].find(s=>s.innerText==='Correct workout record').click()",
+    );
+    await fill("textarea[name=notes]", "Corrected fixture");
+    await button("Correct notes");
+    await button("Confirm");
+    await has("Corrected fixture");
+    await visit("/exercises");
+    await has("Private exercises");
+    await click("main details summary");
+    await button("New private exercise");
+    await fill("input[name=name]", "Practice press");
+    await fill("textarea[name=instructions]", "Record practice sets.");
+    await button("Save exercise");
+    await has("Practice press");
+    await button("Archive");
+    await button("Confirm");
+    await wait("!document.body.innerText.includes('Practice press')");
     await wait("!!navigator.serviceWorker.controller");
     const { installabilityErrors } = await send("Page.getInstallabilityErrors");
     assert.deepEqual(installabilityErrors, [], "Chromium installability checks");
-    const entries = await evaluate("(async()=>{const c=await caches.open((await caches.keys()).find(k=>k.startsWith('gymtracker-shell-')));return (await c.keys()).map(r=>r.url)})()");
-    assert.ok(entries.length > 4 && entries.every(e => !e.includes("/api/")));
+    const entries = await evaluate(
+        "(async()=>{const c=await caches.open((await caches.keys()).find(k=>k.startsWith('gymtracker-shell-')));return (await c.keys()).map(r=>r.url)})()",
+    );
+    assert.ok(entries.length > 4 && entries.every((e) => !e.includes("/api/")));
     // Keep the running release until its last tab closes, then open the new cached shell offline.
     nextRelease = true;
-    await evaluate("(async()=>{const reg=await navigator.serviceWorker.ready;await reg.update();return true})()");
+    await evaluate(
+        "(async()=>{const reg=await navigator.serviceWorker.ready;await reg.update();return true})()",
+    );
     await waitAsync("navigator.serviceWorker.getRegistration().then(r=>!!r.waiting)");
     assert.ok(await evaluate("caches.has(" + JSON.stringify(originalCache) + ")"));
-    await evaluate("location.replace('about:blank')");
+    await send("Page.navigate", { url: "about:blank" });
     await wait("location.href === 'about:blank'");
     // Wait outside scope until activation finishes before starting another controlled client.
-    const activationTimer = setTimeout(() => activation.reject(Error("Waiting worker failed to activate")), 15000);
-    try { await activation.promise; } finally { clearTimeout(activationTimer); }
+    const activationTimer = setTimeout(
+        () => activation.reject(Error("Waiting worker failed to activate")),
+        15000,
+    );
+    try {
+        await activation.promise;
+    } finally {
+        clearTimeout(activationTimer);
+    }
     await send("Page.navigate", { url: url + "/history" });
     await wait("location.pathname === '/history' && !!navigator.serviceWorker?.controller");
     await waitAsync("caches.has(" + JSON.stringify(originalCache) + ").then(exists=>!exists)");
     assert.ok(await evaluate("caches.has(" + JSON.stringify(updatedCache) + ")"));
     await send("Network.enable");
-    await send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+    await send("Network.emulateNetworkConditions", {
+        offline: true,
+        latency: 0,
+        downloadThroughput: 0,
+        uploadThroughput: 0,
+    });
     await send("Page.reload");
-    await has("Unlock GymTracker");
-    await has("Enter your 4-digit PIN");
+    await has("Continue with Google");
+    await has("Your journal is private");
     assert.equal(await evaluate("document.documentElement.dataset.theme"), "dark");
 });
