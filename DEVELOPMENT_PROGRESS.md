@@ -1,8 +1,8 @@
 # GymTracker development progress
 
-## Phase 13 — frontend integration in review preparation
+## Phase 13 — frontend integration closed
 
-The feature branch connects the V2 session, setup, scheduling, exercise, workout, analytics and guided AI APIs. See the [stage checklist, evidence and open items](docs/v2/13-FRONTEND.md). No V1 rollout or data migration. Merge approval and post-merge development verification are pending.
+[PR #18](https://github.com/vivekchanne06-web/GymTracker/pull/18) merged into develop/v2 at 3a7e82a. Both hosted workflows and post-merge development checks passed. All 12 development collections matched across the read-only smoke test. See the [verification record and remaining release checks](docs/v2/13-FRONTEND.md#post-merge-verification). No migration or public deployment.
 
 Earlier entries are dated V1 and V2 implementation/design records. See the [Phase 06 verification record](#phase-06--progress-and-analytics) for the latest backend status.
 
