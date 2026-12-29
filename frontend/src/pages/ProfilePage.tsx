@@ -1,5 +1,6 @@
 import Settings from "../features/Settings";
 import ThemeSwitcher from "../components/common/ThemeSwitcher";
+import { Initials } from "../components/ui/Kit";
 import { useTheme } from "../hooks/useTheme";
 import { Link } from "react-router-dom";
 import { useState } from "react";
@@ -59,7 +60,10 @@ export default function ProfilePage() {
                 <Link className="tap" to="/measurements">
                     Body Measurements
                 </Link>
-                <ThemeSwitcher theme={theme} onChange={setTheme} />
+                <div className="panel appearance-panel">
+                    <h2>Appearance</h2>
+                    <ThemeSwitcher theme={theme} onChange={setTheme} />
+                </div>
 
                 <div className="flex flex-wrap items-center gap-3">
                     <Button
@@ -112,7 +116,10 @@ export default function ProfilePage() {
 
             {profile && (
                 <section className="space-y-3 rounded-card bg-surface p-4">
-                    <h2 className="text-xl font-bold">{profile.name}</h2>
+                    <h2 className="row13 text-xl font-bold">
+                        <Initials name={profile.name} />
+                        {profile.name}
+                    </h2>
 
                     <p>Date of birth: {formatDate(profile.dateOfBirth)}</p>
 

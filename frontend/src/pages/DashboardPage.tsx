@@ -1,16 +1,22 @@
+import { Ellipsis, Play, Sparkles, Dumbbell, Check, Moon, TrendingUp } from "lucide-react";
+import { Muscles } from "../features/Body";
+import Sheet from "../components/ui/Sheet";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { request, useRead, useAction } from "../api/client";
 import { State } from "../components/ui/Kit";
 import type { IDashboard } from "../types/dashboard.types";
 import { confirmAction } from "../utils/confirm";
-import { weekOf } from "../utils/week";
+import { dayStatus, weekOf } from "../utils/week";
 export default function DashboardPage({ entry = false }: { entry?: boolean }) {
     const q = useRead<IDashboard & { activeProgram?: { name: string } }>("/dashboard"),
         a = useAction(),
         navigate = useNavigate();
     const todaySession = useRead<{ session?: { status: string; rescheduledTo?: string } }>("/calendar/today");
-    const [month, toggle] = useState(false);
+    const [options, showOptions] = useState(false);
+    const schedule = useRead<{ date: string; day: { name: string } }>(
+        entry ? null : "/workout-plans/schedule/next",
+    );
     const programs = useRead<
         { _id: string; name: string; isDraft: boolean; days: { _id: string; name: string }[] }[]
     >(entry ? "/workout-plans/programs" : null);
@@ -25,17 +31,44 @@ export default function DashboardPage({ entry = false }: { entry?: boolean }) {
         activeProgram,
     } = q.data;
     const days = weekOf(today.date),
-        monthStart = today.date.slice(0, 8) + "01",
-        monthDays = Array.from(
-            {
-                length: new Date(
-                    Date.UTC(Number(today.date.slice(0, 4)), Number(today.date.slice(5, 7)), 0),
-                ).getUTCDate(),
-            },
-            (_, i) => monthStart.slice(0, 8) + String(i + 1).padStart(2, "0"),
-        ),
-        count = attendance.calendar.filter((d) => days.includes(d.date) && d.status === "Completed").length,
-        target = profile?.trainingDaysPerWeek;
+        daily = q.data.analytics.workouts.daily,
+        week = daily.filter((d) => days.includes(d.period)),
+        count = week.filter((d) => d.completed > 0).length,
+        trained = week.filter((d) => d.trainingDays > 0).length,
+        target = profile?.trainingDaysPerWeek,
+        loads = week.flatMap((d) => (d.volumeKgReps == null ? [] : [d.volumeKgReps])),
+        volume = loads.length ? loads.reduce((sum, v) => sum + v, 0) : null,
+        latest = daily.filter((d) => d.workingSets > 0).slice(-5),
+        peak = Math.max(1, ...latest.map((d) => d.workingSets));
+    const statusFor = (date: string) =>
+        dayStatus(
+            q.data?.analytics.consistency.calendar.find((d) => d.date === date),
+            attendance.calendar.find((d) => d.date === date)?.status ??
+                (date === schedule.data?.date ? "Scheduled" : undefined),
+        );
+    const strength = q.data.analytics.exerciseTrends
+        .filter((item) => item.latest?.kg != null && item.latest.reps != null)
+        .sort((a, b) => (b.latest?.date ?? "").localeCompare(a.latest?.date ?? ""))[0];
+    const rest = !active && today.status === "Rest Day";
+    function changeDay(date?: string) {
+        showOptions(false);
+        a.run(async () => {
+            if (
+                !(await confirmAction(
+                    date ? "Move today’s workout to " + date + "?" : "Skip today’s workout?",
+                ))
+            )
+                return;
+            await request(
+                "/workouts/skip",
+                "POST",
+                date ? { action: "reschedule", rescheduledTo: date } : {},
+            );
+            q.reload();
+            todaySession.reload();
+            schedule.reload();
+        });
+    }
     const start = (mode: string, programId?: string, workoutDayId?: string) =>
         a.run(async () => {
             if (!active) await request("/workouts/start", "POST", { mode, programId, workoutDayId });
@@ -44,194 +77,332 @@ export default function DashboardPage({ entry = false }: { entry?: boolean }) {
         });
     return (
         <div className="stack">
-            <h1>{entry ? "Workout" : "Hello, " + profile?.name?.split(" ")[0]}</h1>
+            <h1>{entry ? "Ready to train?" : "Hello, " + (profile?.name?.split(" ")[0] || "athlete")}</h1>
             {!entry && (
-                <section className="panel">
-                    <div className="between">
-                        <button aria-expanded={month} onClick={() => toggle(!month)}>
-                            {new Date(today.date + "T12:00").toLocaleDateString("en", {
-                                month: "long",
-                                year: "numeric",
-                            })}{" "}
-                            {month ? "−" : "+"}
-                        </button>
-                        <Link className="tap" to="/calendar">
-                            Calendar
-                        </Link>
-                    </div>
-                    <div className="week13">
-                        {(month ? monthDays : days).map((date) => {
-                            const status = attendance.calendar.find((d) => d.date === date)?.status;
-                            return (
-                                <div
-                                    key={date}
-                                    style={
-                                        month && date === monthStart
-                                            ? { gridColumnStart: weekOf(date).indexOf(date) + 1 }
-                                            : undefined
-                                    }
-                                    aria-current={date === today.date ? "date" : undefined}
-                                    title={status}
-                                >
-                                    <span>
-                                        {new Date(date + "T12:00").toLocaleDateString("en", {
-                                            weekday: "short",
-                                        })}
-                                    </span>
-                                    <b>{Number(date.slice(-2))}</b>
-                                    <span aria-label={status}>
-                                        {status === "Completed"
-                                            ? "✓"
-                                            : status === "Skipped"
-                                              ? "×"
-                                              : status === "Partially Completed"
-                                                ? "½"
-                                                : "·"}
-                                    </span>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-            )}
-            <div className="photo13">
-                <strong>
-                    {active?.pausedAt
-                        ? "Paused"
-                        : todaySession.data?.session?.rescheduledTo
-                          ? "Moved to " + todaySession.data.session.rescheduledTo
-                          : todaySession.data?.session?.status || today.status}{" "}
-                    · {activeProgram?.name || "Today"}
-                </strong>
-                <h2>
-                    {active?.split ||
-                        (today.canStartWorkout ? next?.name || "No active program" : today.status)}
-                </h2>
-                {(active || (today.canStartWorkout && next)) && (
-                    <span>
-                        {(active || next)?.exercises.length}{" "}
-                        {(active || next)?.exercises.length === 1 ? "exercise" : "exercises"}
-                    </span>
-                )}
-            </div>
-            <State query={a} />
-            {active || (today.canStartWorkout && next) ? (
-                <button className="cta" disabled={a.busy} onClick={() => start("scheduled")}>
-                    {active ? "Resume Workout" : "Start Workout"}
-                </button>
-            ) : (
-                <Link className="cta" to="/plans">
-                    {activeProgram ? "View schedule" : "Choose a program"}
+                <Link to="/calendar" className="week13">
+                    <span className="sr-only">Open training calendar </span>
+                    {days.map((date) => {
+                        const status = statusFor(date);
+                        return (
+                            <div
+                                key={date}
+                                aria-current={date === today.date ? "date" : undefined}
+                                title={status}
+                                data-status={status}
+                            >
+                                <span>
+                                    {new Date(date + "T12:00").toLocaleDateString("en", { weekday: "short" })}
+                                </span>
+                                <b>{Number(date.slice(-2))}</b>
+                                <span className="sr-only"> {status || "No entry"}. </span>
+                                <span aria-hidden>
+                                    {status === "Completed"
+                                        ? "✓"
+                                        : status?.includes("Skipped")
+                                          ? "×"
+                                          : status === "Partially Completed"
+                                            ? "½"
+                                            : status === "Rescheduled"
+                                              ? "↗"
+                                              : status === "Rest Day"
+                                                ? "–"
+                                                : status
+                                                  ? "•"
+                                                  : ""}
+                                </span>
+                            </div>
+                        );
+                    })}
                 </Link>
             )}
-            {entry && !active && (
-                <>
-                    <button onClick={() => start("freestyle")}>Start freestyle</button>
-                    <button onClick={() => start("unscheduled")}>Start unscheduled</button>
-                    <State query={programs} />
-                    {programs.data?.some((p) => !p.isDraft) && (
-                        <details className="panel">
-                            <summary>Train a different day</summary>
-                            {programs.data
-                                .filter((p) => !p.isDraft)
-                                .map((p) => (
-                                    <div key={p._id} className="stack">
-                                        <b>{p.name}</b>
-                                        {p.days.map((d) => (
-                                            <button
-                                                key={d._id}
-                                                disabled={a.busy}
-                                                onClick={() => start("unscheduled", p._id, d._id)}
-                                            >
-                                                {d.name}
-                                            </button>
-                                        ))}
-                                    </div>
-                                ))}
-                        </details>
+            <div className={entry ? "stack" : "today-grid"}>
+                <div className="stack">
+                    <div className="photo13" data-rest={rest}>
+                        <strong className="row13">
+                            {rest ? <Moon size={16} /> : <Dumbbell size={16} />}
+                            {active?.pausedAt
+                                ? "Paused"
+                                : todaySession.data?.session?.rescheduledTo
+                                  ? "Moved to " + todaySession.data.session.rescheduledTo
+                                  : active
+                                    ? "In progress"
+                                    : today.canStartWorkout
+                                      ? "Today’s workout"
+                                      : todaySession.data?.session?.status || today.status}{" "}
+                            {activeProgram && " · " + activeProgram.name}
+                        </strong>
+                        <h2>
+                            {active?.split ||
+                                (today.canStartWorkout
+                                    ? next?.name || "No active program"
+                                    : today.status === "Rest Day"
+                                      ? "Time to recover"
+                                      : today.status === "Completed"
+                                        ? "Workout complete"
+                                        : today.status)}
+                        </h2>
+                        {rest && schedule.data && (
+                            <span>
+                                Next · {schedule.data.day.name} on {schedule.data.date}
+                            </span>
+                        )}
+                        {(active || (today.canStartWorkout && next)) && (
+                            <span>
+                                {(active || next)?.exercises.length}{" "}
+                                {(active || next)?.exercises.length === 1 ? "exercise" : "exercises"}
+                            </span>
+                        )}
+                        <div className="row13 hero-actions">
+                            {active || (today.canStartWorkout && next) ? (
+                                <button className="cta" disabled={a.busy} onClick={() => start("scheduled")}>
+                                    <Play size={15} fill="currentColor" />
+                                    {active ? "Resume Workout" : "Start Workout"}
+                                </button>
+                            ) : (
+                                <Link className="cta" to="/plans">
+                                    {activeProgram ? "View schedule" : "Choose a program"}
+                                </Link>
+                            )}
+                            {today.canSkipWorkout && next && (
+                                <button aria-label="Workout options" onClick={() => showOptions(true)}>
+                                    <Ellipsis />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <State query={a} />
+                    {options && (
+                        <Sheet title="Workout options" onClose={() => showOptions(false)}>
+                            <div className="stack">
+                                {activeProgram && (
+                                    <form
+                                        className="fields"
+                                        onSubmit={(event) => {
+                                            event.preventDefault();
+                                            changeDay(String(new FormData(event.currentTarget).get("date")));
+                                        }}
+                                    >
+                                        <label>
+                                            Move to a training day within 30 days
+                                            <input name="date" type="date" required min={today.date} />
+                                        </label>
+                                        <button className="cta">Reschedule</button>
+                                    </form>
+                                )}
+                                <button className="text-danger" onClick={() => changeDay()}>
+                                    Skip Workout
+                                </button>
+                                <button onClick={() => showOptions(false)}>Cancel</button>
+                            </div>
+                        </Sheet>
                     )}
-                    <Link className="tap" to="/exercises">
-                        Exercise Library
-                    </Link>
-                </>
-            )}
-            {!active && next && (
-                <details className="panel">
-                    <summary>Preview · {next.name}</summary>
-                    {next.exercises.map((e, i) => (
-                        <p key={i}>
-                            {e.name} · {e.sets} sets
-                        </p>
-                    ))}
-                </details>
-            )}
-            {today.canSkipWorkout && next && (
-                <button
-                    onClick={() =>
-                        a.run(async () => {
-                            if (await confirmAction("Skip today’s workout?")) {
-                                await request("/workouts/skip", "POST", {});
-                                q.reload();
-                            }
-                        })
-                    }
-                >
-                    Skip Workout
-                </button>
-            )}
-            {!entry && (
-                <>
-                    <div className="pair13 space-y-3">
-                        <section className="panel">
-                            <h2>This week</h2>
-                            <div className="row13">
-                                <svg width="96" height="96" viewBox="0 0 100 100" aria-hidden="true">
-                                    <circle
-                                        cx="50"
-                                        cy="50"
-                                        r="40"
-                                        fill="none"
-                                        stroke="var(--color-fill)"
-                                        strokeWidth="10"
-                                    />
-                                    <circle
-                                        cx="50"
-                                        cy="50"
-                                        r="40"
-                                        fill="none"
-                                        stroke="var(--blue)"
-                                        strokeWidth="10"
-                                        pathLength="100"
-                                        strokeDasharray={
-                                            Math.min(100, (count / (target || 7)) * 100) + " 100"
-                                        }
-                                        transform="rotate(-90 50 50)"
-                                    />
-                                </svg>
-                                <strong>
+                    {entry && !active && (
+                        <>
+                            <button onClick={() => start("freestyle")}>Start freestyle</button>
+                            <button onClick={() => start("unscheduled")}>Start unscheduled</button>
+                            <State query={programs} />
+                            {programs.data?.some((p) => !p.isDraft) && (
+                                <details className="panel">
+                                    <summary>Train a different day</summary>
+                                    {programs.data
+                                        .filter((p) => !p.isDraft)
+                                        .map((p) => (
+                                            <div key={p._id} className="stack">
+                                                <b>{p.name}</b>
+                                                {p.days.map((d) => (
+                                                    <button
+                                                        key={d._id}
+                                                        disabled={a.busy}
+                                                        onClick={() => start("unscheduled", p._id, d._id)}
+                                                    >
+                                                        {d.name}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        ))}
+                                </details>
+                            )}
+                            <Link className="tap" to="/exercises">
+                                Exercise Library
+                            </Link>
+                        </>
+                    )}
+                    {!entry && (
+                        <div className="quick-stats">
+                            <div className="panel">
+                                <span>
+                                    <Check />
+                                    This week
+                                </span>
+                                <b>
                                     {count}
-                                    {target ? " / " + target : ""} completed days
-                                </strong>
+                                    {target ? "/" + target : ""}
+                                </b>
+                                <small>Completed days</small>
+                            </div>
+                            <div className="panel">
+                                <span>
+                                    <Dumbbell />
+                                    Training volume
+                                </span>
+                                <b>{volume == null ? "—" : volume.toLocaleString()}</b>
+                                <small>
+                                    {volume == null
+                                        ? "No load recorded"
+                                        : week.some((d) => d.missingVolumeSets)
+                                          ? "Known kg × reps"
+                                          : "kg × reps"}
+                                </small>
+                            </div>
+                        </div>
+                    )}
+                    {!active && next && (
+                        <section className="panel upcoming">
+                            <div className="between">
+                                <h2>{today.canStartWorkout ? "Workout exercises" : "Up next"}</h2>
+                                <Link to="/plans" className="tap">
+                                    Full plan →
+                                </Link>
+                            </div>
+                            {next.exercises.map((e, i) => {
+                                const ex = e.options?.find(
+                                    (o) => o.exerciseSlug === e.selectedExerciseSlug,
+                                )?.exercise;
+                                return (
+                                    <div key={i} className="row13">
+                                        {ex?.primaryMuscles ? (
+                                            <Muscles names={ex.primaryMuscles} size={52} />
+                                        ) : (
+                                            <Dumbbell />
+                                        )}
+                                        <div>
+                                            {ex ? (
+                                                <Link to={"/exercises/" + e.selectedExerciseSlug}>
+                                                    {ex.name}
+                                                </Link>
+                                            ) : (
+                                                e.name
+                                            )}
+                                            <small className="block">{ex?.equipment}</small>
+                                        </div>
+                                        <small>{e.sets} sets</small>
+                                    </div>
+                                );
+                            })}
+                        </section>
+                    )}
+                </div>
+                {!entry && (
+                    <div className="stack">
+                        <section className="panel">
+                            <div className="between">
+                                <h2>Weekly activity</h2>
+                                <Link to="/progress" className="tap">
+                                    Details →
+                                </Link>
+                            </div>
+                            <div className="row13 activity">
+                                {target ? (
+                                    <svg width="116" viewBox="0 0 110 110" aria-hidden>
+                                        {[count, trained].map((value, index) => (
+                                            <g key={index} fill="none" strokeWidth="8">
+                                                <circle
+                                                    cx="55"
+                                                    cy="55"
+                                                    r={49 - index * 12}
+                                                    stroke="var(--sub)"
+                                                />
+                                                <circle
+                                                    cx="55"
+                                                    cy="55"
+                                                    r={49 - index * 12}
+                                                    stroke={index ? "var(--teal)" : "var(--green)"}
+                                                    strokeLinecap={value ? "round" : "butt"}
+                                                    pathLength="100"
+                                                    strokeDasharray={
+                                                        Math.min(100, (value / target) * 100) + " 100"
+                                                    }
+                                                    transform="rotate(-90 55 55)"
+                                                />
+                                            </g>
+                                        ))}
+                                        <text
+                                            x="55"
+                                            y="61"
+                                            textAnchor="middle"
+                                            fontWeight="700"
+                                            fill="currentColor"
+                                        >
+                                            {Math.round((count / target) * 100)}%
+                                        </text>
+                                    </svg>
+                                ) : null}
+                                <div>
+                                    <b>{count} completed</b>
+                                    <br />
+                                    <b>
+                                        {trained} training {trained === 1 ? "day" : "days"}
+                                    </b>
+                                    <br />
+                                    <small>{target ? target + "-day target" : "No weekly target"}</small>
+                                </div>
                             </div>
                         </section>
                         <section className="panel">
-                            <h2>Recent sessions</h2>
-                            {!recentWorkouts.length && <p>Finish a workout to see it here.</p>}
-                            {recentWorkouts.slice(0, 3).map((w) => (
-                                <Link className="tap" key={w._id} to={"/history/" + w._id}>
+                            <h2 className="row13">
+                                <TrendingUp size={20} />
+                                Recent strength
+                            </h2>
+                            {strength?.latest && (
+                                <Link className="between" to={"/exercises/" + strength.slug}>
+                                    <span className="capitalize">{strength.slug.replaceAll("-", " ")}</span>
+                                    <b>
+                                        {strength.latest.kg} kg × {strength.latest.reps} reps
+                                    </b>
+                                </Link>
+                            )}
+                            {latest.length ? (
+                                <div className="strength-bars">
+                                    {latest.map((d) => (
+                                        <div key={d.period}>
+                                            <time dateTime={d.period}>{d.period.slice(5)}</time>
+                                            <progress
+                                                aria-label={d.period + " working sets"}
+                                                max={peak}
+                                                value={d.workingSets}
+                                            />
+                                            {d.workingSets} sets
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p>Log working sets to see your recent training.</p>
+                            )}
+                            {recentWorkouts.slice(0, 2).map((w) => (
+                                <Link key={w._id} to={"/history/" + w._id}>
                                     {w.split} · {w.status}
                                 </Link>
                             ))}
                             <Link className="tap" to="/history">
-                                Workout history
+                                Workout history →
                             </Link>
                         </section>
+                        <Link className="panel insight" to="/coach">
+                            <h2 className="row13">
+                                <Sparkles size={20} />
+                                AI Coach
+                            </h2>
+                            {!latest.length
+                                ? "Record workouts to give Coach more context →"
+                                : target && trained >= target
+                                  ? "You’ve reached your weekly training goal. Explore recovery →"
+                                  : "Your last training day included " +
+                                    latest.at(-1)?.workingSets +
+                                    " working sets. Review your workload →"}
+                        </Link>
                     </div>
-                    <Link className="tap" to="/coach">
-                        Explore Coach questions →
-                    </Link>
-                </>
-            )}
+                )}
+            </div>
         </div>
     );
 }

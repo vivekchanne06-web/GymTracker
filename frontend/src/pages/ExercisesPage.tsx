@@ -240,7 +240,8 @@ function Library({ select, alternatives }: Options) {
             </form>
             <State query={q} />
             {q.response && <p>Total exercises: {q.response.pagination?.total ?? q.data?.length}</p>}
-            <section className="panel">
+            <section className="panel catalog">
+                {q.data?.length === 0 && <p>No matches. Try a different name or remove a filter.</p>}
                 {q.data?.map((e) => (
                     <div key={e.slug} className="between">
                         <div className="row13">

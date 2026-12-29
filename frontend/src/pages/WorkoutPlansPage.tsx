@@ -33,7 +33,7 @@ export function Days({ days }: { days: Day[] }) {
     return (
         <>
             {days.map((day, i) => (
-                <details key={i}>
+                <details className="program-day" key={i}>
                     <summary>
                         {day.name} · {day.exercises.length}{" "}
                         {day.exercises.length === 1 ? "exercise" : "exercises"}
@@ -68,6 +68,7 @@ function Builder({ initial, close }: { initial: Program; close: (saved: boolean)
     }
     return (
         <div className="fields panel">
+            <progress aria-label="Program builder" max="3" value={step + 1} className="w-full" />
             <h2>{["Name your program", "Build workout days", "Set your schedule"][step]}</h2>
             {step === 0 && (
                 <label>
@@ -326,9 +327,9 @@ export default function Plans() {
             />
         );
     return (
-        <div className="stack">
+        <div className="stack programs">
             <div className="between">
-                <h1>Plan</h1>
+                <h1>Your training plan</h1>
                 <Link className="tap" to="/exercises">
                     Exercise Library
                 </Link>
@@ -363,42 +364,54 @@ export default function Plans() {
                     <h2>
                         {current.data?.date} · {current.data?.status}
                     </h2>
+                    <Link to="/profile" className="tap">
+                        Edit rest days in Profile →
+                    </Link>
                     <p>Fixed rest days · {current.data?.restDays.map((i) => week[i]).join(", ") || "None"}</p>
                     <State query={next} />
                     <p>Next projection · {next.data ? next.data.date + " " + next.data.day.name : "None"}</p>
                     {current.data?.rescheduledWorkout && (
                         <p>Rescheduled to {current.data.rescheduledWorkout.date}</p>
                     )}
-                    <form
-                        className="fields"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            act(
-                                "/workouts/skip",
-                                "POST",
-                                {
-                                    action: "reschedule",
-                                    rescheduledTo: new FormData(e.currentTarget).get("date"),
-                                },
-                                "Move today’s workout?",
-                            );
-                        }}
-                    >
-                        <label>
-                            New date within 30 days
-                            <input name="date" type="date" required />
-                        </label>
-                        <button>Reschedule today</button>
-                    </form>
-                    <button onClick={() => act("/workouts/skip", "POST", {}, "Skip today’s workout?")}>
-                        Skip today
-                    </button>
+                    <details>
+                        <summary>Workout options</summary>
+                        <form
+                            className="fields"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                act(
+                                    "/workouts/skip",
+                                    "POST",
+                                    {
+                                        action: "reschedule",
+                                        rescheduledTo: new FormData(e.currentTarget).get("date"),
+                                    },
+                                    "Move today’s workout?",
+                                );
+                            }}
+                        >
+                            <label>
+                                New date within 30 days
+                                <input name="date" type="date" required />
+                            </label>
+                            <button>Reschedule today</button>
+                        </form>
+                        <button onClick={() => act("/workouts/skip", "POST", {}, "Skip today’s workout?")}>
+                            Skip today
+                        </button>
+                    </details>
                 </section>
             ) : (
                 <>
                     <State query={q} />
                     {!q.data?.length && !q.loading && (
-                        <p>No programs yet. Start from a template or create your own.</p>
+                        <div className="photo13">
+                            <strong>Start training</strong>
+                            <h2>Choose your split</h2>
+                            <button className="cta" onClick={() => show("Templates")}>
+                                Browse templates
+                            </button>
+                        </div>
                     )}
                     {q.data
                         ?.slice()
