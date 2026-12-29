@@ -1,5 +1,9 @@
 # Phase 13 | Frontend integration
 
+## Phase 13.1 update
+
+See [Athletic Hybrid 2.0](13.1-DESIGN-SYSTEM.md) for current components, local assets, appearance, responsive layouts and verification. The following audit documents the original Phase 13 checkpoint.
+
 ## Audit and integration matrix
 
 Baseline 5dacb80 includes ebc2364. Both npm locks were present. The browser still expected PIN login, a fixed time zone, legacy numbered plans and required body weight. Its overflow menu, color overrides and heading sizes were inconsistent with the V2 brief. React Router, Axios, native dialogs, Recharts, journal drafts and timestamp timer logic were reusable. Existing legacy workout reads are still available through the authenticated backend.
