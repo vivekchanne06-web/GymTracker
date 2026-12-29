@@ -1,8 +1,8 @@
 # GymTracker development progress
 
-## Phase 14 — offline storage and synchronization in review
+## Phase 14 — offline storage and synchronization closed for development
 
-Implemented an owner-scoped IndexedDB journal, cached training reads, durable workout replay, revision conflict review, authentication recovery and MongoDB operation receipts. [Verification and limitations](docs/v2/14-OFFLINE-SYNCHRONIZATION.md) include synthetic Chromium outage tests and coverage. Physical-device validation and post-merge checks remain open. No migration or public deployment.
+[PR #21](https://github.com/vivekchanne06-web/GymTracker/pull/21) merged into develop/v2 at 435690b on 29 December 2026. Both hosted checks passed, including 1,470 backend tests, 15 frontend tests and the Chromium offline recovery journey. Local retrieval and AI regression checks passed. Readiness checks passed and all 12 development collections matched. See the [post-merge record](docs/v2/14-OFFLINE-SYNCHRONIZATION.md#post-merge-verification) for the browser diagnostic, coverage and remaining physical-device checks. No migration or public deployment.
 
 ## Phase 13.1 — premium UI closed for development
 

@@ -46,4 +46,21 @@ Used disposable MongoDB instances, synthetic accounts, an isolated Chromium prof
 - AI regression passed 680 tests. Frontend unit tests passed 15 tests including upgrade, transaction failure, stale concurrent writer, ownership, expiration and offline completion. ESLint and production and E2E builds passed.
 - Chromium exercised an offline scheduled start, set substitution, edits and timer recovery after clearing tab storage and leaving the origin, offline completion, a dropped successful finish response and unique history. A freestyle session started online and finished offline. A pending workout survived an update with upload failures, offline reload, cookie removal, lockout and reauthentication.
 - API integration covered competing starts, concurrent retries, repeated completion, changed payload, stale revisions, missing records, unavailable exercise, changed schedule, second session history and next-day rotation.
-- Browser emulation and separate authenticated API sessions are not physical-device verification. Installed PWA relaunch, operating-system termination, real multi-device operation, private browser limits and storage eviction still need device testing. Hosted CI and merge approval are tracked on the PR.
+- Browser emulation and separate authenticated API sessions are not physical-device verification. Installed PWA relaunch, operating-system termination, real multi-device operation, private browser limits and storage eviction still need device testing.
+
+## Post-merge verification
+
+On 29 December 2026, [PR #21](https://github.com/vivekchanne06-web/GymTracker/pull/21) merged into `develop/v2` at [435690b](https://github.com/vivekchanne06-web/GymTracker/commit/435690ba038beaf396b54f656baa2f20349923ca). Its Git tree matched approved head `60ae601` exactly.
+
+| Check on the merge | Result |
+| --- | --- |
+| [Backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/52513263790) | Passed 1,470 tests in 79 files. Coverage was 93.60% statements, 89.42% branches, 97.74% functions and 95.18% lines. |
+| [Frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/52513263811) | Passed lint, 15 tests, production and E2E builds and the Chromium journey. The synthetic mobile dashboard scored 98 performance, 100 accessibility, 96 best practices and 92 SEO. |
+| Local builds and tests | Backend build and TypeScript including tests, frontend lint, 15 tests, both frontend builds and the isolated Chrome journey passed. Retrieval evaluation and the overlapping 680-test AI regression subset passed. |
+| Offline recovery and replay | Chrome passed cached scheduled start, offline edits, navigation and reload recovery, interrupted finish replay with one completed record, freestyle completion, worker update with pending data, expired authentication and same-account recovery. |
+
+The loopback server returned 200 for health and 401 without credentials for session, dashboard, active workout, scheduled preview, history, exercises, Coach questions, measurements and workout start. All ten responses included `Cache-Control: no-store`. Ownership, program and session index readiness checks passed. Before and after comparisons of raw documents ordered by ID matched across all 12 collections in `gymtracker_v2_dev`. No migrations or index writes ran.
+
+The first local post-merge Chrome run logged one `Unexpected API error GET` while all assertions passed. Two further runs with diagnostic logging passed without reproducing the message. It was absent from the hosted frontend log. The endpoint and cause remain unconfirmed.
+
+Phase 14 is closed for development. The physical-device checks above remain open. No public deployment or Phase 15 work was performed.
