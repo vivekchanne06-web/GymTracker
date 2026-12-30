@@ -34,4 +34,16 @@ Only today's manual summary and goals use the existing owner-scoped IndexedDB ca
 
 Activity could contextualize training consistency but missing steps cannot establish rest or readiness. No activity records, goals or derived summaries enter AI prompts, retrieval, recommendations or telemetry. Any future external processing needs separate policy review and consent.
 
-No migration or backfill. Verification uses temporary MongoDB instances. Before starting against gymtracker_v2_dev, back it up privately and verify the archive before Mongoose creates the collection and index. No development or production database changes were applied during implementation.
+## Database setup
+
+V2 disables automatic collection and index creation. Before enabling activity on a fresh development database, verify a private backup and explicitly run DailyActivity.createIndexes() on the guarded V2 connection. Check for a unique index on { userId: 1, localDate: -1, source: 1 } before accepting writes. No backfill is required.
+
+## Post-merge verification
+
+[PR #22](https://github.com/vivekchanne06-web/GymTracker/pull/22) merged into develop/v2 at 82e3d5a on 30 December 2026. Its file tree matched the approved ff2e740.
+
+- [Backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/52689046765) passed 1,475 tests in 80 files. Coverage reached 93.59% statements, 89.43% branches, 97.76% functions and 95.19% lines.
+- [Frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/runs/52689046852) passed including Chromium and the dashboard audit. Local backend build, test type checks, five activity tests, frontend lint, 15 frontend tests, production and E2E builds and Chromium activity and offline recovery passed. The 680-test AI subset also passed on the identical feature tree before merge.
+- A private backup of gymtracker_v2_dev was restored to an isolated MongoDB instance after an initial restore timeout. Raw document comparisons ordered by ID and index names matched for all 12 original collections before and after explicitly creating the dailyactivities unique index. The new collection contained zero records.
+- Ownership, program, session and activity index checks passed. Loopback health returned 200. Eight private GET requests including activity history and today returned 401 without credentials. All nine responses had no-store cache control. The 13 collections matched across the final checks.
+- Login scopes remain openid, email and profile. Google Health remains disabled. No live provider test, production change or deployment.
