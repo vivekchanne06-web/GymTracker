@@ -1,5 +1,9 @@
 # GymTracker development progress
 
+## Phase 15 — manual activity ready for review
+
+[Health and activity](docs/v2/15-HEALTH-ACTIVITY-INTEGRATION.md) adds owner-scoped daily totals, goals, trends and a read-only offline summary. Provider access and assessment costs remain unverified. No external sync, database rollout or public deployment.
+
 ## Phase 14 — offline storage and synchronization closed for development
 
 [PR #21](https://github.com/vivekchanne06-web/GymTracker/pull/21) merged into develop/v2 at 435690b on 29 December 2026. Both hosted checks passed, including 1,470 backend tests, 15 frontend tests and the Chromium offline recovery journey. Local retrieval and AI regression checks passed. Readiness checks passed and all 12 development collections matched. See the [post-merge record](docs/v2/14-OFFLINE-SYNCHRONIZATION.md#post-merge-verification) for the browser diagnostic, coverage and remaining physical-device checks. No migration or public deployment.

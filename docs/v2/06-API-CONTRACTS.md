@@ -727,3 +727,11 @@ Authenticated GET /api/v1/workouts/preview returns the scheduled day, exercise s
 Workout start and edit requests accept an optional sync object with owner, workout (24 lowercase hex characters), id (operation UUID), at (epoch milliseconds) and plan (scheduled starts only). Start requires mode and Idempotency-Key equal to the workout ID. Edits require the original version. The server validates event time, account and expected revision, and returns the current workout for a matching replay. Reusing the ID with different request content within that workout conflicts. Existing clients can omit sync. HTTP 401 locks access, 403 rejects foreign ownership, 400 reports invalid commands and 404 or 409 can require reconciliation.
 
 See [offline synchronization](14-OFFLINE-SYNCHRONIZATION.md).
+
+## Phase 15 activity
+
+Authenticated /api/v1/activity routes use existing CSRF and no-store policies. Writes share a 30/minute owner limit in addition to API limits.
+
+- GET /today returns today, timezone, start, end, goals and days (manual only). GET / accepts optional end=YYYY-MM-DD and returns the last 30 civil days through that date, newest first. Unrecorded days are omitted.
+- PUT /manual/YYYY-MM-DD replaces one day from 1900 through today. Supply at least one integer field, steps (0–500000), distanceMeters (0–1000000), activeMinutes (0–1440). Omission clears a field. DELETE on the same path removes the manual day.
+- PUT /goals replaces optional positive targets with the same upper limits. An empty object clears all. Writes return success. Invalid fields or dates return 400 and throttling returns 429.
