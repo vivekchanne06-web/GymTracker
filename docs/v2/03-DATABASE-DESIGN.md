@@ -780,3 +780,7 @@ See [offline synchronization](14-OFFLINE-SYNCHRONIZATION.md).
 ## Phase 15 activity
 
 dailyactivities has a unique compound index on userId ascending, localDate descending and source ascending. Only manual rows are accepted. Each stores its original timezone, optional integer steps, distanceMeters and activeMinutes, and timestamps. User.activityGoals is optional and excluded from ordinary queries. Account deletion removes both. No provider collection or raw samples. See [Phase 15](15-HEALTH-ACTIVITY-INTEGRATION.md) before first use.
+
+## Phase 16 controls
+
+The V2 server selects gymtracker_v2_prod only in production with the restricted SRV configuration. Development utilities remain pinned to gymtracker_v2_dev. Startup now explicitly creates Coach entry unique/owner/TTL, generation expiry and manual activity unique indexes with autoIndex off. Review existing duplicates and index definitions before rollout. No live migration performed. See [recovery and retention](16-PRODUCTION-SECURITY-PRIVACY.md).

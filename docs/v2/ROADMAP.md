@@ -85,3 +85,5 @@ Each chat must review the existing codebase and V2 documentation before implemen
 - Phase 15 — [Health and activity](15-HEALTH-ACTIVITY-INTEGRATION.md#post-merge-verification) closed for development after PR #22 at 82e3d5a. Manual totals, goals and trends are available. Google Health remains disabled.
 
 Original design-roadmap numbering above is preserved for reference; use execution numbers when planning the next phase.
+
+- Phase 16 — [Production security and privacy](16-PRODUCTION-SECURITY-PRIVACY.md). Feature review pending. Public launch and policy approval remain separate decisions.

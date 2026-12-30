@@ -314,3 +314,7 @@ Owner-only fitness export selects profile and account details, programs, measure
 
 ## Evaluation requirements
 Block release on any privacy, consent, injection disclosure, fabricated performance or safety failure. Keep [live evaluation](12-AI-EVALS.md) synthetic and quota reserved. Store no credentials, private prompts or raw provider errors.
+
+## Phase 16 verification
+
+[Threat model, owner boundaries, monitoring and launch gates](16-PRODUCTION-SECURITY-PRIVACY.md) supersede earlier production assumptions. Require a single verified ingress, one writer process, validated indexes, tested recovery and approved privacy notices. Preserve owner-scoped sync, explicit inference consent and disabled Google Health.

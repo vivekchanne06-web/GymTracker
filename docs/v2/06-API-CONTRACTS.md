@@ -735,3 +735,9 @@ Authenticated /api/v1/activity routes use existing CSRF and no-store policies. W
 - GET /today returns today, timezone, start, end, goals and days (manual only). GET / accepts optional end=YYYY-MM-DD and returns the last 30 civil days through that date, newest first. Unrecorded days are omitted.
 - PUT /manual/YYYY-MM-DD replaces one day from 1900 through today. Supply at least one integer field, steps (0–500000), distanceMeters (0–1000000), activeMinutes (0–1440). Omission clears a field. DELETE on the same path removes the manual day.
 - PUT /goals replaces optional positive targets with the same upper limits. An empty object clears all. Writes return success. Invalid fields or dates return 400 and throttling returns 429.
+
+## Phase 16
+
+GET /api/v1/account/export/:section returns private JSON data.entries and data.nextCursor. Sections are profile (includes consent and activity goals), measurements, programs, exercises, workouts, recommendations, activity and coach (completed, unexpired results). Supply only the opaque cursor from the preceding page. Up to 20 entries per page with a soft 4 MiB boundary and 60 pages per account per minute. The download is not a point-in-time snapshot. No authentication material or workout retry receipts. Protect downloaded files.
+
+Send only editable fields. Invalid owner, operator and profile keys return 400. DELETE /api/v1/account requires exactly {"confirmation":"DELETE"} and login within 15 minutes. Retry 409 after writes finish. Session idle limit seven days, absolute limit 30 days. Sync and export first. /ready returns 503 before readiness. Use X-Request-ID for support.

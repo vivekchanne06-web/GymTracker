@@ -1006,3 +1006,7 @@ Built as a personal fitness journal and a practical full-stack engineering proje
 
 ## Phase 12 AI evaluations
 See [evaluation gates and results](docs/v2/12-AI-EVALS.md). Run npm run eval:regression from backend. Live probes are opt-in.
+
+### V2 security review
+
+See the [Phase 16 threat model and release gates](docs/v2/16-PRODUCTION-SECURITY-PRIVACY.md), [reporting guidance](SECURITY.md) and [draft notices](frontend/public/privacy.html). The blueprint is for review only. Google Health remains disabled.

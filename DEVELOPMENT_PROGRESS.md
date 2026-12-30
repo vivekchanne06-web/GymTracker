@@ -602,3 +602,7 @@ Full regression passed 1,468 backend tests (+80), with 93.69% statement coverage
 All 16 live HTTP checks passed, covering health, authentication, 36 questions, seven categories, consent grant and revocation, unchanged quota, invalid inputs, deterministic response reuse, history and absence of a coach tools endpoint. No post-merge inference. The pre-merge ordered BSON fingerprint matched all 142 non-quota documents after restart and synthetic cleanup. The full database fingerprint including quota windows also matched immediately before and after smoke tests. The pre-merge total of 146 included four quota windows after live evaluations.
 
 [Evaluation results and open checks](docs/v2/12-AI-EVALS.md) include deferred live recovery and program probes and independent scientific review. Phase closure does not establish public release readiness.
+
+## Phase 16 • Production security and privacy review
+
+Feature branch from d82faca. [Review and outstanding launch gates](docs/v2/16-PRODUCTION-SECURITY-PRIVACY.md). Local coverage run passed 1,482 backend tests in 81 files with 93.42% statement coverage. The AI regression subset passed 680 checks. Frontend passed 16 tests, ESLint, production and E2E builds. Backend build, test-inclusive TypeScript, offline replay and headless Chromium passed. Fixtures used disposable MongoDB and mocked external inference. Both npm audits cleared after targeted patching. Private archive rehearsal matched 12 collection digests and index-name sets. No deployment. Awaiting hosted checks and approval.
