@@ -39,7 +39,7 @@ export const account: RequestHandler = async (req, res) => {
 };
 
 export const removeAccount: RequestHandler = async (req, res) => {
-    if (req.body?.confirmation !== "DELETE") {
+    if (req.body?.confirmation !== "DELETE" || Object.keys(req.body).length !== 1) {
         throw new Error("Invalid account deletion confirmation");
     }
     await deleteAccount(req.auth!);

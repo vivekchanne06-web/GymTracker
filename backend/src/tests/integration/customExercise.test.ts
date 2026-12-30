@@ -120,14 +120,13 @@ describe("Exercise library Phase 03", () => {
 
         await Exercise.create(alt);
 
+        await a.post(path).send({ ...sample, userId: "spoof" }).expect(400);
         const created = (
             await a
                 .post(path)
                 .send({
                     ...sample,
-                    alternatives: [alt.slug],
-                    userId: "spoof",
-                    slug: "spoof"
+                    alternatives: [alt.slug]
                 })
                 .expect(201)
         ).body.data;

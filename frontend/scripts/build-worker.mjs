@@ -5,6 +5,7 @@ const dist = process.argv[2] || "dist";
 const assets = (await readdir(dist + "/assets")).sort().map((name) => "/assets/" + name);
 const files = [
     "/index.html",
+    "/privacy.html",
     "/favicon.svg",
     "/manifest.webmanifest",
     "/icon-192.png",

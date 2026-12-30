@@ -59,6 +59,7 @@ export default function AccessGate({ children }: { children: ReactNode }) {
         return (
             <main className="welcome13 stack">
                 <Welcome />
+                <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy and terms (draft)</a>
                 {location.search.includes("error=") && <p role="alert">Sign-in failed. Please try again.</p>}
                 <State query={session} />
                 <p className="muted">

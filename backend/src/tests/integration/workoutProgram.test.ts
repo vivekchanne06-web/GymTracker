@@ -105,12 +105,8 @@ describe("Workout Program API", () => {
     it("creates and retrieves a user-owned program", async () => {
         const api = client(app);
 
-        const response = await api
-            .post(path)
-            .send({
-                ...programInput(),
-                userId: new Types.ObjectId().toString()
-            })
+        await api.post(path).send({ ...programInput(), userId: new Types.ObjectId().toString() }).expect(400);
+        const response = await api.post(path).send(programInput())
             .expect(201);
 
         const program = response.body.data;

@@ -74,6 +74,7 @@ const channel =
 if (channel)
     channel.onmessage = (e) => {
         if (owner && e.data !== owner) {
+            drafts = {};
             owner = "";
             window.dispatchEvent(new Event("gymtracker:locked"));
         } else changed();
@@ -94,12 +95,14 @@ export async function identify(user: string, expiresAt: string) {
     await tx.done;
     channel?.postMessage(user);
 }
-export async function lockJournal() {
+export async function lockJournal(erase = false) {
+    drafts = {};
     const user = owner;
     owner = "";
     if (!user) return;
     channel?.postMessage("");
-    const tx = (await database()).transaction(["context", "cache"], "readwrite");
+    const tx = (await database()).transaction(["context", "cache", "journal"], "readwrite");
+    if (erase) await tx.objectStore("journal").delete(user);
     const account = tx.objectStore("context");
     if ((await account.get("current"))?.owner === user) await account.delete("current");
     const cache = tx.objectStore("cache");

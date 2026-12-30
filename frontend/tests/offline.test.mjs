@@ -91,3 +91,19 @@ test("offline edits, concurrent writers, recovery, atomic write failure and acco
     await assert.rejects(reopen);
     await assert.rejects(journal("alice", (j) => j));
 });
+
+test("confirmed erasure removes only the deleted journal and cache", async () => {
+    await lockJournal();
+    await identify("keep", expiry());
+    await journal("keep", j => { j.last = 42 }, true);
+    await lockJournal();
+    await identify("delete", expiry());
+    await journal("delete", j => { j.last = 99 }, true);
+    await remember("delete", "/dashboard", { private: true });
+    await lockJournal(true);
+    const db = await database();
+    assert.equal(await db.get("journal", "delete"), undefined);
+    assert.equal(await db.get("cache", ["delete", "/dashboard"]), undefined);
+    assert.equal((await db.get("journal", "keep")).last, 42);
+    await assert.rejects(reopen);
+});

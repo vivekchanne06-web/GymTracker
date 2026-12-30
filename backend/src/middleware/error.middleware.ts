@@ -112,6 +112,11 @@ export const errorHandler: ErrorRequestHandler = (
         message = "Request body too large";
     }
 
+    else if (error?.type === "encoding.unsupported" || error?.type === "charset.unsupported") {
+        statusCode = 415;
+        message = "Unsupported request encoding";
+    }
+
     // Handle existing service errors
     else if (error instanceof Error) {
 

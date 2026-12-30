@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: gymtracker
+    name: gymtracker-v2
     runtime: node
     plan: free
 
@@ -8,8 +8,8 @@ services:
 
     startCommand: npm start --prefix backend
 
-    healthCheckPath: /health
-    autoDeployTrigger: checksPass
+    healthCheckPath: /ready
+    autoDeployTrigger: off
 
     envVars:
       - key: NODE_VERSION
@@ -21,17 +21,19 @@ services:
       - key: SERVE_FRONTEND
         value: "true"
 
-      - key: GYM_AUTH_DISABLED
-        value: "false"
-
       - key: VITE_API_BASE_URL
         value: /api
-
       - key: MONGO_URI
         sync: false
-
-      - key: GYM_ACCESS_TOKEN
+      - key: GOOGLE_CLIENT_ID
         sync: false
-
-      - key: GYM_SESSION_SECRET
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALLBACK_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: FRONTEND_ORIGINS
+        sync: false
+      - key: TRUSTED_PROXY_IP
         sync: false

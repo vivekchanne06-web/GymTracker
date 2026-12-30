@@ -73,7 +73,9 @@ export function attachCache(api: AxiosInstance) {
             if (
                 count &&
                 !window.confirm(
-                    "Workouts may still be saved only on this device. Sync before leaving or deleting your account. Continue?",
+                    config.url === "/account"
+                        ? "Deletion erases unsynced workouts on this device permanently. Cancel to sync and export first. Delete anyway?"
+                        : "Workouts may still be saved only on this device. Sync before leaving. Continue?",
                 )
             )
                 throw Error("Cancelled");
@@ -122,7 +124,10 @@ export function attachCache(api: AxiosInstance) {
                 config.url === "/auth/logout-all" ||
                 (config.url === "/account" && config.method === "delete")
             )
-                await lockJournal().catch(storageError);
+                await lockJournal(config.url === "/account").catch(() => {
+                    storageError();
+                    window.alert("Unable to clear private device data. Clear site storage before sharing this browser.");
+                });
             if (config.method !== "get" && config.url?.startsWith("/custom-exercises")) {
                 const slug = config.url.split("/")[2];
                 if (slug) await remember(user, "/exercises/" + slug, undefined).catch(storageError);

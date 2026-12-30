@@ -137,6 +137,7 @@ export default function Settings() {
                 </details>
             )}
             <Consent />
+            <a className="panel" href="/privacy.html" target="_blank" rel="noreferrer">Privacy, storage and terms (draft)</a>
             <details className="panel" onToggle={(e) => toggle(e.currentTarget.open)}>
                 <summary>Signed-in devices</summary>
                 <State query={devices} />
@@ -182,7 +183,7 @@ export default function Settings() {
                 <summary>Export private data</summary>
                 <p>Downloads include sensitive information. Keep these files private.</p>
                 <div className="row13">
-                    {["profile", "programs", "exercises", "workouts", "measurements", "recommendations"].map(
+                    {["profile", "programs", "exercises", "workouts", "measurements", "recommendations", "activity", "coach"].map(
                         (k) => (
                             <button key={k} disabled={a.busy} onClick={() => a.run(() => download(k))}>
                                 {k}

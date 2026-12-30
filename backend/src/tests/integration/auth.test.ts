@@ -397,10 +397,10 @@ describe("Authenticated API", () => {
             }))
         );
 
+        await a.post("/api/workouts/start").send({ userId: other }).expect(400);
         const [first, second] = await Promise.all([
             a
                 .post("/api/workouts/start")
-                .send({ userId: other })
                 .expect(200),
 
             b
