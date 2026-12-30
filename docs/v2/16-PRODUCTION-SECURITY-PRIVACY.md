@@ -82,3 +82,5 @@ India [Act commencement G.S.R. 843(E)](https://www.meity.gov.in/static/uploads/2
 ## Phase 16 • Production security and privacy review
 
 Feature branch from d82faca. Local coverage run passed 1,482 backend tests in 81 files with 93.42% statement coverage. The AI regression subset passed 680 checks. Frontend passed 16 tests, ESLint, production and E2E builds. Backend build, test-inclusive TypeScript, offline replay and headless Chromium passed. Fixtures used disposable MongoDB and mocked external inference. Both npm audits cleared after targeted patching. Private archive rehearsal matched 12 collection digests and index-name sets. No deployment. Awaiting hosted checks and approval.
+
+Initial hosted PR workflows passed. The parallel push workflow observed a null timer deadline across reload. The Chromium test now waits for the resumed deadline in the journal before navigation and for the tab storage effect after render, retaining the exact deadline assertion. The first four hosted job logs had no matches for the local credential patterns.

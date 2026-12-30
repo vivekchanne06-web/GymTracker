@@ -512,6 +512,18 @@ test("production shell, private API and training journal in Chromium", { timeout
         "JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(key=>key.startsWith('gymtracker-rest-'))))?.deadline";
     await wait(timerDeadline);
     const deadline = await evaluate(timerDeadline);
+    // Resuming schedules an async journal write. Reload only once the durable
+    // copy agrees with the tab, otherwise navigation can abort that write.
+    await waitAsync(`new Promise(resolve => {
+        const open = indexedDB.open("gymtracker-v2");
+        open.onsuccess = () => {
+            const db = open.result;
+            const rows = db.transaction("journal").objectStore("journal").getAll();
+            rows.onsuccess = () => resolve(rows.result.some(row =>
+                JSON.parse(row.drafts?.["gymtracker-rest-" + row.active?._id] ?? "null")?.deadline === ${deadline}));
+            db.close();
+        };
+    })`);
     await send("Page.reload");
 
     await wait(q("form.set-editor"));
@@ -522,6 +534,7 @@ test("production shell, private API and training journal in Chromium", { timeout
         "Session should remain authenticated after reload",
     );
     await has("Pause");
+    await wait(timerDeadline);
     assert.equal(await evaluate(timerDeadline), deadline);
     await wait(q(extraSelector) + ".value === " + JSON.stringify(extraSlug));
     assert.equal(await evaluate(q("form.set-editor:nth-of-type(2) input[name=reps]") + ".value"), "12");
