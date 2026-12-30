@@ -1,3 +1,4 @@
+import Activity from "../features/Activity";
 import { Ellipsis, Play, Sparkles, Dumbbell, Check, Moon, TrendingUp } from "lucide-react";
 import { Muscles } from "../features/Body";
 import Sheet from "../components/ui/Sheet";
@@ -334,6 +335,7 @@ export default function DashboardPage({ entry = false }: { entry?: boolean }) {
                             </div>
                         </div>
                     )}
+                    {!entry && <Activity />}
                     {!active && next && (
                         <section className="panel upcoming">
                             <div className="between">

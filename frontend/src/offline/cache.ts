@@ -5,6 +5,7 @@ import type { IExercise } from "../types/exercise.types";
 const reads = new Set([
     "/onboarding",
     "/dashboard",
+    "/activity/today",
     "/calendar/today",
     "/exercises",
     "/custom-exercises",
@@ -89,6 +90,8 @@ export function attachCache(api: AxiosInstance) {
             }
             if (!user) return response;
             if (user !== owner) throw Error("Account changed");
+            if (config.method !== "get" && config.url?.startsWith("/activity/"))
+                await remember(user, "/activity/today", undefined).catch(storageError);
             const key = cacheKey(config);
             if (key) {
                 const value =

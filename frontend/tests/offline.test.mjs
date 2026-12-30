@@ -35,6 +35,8 @@ test("upgrade preserves a queued journal and adds the owner cache index", async 
 test("offline edits, concurrent writers, recovery, atomic write failure and account isolation", async () => {
     await assert.rejects(reopen);
     await identify("alice", expiry());
+    await remember("alice", "/activity/today", { data: { days: [{ source: "manual", steps: 0 }] } });
+    assert.equal((await cached("alice", "/activity/today")).value.data.days[0].steps, 0);
     const w = await begin("freestyle");
     await remember("alice", "/exercises", {
         data: [{ name: "Plank", slug: "plank", trackingType: "Duration" }],
@@ -71,6 +73,8 @@ test("offline edits, concurrent writers, recovery, atomic write failure and acco
     await lockJournal();
     await assert.rejects(reopen);
     await identify("bob", expiry());
+    assert.equal(await cached("alice", "/activity/today"), undefined);
+    assert.equal(await cached("bob", "/activity/today"), undefined);
     await assert.rejects(journal("alice", (j) => j));
     assert.equal(await cached("alice", "/exercises"), undefined);
     assert.equal(await journal("bob", (j) => j.queue.length), 0);

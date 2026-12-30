@@ -1,3 +1,4 @@
+import Activity from "../features/Activity";
 import Settings from "../features/Settings";
 import ThemeSwitcher from "../components/common/ThemeSwitcher";
 import { Initials } from "../components/ui/Kit";
@@ -177,6 +178,7 @@ export default function ProfilePage() {
                     />
                 </section>
             )}
+            <Activity settings />
             <Settings />
         </div>
     );
