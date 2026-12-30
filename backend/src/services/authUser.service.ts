@@ -1,3 +1,4 @@
+import DailyActivity from "../models/dailyActivity.model.ts";
 import { Entry, Usage } from "./coach/storage.ts";
 import AIRecommendationHistory from "../models/aiRecommendation.model.ts";
 import CustomExercise from "../models/customExercise.model.ts";
@@ -73,6 +74,7 @@ export const deleteAccount = async ({ userId, sessionId }: AuthContext) => {
 // A verified sign-in can finish an interrupted, already-confirmed deletion.
 async function finishDeletion(userId: string) {
     await AuthSession.deleteMany({ userId });
+    await DailyActivity.deleteMany({ userId });
     await Entry.deleteMany({ userId });
     await Usage.deleteOne({ _id: String(userId) });
     await AIRecommendationHistory.deleteMany({ userId });
