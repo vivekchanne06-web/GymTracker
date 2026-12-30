@@ -60,6 +60,10 @@ const userSchema = new Schema<IUser>(
             default: UserStatus.ACTIVE,
             required: true
         },
+        activityGoals: {
+            type: new Schema({ steps: Number, distanceMeters: Number, activeMinutes: Number }, { _id: false }),
+            select: false,
+        },
         // Absence is disabled. Do not load consent during ordinary auth lookups.
         aiRecommendationConsent: {
             type: aiConsentSchema, default: undefined, select: false, validate: isStoredAIConsent,

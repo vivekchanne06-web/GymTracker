@@ -349,6 +349,15 @@ test("production shell, private API and training journal in Chromium", { timeout
     scenario = undefined;
     dashboardReady.resolve();
     await has("Hello, Test");
+    await button("Log activity");
+    await fill("dialog input[name=steps]", "4321");
+    await button("Save activity");
+    await button("Edit activity");
+    await wait("document.querySelector('dialog input[name=steps]')?.value === '4321'");
+    await button("Close");
+    await button("View trends");
+    await has("1 day recorded");
+    await button("Close");
     await button("Install GymTracker");
     assert.equal(await evaluate("window.installPromptCalls"), 1);
     await wait("document.querySelector('.nav13 a[aria-current=page]')?.innerText === 'Today'");
@@ -478,6 +487,17 @@ test("production shell, private API and training journal in Chromium", { timeout
         `const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`,
     );
     await fill('[aria-label="Workout notes"]', "Fixture workout note");
+    // Navigation can abort a pending IndexedDB transaction. Verify durability before closing the page.
+    await waitAsync(`new Promise(resolve => {
+        const open = indexedDB.open("gymtracker-v2");
+        open.onsuccess = () => {
+            const db = open.result;
+            const rows = db.transaction("journal").objectStore("journal").getAll();
+            rows.onsuccess = () => resolve(rows.result.some(row =>
+                row.drafts?.["gymtracker-active-draft"]?.includes("Fixture workout note")));
+            db.close();
+        };
+    })`);
     await evaluate("sessionStorage.clear()");
     await send("Page.navigate",{url:"about:blank"});
     await wait("location.href === 'about:blank'");

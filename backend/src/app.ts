@@ -1,3 +1,4 @@
+import activityRoutes from "./routes/activity.routes.ts";
 import express from "express";
 import { getTrustedOrigins } from "./config/origins.ts";
 import { createCorsMiddleware } from "./middleware/cors.middleware.ts";
@@ -127,6 +128,7 @@ api.use("/body-measurements", bodyMeasurementRoutes);
 api.use("/body-analytics", bodyAnalyticsRoutes);
 
 api.use("/dashboard", dashboardRoutes);
+api.use("/activity", activityRoutes);
 api.use("/analytics", analyticsRoutes);
 
 

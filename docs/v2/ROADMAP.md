@@ -82,4 +82,6 @@ Each chat must review the existing codebase and V2 documentation before implemen
 - Phase 13.1 — [Premium UI and UX](13.1-DESIGN-SYSTEM.md#post-merge-verification) closed for development after visual approval, PR #19 and post-merge verification.
 - Phase 14 — [Offline storage and synchronization](14-OFFLINE-SYNCHRONIZATION.md#post-merge-verification) closed for development after PR #21 merged at 435690b. Both hosted workflows passed and all 12 development collections matched.
 
+- Phase 15 — [Health and activity](15-HEALTH-ACTIVITY-INTEGRATION.md) adds manual totals and goals. External imports remain gated on access, policy and cost approval.
+
 Original design-roadmap numbering above is preserved for reference; use execution numbers when planning the next phase.

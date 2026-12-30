@@ -776,3 +776,7 @@ See [performance verification](../../DEVELOPMENT_PROGRESS.md#phase-08--performan
 WorkoutSession.receipts is an optional array of operation IDs and SHA-256 command signatures. The application appends each receipt in the same optimistic document save as the mutation. The existing _id, unique_user_active_workout, unique_user_scheduled_date and unique_user_workout_start_request indexes remain authoritative. Receipts have no TTL and last for the workout lifetime. They must never be pruned independently. Missing workout edits conflict. There is no supported per-workout hard delete and recreation workflow. A future hard-delete feature would need tombstones before allowing offline start replay. Account removal invalidates authentication. No backfill is required.
 
 See [offline synchronization](14-OFFLINE-SYNCHRONIZATION.md).
+
+## Phase 15 activity
+
+dailyactivities has a unique compound index on userId ascending, localDate descending and source ascending. Only manual rows are accepted. Each stores its original timezone, optional integer steps, distanceMeters and activeMinutes, and timestamps. User.activityGoals is optional and excluded from ordinary queries. Account deletion removes both. No provider collection or raw samples. See [Phase 15](15-HEALTH-ACTIVITY-INTEGRATION.md) before first use.

@@ -28,6 +28,7 @@ export interface IUser {
     role: UserRole;
     status: UserStatus;
 
+    activityGoals?: { steps?: number; distanceMeters?: number; activeMinutes?: number };
     aiRecommendationConsent?: AIRecommendationConsent;
 
     emailVerifiedAt: Date;
