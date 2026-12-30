@@ -1,6 +1,8 @@
 import "dotenv/config";
 
 import { ownershipReady } from "./src/migrations/ownership.ts";
+import { Entry, Usage } from "./src/services/coach/storage.ts";
+import DailyActivity from "./src/models/dailyActivity.model.ts";
 import app from "./src/app.ts";
 import connectDB from "./src/config/db.ts";
 
@@ -17,10 +19,11 @@ const PORT = process.env.PORT || 3000;
 const startServer = async (): Promise<void> => {
   try {
     console.log("Connecting to MongoDB...");
-    await connectDB();
+    await connectDB(true);
 
     console.log("Creating authentication, custom exercise and AI history indexes...");
     await Promise.all([
+      Entry.createIndexes(), Usage.createIndexes(), DailyActivity.createIndexes(),
       User.createIndexes(),
       AuthSession.createIndexes(),
       OAuthTransaction.createIndexes(),

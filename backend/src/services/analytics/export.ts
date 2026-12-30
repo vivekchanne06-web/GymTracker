@@ -1,3 +1,5 @@
+import DailyActivity from "../../models/dailyActivity.model.ts";
+import { Entry } from "../coach/storage.ts";
 import AIRecommendationHistory from "../../models/aiRecommendation.model.ts";
 import { Types } from "mongoose";
 import WorkoutSession from "../../models/workoutSession.model.ts";
@@ -24,6 +26,8 @@ export async function exportFitness(userId: string, section: string, input: Inpu
         return { entries: [{ account, profile }], nextCursor: null };
     }
     const collection = new Map([
+        ["activity", DailyActivity.collection],
+        ["coach", Entry.collection],
         ["workouts", WorkoutSession.collection],
         ["programs", WorkoutPlan.collection],
         ["exercises", CustomExercise.collection],
@@ -36,11 +40,14 @@ export async function exportFitness(userId: string, section: string, input: Inpu
             {
                 userId: new Types.ObjectId(userId),
                 ...(section === "recommendations" ? { currentVersion: { $gt: 0 } } : {}),
+                ...(section === "coach" ? { expires: { $gt: new Date() }, result: { $exists: true } } : {}),
                 ...(cursor ? { _id: { $gt: new Types.ObjectId(cursor) } } : {}),
             },
             { projection: section === "recommendations"
                 ? { userId: 1, programId: 1, dayId: 1, scheduledDate: 1, currentVersion: 1, revisions: 1, decisionSequence: 1, decisions: 1, createdAt: 1, updatedAt: 1 }
-                : { startRequestKey: 0, startRequestSignature: 0, setRequests: 0 }, maxTimeMS: 10000 },
+                : section === "coach"
+                ? { question: 1, result: 1, state: 1, createdAt: 1, expires: 1 }
+                : { receipts: 0, startRequestKey: 0, startRequestSignature: 0, setRequests: 0 }, maxTimeMS: 10000 },
         )
         .sort({ _id: 1 })
         .limit(21)

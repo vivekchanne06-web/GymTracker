@@ -67,7 +67,7 @@ export const validateAuthSession = async (
         }
     });
 
-    if (!session) {
+    if (!session || !(session.lastSeenAt.getTime() > now.getTime() - SESSION_CONFIG.idle)) {
         return null;
     }
 
@@ -151,7 +151,7 @@ export const revokeAuthSession = async (
 // ==================== REVOKE ALL SESSIONS ====================
 
 export const listAuthSessions = (userId: string) =>
-    AuthSession.find({ userId, revokedAt: null, expiresAt: { $gt: new Date() } })
+    AuthSession.find({ userId, revokedAt: null, lastSeenAt: { $gt: new Date(Date.now() - SESSION_CONFIG.idle) }, expiresAt: { $gt: new Date() } })
         .select("userAgent lastSeenAt createdAt expiresAt")
         .sort({ lastSeenAt: -1 }).lean();
 

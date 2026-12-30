@@ -28,7 +28,7 @@ describe("AI consent authenticated routes and account lifecycle", () => {
         await a.patch("/api/preferences").send({ preferAiSplit: true }).expect(200);
         await a.patch("/api/profile").send({
             trainingExperience: "Intermediate", aiRecommendationConsent: { disclosureVersion: AI_CONSENT_VERSION, revision: 1 },
-        }).expect(200);
+        }).expect(400);
         expect((await a.get(path)).body.data.state.enabled).toBe(false);
         await expect(requireAIConsent(String(userId))).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
         for (const bad of [{ accepted: true }, { ...grant(), accepted: "true" }, { ...grant(), accepted: false }, { ...grant(), userId: String(new Types.ObjectId()) }]) {

@@ -58,12 +58,17 @@ const preferenceFields = {
 };
 
 // Check JSON types before Mongoose casting. Schema validators enforce ranges and enums.
-function changesFor(input: unknown, preferences = false) {
+function changesFor(input: unknown, preferences = false, onboarding = false) {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
         throw new Error("Invalid profile data");
     }
     const changes: Record<string, unknown> = {};
     const fields = preferences ? preferenceFields : profileFields;
+    for (const key of Object.keys(input)) {
+        if (Object.hasOwn(fields, key) || (!preferences && key === "previousStrengthEntries") ||
+            (onboarding && key === "preferences")) continue;
+        throw new Error("Invalid profile field");
+    }
     for (const [key, valid] of Object.entries(fields)) {
         if (!Object.hasOwn(input, key)) continue;
         const value = (input as Record<string, unknown>)[key];
@@ -76,7 +81,7 @@ function changesFor(input: unknown, preferences = false) {
 export const saveProfile = async (
     userId: string, input: unknown, mode: "put" | "patch" | "preferences" | "onboarding"
 ) => {
-    const changes = changesFor(input, mode === "preferences");
+    const changes = changesFor(input, mode === "preferences", mode === "onboarding");
     if (mode === "onboarding" && input && typeof input === "object" && "preferences" in input) {
         Object.assign(changes, changesFor(input.preferences, true));
     }

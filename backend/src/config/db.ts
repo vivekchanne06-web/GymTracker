@@ -1,9 +1,10 @@
-import mongoose from "mongoose";
 import dns from "node:dns";
+import mongoose from "mongoose";
+import { productionDatabase } from "./production.ts";
 
 const ALLOWED_DATABASE = "gymtracker_v2_dev";
 
-const connectDB = async (): Promise<void> => {
+const connectDB = async (server = false): Promise<void> => {
     const uri = process.env.MONGO_URI;
 
     if (!uri) {
@@ -29,22 +30,27 @@ const connectDB = async (): Promise<void> => {
     // Validate database before connecting
     const databaseName = parsedUri.pathname.slice(1);
 
-    if (databaseName !== ALLOWED_DATABASE) {
+    const production = process.env.NODE_ENV === "production";
+    if (production && !server) throw Error("Production migration or seed blocked");
+    const expected = production ? productionDatabase(parsedUri) : ALLOWED_DATABASE;
+    if (databaseName !== expected) {
         throw new Error(
             `Database connection blocked. Expected ${ALLOWED_DATABASE}`
         );
     }
 
-    dns.setServers(["1.1.1.1", "8.8.8.8"]);
+    // Retain the local SRV workaround without overriding production DNS.
+    if (!production && parsedUri.protocol === "mongodb+srv:") dns.setServers(["1.1.1.1", "8.8.8.8"]);
 
     await mongoose.connect(uri, {
-        dbName: ALLOWED_DATABASE,
+        dbName: expected,
+        ...(production ? { tls: true } : {}),
         autoIndex: false,
         autoCreate: false
     });
 
     // Verify actual connected database
-    if (mongoose.connection.name !== ALLOWED_DATABASE) {
+    if (mongoose.connection.name !== expected) {
         await mongoose.disconnect();
 
         throw new Error("Unexpected database connection");

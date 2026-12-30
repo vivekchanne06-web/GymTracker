@@ -16,6 +16,7 @@ export const workoutOperation: RequestHandler = async (req, res, next) => {
         return;
     }
     if (
+        Object.keys(meta).some(k => !["owner", "workout", "id", "at", "plan"].includes(k)) ||
         typeof workout !== "string" ||
         !/^[a-f0-9]{24}$/.test(workout) ||
         typeof id !== "string" ||

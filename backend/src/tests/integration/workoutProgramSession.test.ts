@@ -221,6 +221,7 @@ describe("V2 Workout Program Sessions", () => {
         const api = client(app);
         const original = await createActiveProgram();
         const config = { equipmentContextId: "rack-1", unit: "kg", basis: WorkoutLoadBasis.TOTAL, increment: 2.5, maxLoad: 100, implementCount: null };
+        delete original.userId;
         original.days[0].exercises[0].options[0].loadProgression = config;
         const updated = (await api.put(programPath + "/" + original._id).send(original).expect(200)).body.data;
         const session = (await api.post(workoutPath + "/start").expect(200)).body.data;

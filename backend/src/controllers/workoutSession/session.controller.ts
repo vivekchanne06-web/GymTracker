@@ -44,7 +44,8 @@ export const getActiveWorkoutController: RequestHandler = async (
 // Start or resume workout
 export const startWorkoutController: RequestHandler =async (req, res) => {
         const body = req.body ?? {};
-        if (typeof body !== "object" || Array.isArray(body)) {
+        if (typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).some(k => !["freestyle", "mode", "programId", "workoutDayId"].includes(k))) {
             throw new Error("Invalid workout start data");
         }
         const { freestyle, mode, programId, workoutDayId } = body;

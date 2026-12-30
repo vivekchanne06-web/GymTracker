@@ -18,7 +18,7 @@ self.addEventListener("fetch", event => {
         url.searchParams.has("code") || url.searchParams.has("state") ||
         /^\/(auth|oauth|account)(\/|$)/.test(url.pathname) || url.pathname === "/api" || url.pathname.startsWith("/api/") || request.headers.has("Authorization")) return;
     // Keep lazy chunks and navigation HTML on the same installed release.
-    const path = request.mode === "navigate" ? "/index.html" : url.pathname;
+    const path = request.mode === "navigate" && url.pathname !== "/privacy.html" ? "/index.html" : url.pathname;
     if (!shell.includes(path)) return;
     event.respondWith(caches.open(version).then(async cache => (await cache.match(path)) || fetch(request)));
 });

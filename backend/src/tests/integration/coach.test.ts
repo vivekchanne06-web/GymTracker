@@ -3,7 +3,7 @@ import { Gender } from "../../types/profile.types.ts";
 import { WorkoutPlanSource } from "../../types/workoutPlan.types.ts";
 import { beforeEach, expect, it, vi } from "vitest";
 import "../setup.ts";
-import { client, userId, signIn } from "../fixtures/session.fixture.ts";
+import { client as authenticated, signIn } from "../fixtures/session.fixture.ts";
 import app from "../../app.ts";
 import Profile from "../../models/profile.model.ts";
 import Exercise from "../../models/exercise.model.ts";
@@ -27,7 +27,13 @@ const ask = (question: string) =>
     client(app)
         .post(root + "/answers")
         .send({ question });
+// Each scenario gets a distinct synthetic owner and independent request budget.
+let userId: Types.ObjectId;
+let cookie: string;
+const client = (server: typeof app, session = cookie) => authenticated(server, session);
 beforeEach(async () => {
+    userId = new Types.ObjectId();
+    cookie = await signIn(userId);
     generate.mockReset().mockResolvedValue({ output: { priority: 0, secondary: 1 }, latencyMs: 10 });
     await client(app).put(consent).send(grant).expect(200);
     await Profile.create({

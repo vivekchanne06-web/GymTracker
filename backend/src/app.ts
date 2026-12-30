@@ -29,7 +29,19 @@ import analyticsRoutes from "./routes/analytics.routes.ts";
 import dashboardRoutes from "./routes/dashboard.routes.ts";
 import workoutProgramRoutes from "./routes/workoutProgram.routes.ts";
 
+import { observe, validateKeys, coordinateWrites, ownerLimit } from "./middleware/security.ts";
+import { productionProxy } from "./config/production.ts";
+import mongoose from "mongoose";
+
 const app = express();
+app.use(observe);
+if (process.env.NODE_ENV === "production") {
+    app.set("trust proxy", productionProxy());
+    app.use((req, res, next) => {
+        if (!req.secure) return res.sendStatus(403);
+        next();
+    });
+}
 
 const serveFrontend = process.env.SERVE_FRONTEND === "true";
 
@@ -67,7 +79,7 @@ app.use("/api", (_req, res, next) => {
 
 // ==================== REQUEST PARSING ====================
 
-app.use("/api", apiLimiter, createCsrfMiddleware(origins), express.json());
+app.use("/api", apiLimiter, createCsrfMiddleware(origins), express.json({ limit: "100kb", inflate: false }));
 
 
 // ==================== HEALTH CHECK ====================
@@ -84,6 +96,10 @@ const healthHandler: express.RequestHandler = (_req, res) => {
 };
 
 app.get("/health", healthHandler);
+app.get("/ready", (_req, res) => {
+    const ready = mongoose.connection.readyState === 1 && app.locals.ownershipPending === false;
+    res.set("Cache-Control", "no-store").status(ready ? 200 : 503).json({ ready });
+});
 
 
 // Preserve existing backend-only behavior and tests
@@ -100,7 +116,7 @@ if (!serveFrontend) {
 app.use("/api/v1/auth", authRoutes);
 
 const api = express.Router();
-api.use(requireAuth);
+api.use(requireAuth, validateKeys, coordinateWrites);
 api.use((_req, res, next) => {
     if (app.locals.ownershipPending) {
         res.status(503).json({ success: false, message: "Personal data temporarily unavailable" });
@@ -108,6 +124,11 @@ api.use((_req, res, next) => {
     }
     next();
 });
+api.use("/account/export", ownerLimit(60));
+api.use("/ai/coach", ownerLimit(60));
+const workoutLimit = ownerLimit(180);
+api.use("/workouts", (req, res, next) =>
+    ["GET", "HEAD"].includes(req.method) ? next() : workoutLimit(req, res, next));
 api.use("/", profileRoutes);
 api.use("/ai", aiRoutes);
 api.use("/exercises", exerciseRoutes);
