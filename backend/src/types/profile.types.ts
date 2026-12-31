@@ -78,5 +78,6 @@ export interface IProfile {
     previousStrengthEntries?: PreviousStrengthEntry[];
     preferences: Preferences;
     onboardingCompleted: boolean;
+    setupSections?: string[];
     activeWorkoutPlanId?: Types.ObjectId | null;
 }

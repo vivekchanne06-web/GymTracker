@@ -1,3 +1,5 @@
+import ResumeWorkout from "../components/layout/ResumeWorkout";
+import { createPortal } from "react-dom";
 import api from "../api/axios";
 import type { IWorkoutSession } from "../types/workoutSession.types";
 import { useEffect, useState } from "react";
@@ -5,7 +7,7 @@ import { journal, owner, storageError, warning, type Journal } from "./store";
 import { monitor, sync, syncing, unreachable } from "./sync";
 import { confirmAction } from "../utils/confirm";
 
-export default function SyncStatus() {
+export default function SyncStatus({ dock }: { dock: HTMLElement | null }) {
     const [comparison, compare] = useState<{ id: string; message: string }>();
     const [row, set] = useState<Journal>();
     useEffect(() => {
@@ -101,57 +103,61 @@ export default function SyncStatus() {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
     return (
-        <details
-            data-ready={!head && !warning && navigator.onLine && !unreachable && !syncing}
-            className="sync-status mb-3 text-sm"
-            open={head?.blocked ? true : undefined}
-        >
-            <summary aria-live="polite">
-                {!navigator.onLine || unreachable ? "Offline" : "Online"}
-                <span
-                    className={!navigator.onLine && !warning && !head?.blocked ? "offline-detail" : undefined}
-                >
-                    {" "}
-                    ·{" "}
-                    {warning ||
-                        (syncing
-                            ? "Synchronizing"
-                            : head?.blocked === "Conflict"
-                              ? "Conflict requires attention"
-                              : head?.error
-                                ? "Synchronization failed · saved on device"
-                                : head
-                                  ? "Changes saved on device"
-                                  : row?.drafts?.["gymtracker-active-draft"]
-                                    ? "Draft saved on device"
-                                    : row?.last
-                                      ? "All changes synchronized"
-                                      : "Workout sync ready")}
-                </span>
-                {head && " · " + row?.queue.length + " pending"}
-            </summary>
-            {row?.last && <p>Last sync {new Date(row.last).toLocaleString()}</p>}
-            {head?.error && <p>{head.error}</p>}
-            <button disabled={syncing} onClick={() => sync(true)}>
-                Sync now
-            </button>
-            {head && <button onClick={download}>Export device copy</button>}
-            {head?.blocked && (
-                <div className="panel">
-                    <p>
-                        {local?.split} · {local?.status} ·{" "}
-                        {local?.exercises.flatMap((e) => e.sets).filter((s) => s.completed).length} completed
-                        sets
-                    </p>
-                    <p>
-                        Sync is paused. Keep logging locally or export this copy before switching to the
-                        server workout.
-                    </p>
-                    <button onClick={review}>Review server workout</button>
-                    {comparison?.id === head.id && <p>{comparison.message}</p>}
-                    <button onClick={() => void resolve().catch(storageError)}>Use server version</button>
-                </div>
-            )}
-        </details>
+        <>
+            {dock && row?.active?.status === "In Progress" &&
+                createPortal(<ResumeWorkout session={row.active} />, dock)}
+            <details
+                data-ready={!head && !warning && navigator.onLine && !unreachable && !syncing}
+                className="sync-status mb-3 text-sm"
+                open={head?.blocked ? true : undefined}
+            >
+                <summary aria-live="polite">
+                    {!navigator.onLine || unreachable ? "Offline" : "Online"}
+                    <span
+                        className={!navigator.onLine && !warning && !head?.blocked ? "offline-detail" : undefined}
+                    >
+                        {" "}
+                        ·{" "}
+                        {warning ||
+                            (syncing
+                                ? "Synchronizing"
+                                : head?.blocked === "Conflict"
+                                  ? "Conflict requires attention"
+                                  : head?.error
+                                    ? "Synchronization failed · saved on device"
+                                    : head
+                                      ? "Changes saved on device"
+                                      : row?.drafts?.["gymtracker-active-draft"]
+                                        ? "Draft saved on device"
+                                        : row?.last
+                                          ? "All changes synchronized"
+                                          : "Workout sync ready")}
+                    </span>
+                    {head && " · " + row?.queue.length + " pending"}
+                </summary>
+                {row?.last && <p>Last sync {new Date(row.last).toLocaleString()}</p>}
+                {head?.error && <p>{head.error}</p>}
+                <button disabled={syncing} onClick={() => sync(true)}>
+                    Sync now
+                </button>
+                {head && <button onClick={download}>Export device copy</button>}
+                {head?.blocked && (
+                    <div className="panel">
+                        <p>
+                            {local?.split} · {local?.status} ·{" "}
+                            {local?.exercises.flatMap((e) => e.sets).filter((s) => s.completed).length} completed
+                            sets
+                        </p>
+                        <p>
+                            Sync is paused. Keep logging locally or export this copy before switching to the
+                            server workout.
+                        </p>
+                        <button onClick={review}>Review server workout</button>
+                        {comparison?.id === head.id && <p>{comparison.message}</p>}
+                        <button onClick={() => void resolve().catch(storageError)}>Use server version</button>
+                    </div>
+                )}
+            </details>
+        </>
     );
 }

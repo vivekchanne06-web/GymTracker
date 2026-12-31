@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react";
 import Badge from "../components/ui/Badge";
 import { LoadingState, EmptyState } from "../components/ui/Feedback";
 import { Link } from "react-router-dom";
@@ -25,12 +26,12 @@ export default function WorkoutHistoryPage() {
     } = useWorkoutHistory();
 
     return (
-        <div className="space-y-5">
+        <div className="stack history-list">
             <h1 className="text-2xl font-bold">Workout History</h1>
 
             {/* Filters */}
 
-            <div className="flex flex-wrap gap-3">
+            <div className="history-filters">
                 <select
                     aria-label="Session status"
                     value={filters.status}
@@ -58,8 +59,13 @@ export default function WorkoutHistoryPage() {
                     ))}
                 </select>
 
-                <button onClick={refresh} disabled={loading}>
-                    Refresh
+                <button
+                    aria-label="Refresh history"
+                    title="Refresh history"
+                    onClick={refresh}
+                    disabled={loading}
+                >
+                    <RefreshCw size={18} aria-hidden />
                 </button>
             </div>
 
@@ -80,16 +86,13 @@ export default function WorkoutHistoryPage() {
                     {/* Workout list */}
 
                     {workouts.map((workout) => (
-                        <Link
-                            key={workout._id}
-                            to={`/history/${workout._id}`}
-                            className="block space-y-2 rounded-card border border-border bg-surface p-4"
-                        >
-                            <h2 className="text-lg font-bold">{workout.split}</h2>
-
-                            <p>Day {workout.day}</p>
-
-                            <Badge>{workout.status}</Badge>
+                        <Link key={workout._id} to={`/history/${workout._id}`} className="history-row">
+                            <div className="between">
+                                <h2>
+                                    {workout.split} · Day {workout.day}
+                                </h2>
+                                <Badge>{workout.status}</Badge>
+                            </div>
 
                             <p>Started: {formatDateTime(workout.startedAt)}</p>
 

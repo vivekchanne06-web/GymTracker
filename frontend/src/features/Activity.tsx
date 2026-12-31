@@ -115,7 +115,7 @@ export default function Activity({ settings = false }: { settings?: boolean }) {
         <h2 className="row13"><Footprints color="var(--teal)" size={20}/>{settings ? "Activity & Health" : "Daily activity"}</h2>
         <State query={q}/>
         {q.data && <>
-            <small>Manual · {q.data.today} · No platform connected · Never synced</small>
+            {settings && <small>Manual · {q.data.today} · No platform connected · Never synced</small>}
             {settings && <p>Health sync is unavailable. Google sign-in grants no activity permissions.
                 Manual activity stays out of AI requests. You can remove each day in the entry form.</p>}
             <div className="grid grid-cols-3 gap-2">

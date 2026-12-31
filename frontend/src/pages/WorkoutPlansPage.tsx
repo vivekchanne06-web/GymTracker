@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Ellipsis, Plus } from "lucide-react";
+import Sheet from "../components/ui/Sheet";
 import { Link } from "react-router-dom";
 import { useAction, useRead, request } from "../api/client";
 import { State } from "../components/ui/Kit";
@@ -296,7 +298,8 @@ export default function Plans() {
             restDays: number[];
             rescheduledWorkout?: { date: string };
         }>("/workout-plans/schedule/current");
-    const [tab, show] = useState("My Program"),
+    const [tab, show] = useState("My Plan"),
+        [menu, setMenu] = useState<Program | "create">(),
         [draft, edit] = useState<Program>(),
         a = useAction();
     const t = useRead<Template[]>(tab === "Templates" ? "/workout-templates" : null),
@@ -307,7 +310,7 @@ export default function Plans() {
         q.reload();
         current.reload();
         next.reload();
-        show("My Program");
+        show("My Plan");
     }
     function act(url: string, method = "POST", body: unknown = {}, confirm?: string) {
         return a.run(async () => {
@@ -315,6 +318,70 @@ export default function Plans() {
             await request(url, method, body);
             refresh();
         });
+    }
+    const active = q.data?.find((p) => p._id === current.data?.programId);
+    const others = q.data?.filter((p) => p !== active) ?? [];
+    function programCard(p: Program) {
+        const selected = p === active;
+        return (
+            <section key={p._id} className="panel plan-card" data-active={selected}>
+                <div className="plan-heading">
+                    <div>
+                        <strong>{selected ? "Active plan" : p.isDraft ? "Draft" : "Inactive"}
+                            {p.schedule.paused && " · Paused"}
+                        </strong>
+                        <h2>{p.name}</h2>
+                        <small>
+                            {p.days.length} {p.days.length === 1 ? "day" : "days"} ·{" "}
+                            {p.schedule.mode === "rotation" ? "Rotation" :
+                                p.schedule.mode === "fixed-weekly" ? "Fixed weekly" : "Flexible weekly"}
+                        </small>
+                    </div>
+                    <button aria-label={"Plan options for " + p.name} aria-haspopup="dialog"
+                        disabled={a.busy || current.loading} onClick={() => setMenu(p)}>
+                        <Ellipsis aria-hidden />
+                    </button>
+                </div>
+                <Days days={p.days} />
+                <div className="plan-actions">
+                    <button disabled={a.busy} onClick={() => edit(p)}>Edit plan</button>
+                    {!selected && !p.isDraft && !current.error && (
+                        <button disabled={a.busy || current.loading}
+                            onClick={() => act(base + "/" + p._id + "/activate", "POST", {},
+                                active ? "Activate this program in place of the current selection?" : "Activate this program?")}>
+                            Activate
+                        </button>
+                    )}
+                </div>
+            </section>
+        );
+    }
+    function programOptions(p: Program) {
+        const url = base + "/" + p._id;
+        function run(path: string, method = "POST", body: unknown = {}, confirm?: string) {
+            setMenu(undefined);
+            void act(url + path, method, body, confirm);
+        }
+        return (
+            <Sheet title={p.name} onClose={() => setMenu(undefined)}>
+                <div className="stack">
+                    <button onClick={() => run("/duplicate")}>Duplicate</button>
+                    <button onClick={() => run("/schedule", "PATCH", {
+                        paused: !p.schedule.paused, version: p.version,
+                    })}>{p.schedule.paused ? "Resume" : "Pause"}</button>
+                    {p === active && (
+                        <button onClick={() => run("/deactivate", "POST", {}, "Deactivate this program?")}>
+                            Deactivate
+                        </button>
+                    )}
+                    <button className="text-danger"
+                        onClick={() => run("", "DELETE", {}, "Archive this program?")}>
+                        Archive
+                    </button>
+                    <button onClick={() => setMenu(undefined)}>Cancel</button>
+                </div>
+            </Sheet>
+        );
     }
     if (draft)
         return (
@@ -329,13 +396,13 @@ export default function Plans() {
     return (
         <div className="stack programs">
             <div className="between">
-                <h1>Your training plan</h1>
+                <h1>Plan</h1>
                 <Link className="tap" to="/exercises">
                     Exercise Library
                 </Link>
             </div>
-            <div className="row13">
-                {["My Program", "Templates", "Schedule"].map((x) => (
+            <div className="row13 plan-tabs" role="group" aria-label="Plan views">
+                {["My Plan", "Templates", "Schedule"].map((x) => (
                     <button key={x} aria-pressed={tab === x} onClick={() => show(x)}>
                         {x}
                     </button>
@@ -404,7 +471,7 @@ export default function Plans() {
             ) : (
                 <>
                     <State query={q} />
-                    {!q.data?.length && !q.loading && (
+                    {q.data?.length === 0 && (
                         <div className="photo13">
                             <strong>Start training</strong>
                             <h2>Choose your split</h2>
@@ -413,78 +480,31 @@ export default function Plans() {
                             </button>
                         </div>
                     )}
-                    {q.data
-                        ?.slice()
-                        .sort(
-                            (x, y) =>
-                                Number(y._id === current.data?.programId) -
-                                Number(x._id === current.data?.programId),
-                        )
-                        .map((x) => {
-                            const active = x._id === current.data?.programId,
-                                u = base + "/" + x._id;
-                            return (
-                                <section className="panel" key={x._id}>
-                                    <div className={active ? "photo13" : ""}>
-                                        <strong>
-                                            {active ? "Active" : x.isDraft ? "Draft" : "Inactive"} ·{" "}
-                                            {x.schedule.mode} {x.schedule.paused && " · Paused"}
-                                        </strong>
-                                        <h2>{x.name}</h2>
-                                    </div>
-                                    <Days days={x.days} />
-                                    <div className="row13">
-                                        <button onClick={() => edit(x)}>Edit</button>
-                                        <button onClick={() => act(u + "/duplicate")}>Duplicate</button>
-                                        {!x.isDraft && (
-                                            <button
-                                                onClick={() =>
-                                                    act(
-                                                        u + (active ? "/deactivate" : "/activate"),
-                                                        "POST",
-                                                        {},
-                                                        active
-                                                            ? "Deactivate this program?"
-                                                            : "Activate this program in place of the current selection?",
-                                                    )
-                                                }
-                                            >
-                                                {active ? "Deactivate" : "Activate"}
-                                            </button>
-                                        )}
-                                        <button
-                                            onClick={() =>
-                                                act(u + "/schedule", "PATCH", {
-                                                    paused: !x.schedule.paused,
-                                                    version: x.version,
-                                                })
-                                            }
-                                        >
-                                            {x.schedule.paused ? "Resume" : "Pause"}
-                                        </button>
-                                        <button onClick={() => act(u, "DELETE", {}, "Archive this program?")}>
-                                            Archive
-                                        </button>
-                                    </div>
-                                </section>
-                            );
-                        })}
-                    <button
-                        className="cta"
-                        onClick={() =>
-                            edit({
-                                name: "",
-                                days: [],
-                                isDraft: true,
-                                schedule: { mode: "rotation", weekdays: [], paused: false },
-                            })
-                        }
-                    >
-                        Build a program
+                    {active && programCard(active)}
+                    {active && others.length > 0 ? (
+                        <details className="panel other-plans">
+                            <summary>Other programs ({others.length})</summary>
+                            {others.map(programCard)}
+                        </details>
+                    ) : others.map(programCard)}
+                    <button className="cta" aria-haspopup="dialog" onClick={() => setMenu("create")}>
+                        <Plus size={18} aria-hidden /> Create plan
                     </button>
-                    <Link className="tap" to="/coach?program=1">
-                        Create with AI →
-                    </Link>
+                    {menu === "create" ? (
+                        <Sheet title="Create plan" onClose={() => setMenu(undefined)}>
+                            <div className="stack">
+                                <button onClick={() => {
+                                    setMenu(undefined);
+                                    edit({
+                                        name: "", days: [], isDraft: true,
+                                        schedule: { mode: "rotation", weekdays: [], paused: false },
+                                    });
+                                }}>Build manually</button>
+                                <Link className="tap" to="/coach?program=1">Create with AI</Link>
+                                <button onClick={() => setMenu(undefined)}>Cancel</button>
+                            </div>
+                        </Sheet>
+                    ) : menu && programOptions(menu)}
                 </>
             )}
         </div>

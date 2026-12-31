@@ -25,9 +25,45 @@ function Library({ direct, select, alternatives }: Options) {
         [filter, apply] = useState(""),
         [preview, view] = useState<IExercise>(),
         [custom, edit] = useState<IExercise | null>();
+    const [filtersOpen, showFilters] = useState(false);
+    const [privateOpened, loadPrivate] = useState(false);
+    const selected = new URLSearchParams(filter);
+    const filterCount = [...selected.keys()].filter((key) => key !== "search").length;
+    const filterFields = (
+        <div className="fields">
+            <Choice
+                optional
+                name="muscleGroup"
+                value={selected.get("muscleGroup") ?? ""}
+                label="Muscle"
+                values={Object.values(MuscleGroup)}
+            />
+            <Choice
+                optional
+                label="Equipment"
+                name="equipment"
+                value={selected.get("equipment") ?? ""}
+                values={Object.values(Equipment)}
+            />
+            <Choice
+                optional
+                label="Tracking"
+                name="trackingType"
+                value={selected.get("trackingType") ?? ""}
+                values={Object.values(TrackingType)}
+            />
+            <Choice
+                optional
+                label="Difficulty"
+                name="difficulty"
+                value={selected.get("difficulty") ?? ""}
+                values={["Beginner", "Intermediate", "Advanced"]}
+            />
+        </div>
+    );
     const preferences = useRead<{ availableEquipment: string[] }>(alternatives ? "/profile" : null);
     const q = useRead<IExercise[]>("/exercises?limit=16&page=" + page + "&" + filter),
-        mine = useRead<IExercise[]>(select ? null : "/custom-exercises"),
+        mine = useRead<IExercise[]>(!select && privateOpened ? "/custom-exercises" : null),
         alts = useRead<IExercise[]>(alternatives ? "/exercises/" + alternatives + "/alternatives" : null),
         a = useAction();
     function refresh() {
@@ -36,7 +72,7 @@ function Library({ direct, select, alternatives }: Options) {
         edit(undefined);
     }
     return (
-        <div className="stack">
+        <div className={select ? "stack" : "stack library-page"}>
             <h1>Exercise Library</h1>
             <State query={a} />
             {alternatives && (
@@ -52,8 +88,74 @@ function Library({ direct, select, alternatives }: Options) {
                     ))}
                 </>
             )}
+            <form
+                className="fields panel"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    const params = new URLSearchParams();
+                    new FormData(e.currentTarget).forEach((v, k) => {
+                        if (v) params.set(k, String(v));
+                    });
+                    if (!select && !filtersOpen) {
+                        for (const [key, value] of selected) if (key !== "search") params.set(key, value);
+                    }
+                    showFilters(false);
+                    apply(params.toString());
+                    set(1);
+                }}
+            >
+                <label>
+                    Search
+                    <input name="search" type="search" placeholder="Exercise name" />
+                </label>
+                {select ? (
+                    <details>
+                        <summary>Filters</summary>
+                        {filterFields}
+                    </details>
+                ) : (
+                    <>
+                        <button type="button" aria-haspopup="dialog" onClick={() => showFilters(true)}>
+                            Filters{filterCount > 0 && " (" + filterCount + ")"}
+                        </button>
+                        {filtersOpen && (
+                            <Sheet title="Exercise filters" onClose={() => showFilters(false)}>
+                                {filterFields}
+
+                                <div className="stack">
+                                    <button className="cta" type="submit">
+                                        Apply filters
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            const search = new FormData(e.currentTarget.form!).get("search");
+                                            apply(
+                                                search ? "search=" + encodeURIComponent(String(search)) : "",
+                                            );
+                                            set(1);
+                                            showFilters(false);
+                                        }}
+                                    >
+                                        Clear filters
+                                    </button>
+                                    <button type="button" onClick={() => showFilters(false)}>
+                                        Cancel
+                                    </button>
+                                </div>
+                            </Sheet>
+                        )}
+                    </>
+                )}
+                <button className="cta">Search library</button>
+            </form>
             {!select && (
-                <details className="panel">
+                <details
+                    className="panel private-library"
+                    onToggle={(e) => {
+                        if (e.currentTarget.open) loadPrivate(true);
+                    }}
+                >
                     <summary>Private exercises</summary>
                     <State query={mine} />
                     <button onClick={() => edit(null)}>New private exercise</button>
@@ -191,53 +293,6 @@ function Library({ direct, select, alternatives }: Options) {
                     )}
                 </details>
             )}
-            <form
-                className="fields panel"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    const params = new URLSearchParams();
-                    new FormData(e.currentTarget).forEach((v, k) => {
-                        if (v) params.set(k, String(v));
-                    });
-                    apply(params.toString());
-                    set(1);
-                }}
-            >
-                <label>
-                    Search
-                    <input name="search" type="search" placeholder="Exercise name" />
-                </label>
-                <details>
-                    <summary>Filters</summary>
-                    <div className="fields">
-                        <Choice
-                            optional
-                            name="muscleGroup"
-                            label="Muscle"
-                            values={Object.values(MuscleGroup)}
-                        />
-                        <Choice
-                            optional
-                            label="Equipment"
-                            name="equipment"
-                            values={Object.values(Equipment)}
-                        />
-                        <Choice
-                            optional
-                            label="Tracking"
-                            name="trackingType"
-                            values={Object.values(TrackingType)}
-                        />
-                        <Choice
-                            optional
-                            label="Difficulty"
-                            name="difficulty"
-                            values={["Beginner", "Intermediate", "Advanced"]}
-                        />
-                    </div>
-                </details>
-                <button className="cta">Search library</button>
-            </form>
             <State query={q} />
             {q.response && <p>Total exercises: {q.response.pagination?.total ?? q.data?.length}</p>}
             <section className="panel catalog">

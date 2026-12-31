@@ -1,11 +1,22 @@
 let TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(key: string, locale: string, options: Intl.DateTimeFormatOptions) {
+    const id = key + "-" + options.timeZone;
+    let value = formatters.get(id);
+    if (!value) {
+        value = new Intl.DateTimeFormat(locale, options);
+        formatters.set(id, value);
+    }
+    return value;
+}
 export function setTimezone(zone: string) {
+    if (zone !== TIMEZONE) formatters.clear();
     TIMEZONE = zone;
 }
 
 // Format date: 10 Dec 2026
 export const formatDate = (date: string): string => {
-    return new Intl.DateTimeFormat("en-IN", {
+    return formatter("date", "en-IN", {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -15,7 +26,7 @@ export const formatDate = (date: string): string => {
 
 // Format time: 07:30 am
 export const formatTime = (date: string): string => {
-    return new Intl.DateTimeFormat("en-IN", {
+    return formatter("time", "en-IN", {
         hour: "2-digit",
         minute: "2-digit",
         hour12: true,
@@ -30,7 +41,7 @@ export const formatDateTime = (date: string): string => {
 
 // Get date in YYYY-MM-DD format using account timezone
 export const getIndiaDate = (date: Date = new Date()): string => {
-    const parts = new Intl.DateTimeFormat("en-CA", {
+    const parts = formatter("day", "en-CA", {
         timeZone: TIMEZONE,
         year: "numeric",
         month: "2-digit",
@@ -48,7 +59,7 @@ export const getIndiaDate = (date: Date = new Date()): string => {
 
 // Get weekday: Monday, Tuesday...
 export const getWeekday = (date: string): string => {
-    return new Intl.DateTimeFormat("en-IN", {
+    return formatter("weekday", "en-IN", {
         weekday: "long",
         timeZone: date.length === 10 ? "UTC" : TIMEZONE,
     }).format(new Date(date));

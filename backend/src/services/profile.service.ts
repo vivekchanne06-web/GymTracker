@@ -81,6 +81,17 @@ function changesFor(input: unknown, preferences = false, onboarding = false) {
 export const saveProfile = async (
     userId: string, input: unknown, mode: "put" | "patch" | "preferences" | "onboarding"
 ) => {
+    // Only the onboarding endpoint accepts incremental checklist updates.
+    // Existing completed accounts without a checklist stay complete.
+    let section: string | undefined;
+    if (mode === "onboarding" && input && typeof input === "object" && "setupSection" in input) {
+        const { setupSection, ...rest } = input;
+        if (typeof setupSection !== "string" ||
+            !["about", "training", "equipment", "personal", "plan", "later"].includes(setupSection))
+            throw new Error("Invalid setup section");
+        section = setupSection;
+        input = rest;
+    }
     const changes = changesFor(input, mode === "preferences", mode === "onboarding");
     if (mode === "onboarding" && input && typeof input === "object" && "preferences" in input) {
         Object.assign(changes, changesFor(input.preferences, true));
@@ -93,13 +104,16 @@ export const saveProfile = async (
         );
     }
     const required = ["name", "height", "dateOfBirth", "fitnessGoals"];
-    if (!Object.keys(changes).length ||
+    if ((!section && !Object.keys(changes).length) ||
         (mode === "put" && required.some(key => !(key in changes)))) {
         throw new Error("Invalid or incomplete profile");
     }
 
     const profile = await Profile.findOneAndUpdate(
-        { userId }, { $set: changes },
+        { userId }, {
+            ...(Object.keys(changes).length && { $set: changes }),
+            ...(section && { $addToSet: { setupSections: section } })
+        },
         { upsert: true, returnDocument: "after", runValidators: true }
     );
     if (["trainingDaysPerWeek","preferences.timezone","preferences.restDays"].some(k=>k in changes)) {

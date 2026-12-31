@@ -1,3 +1,4 @@
+import { useState } from "react";
 import Analytics from "../features/Analytics";
 import TrendChart from "../components/common/TrendChart";
 import { LoadingState, EmptyState } from "../components/ui/Feedback";
@@ -5,7 +6,7 @@ import { Link } from "react-router-dom";
 
 import { useBodyAnalytics } from "../hooks/useBodyAnalytics";
 
-import { formatDate } from "../utils/date";
+import { formatDate, getIndiaDate } from "../utils/date";
 
 import { formatWeight, formatMeasurement, formatPercentage, formatNumber } from "../utils/format";
 
@@ -25,42 +26,46 @@ function Metric({ label, value }: MetricProps) {
 }
 
 export default function ProgressPage() {
+    return <Analytics body={(range) => <Measurements range={range} />} />;
+}
+
+function Measurements({ range }: { range?: { from: string; to: string } }) {
+    const [history, show] = useState(false);
     const { composition, progress, loading, error, refresh } = useBodyAnalytics();
+    const hasResults = !!(composition || progress);
 
     return (
-        <div className="journal-layout analytics-layout space-y-6">
-            {/* Header */}
+        <div className="stack">
+            <details>
+                <summary>Measurement options</summary>
+                <button onClick={refresh} disabled={loading}>
+                    {loading && hasResults ? "Refreshing…" : "Refresh Analytics"}
+                </button>
+            </details>
 
-            <header className="space-y-3">
-                <h1 className="text-2xl font-bold">Your progress</h1>
-
-                <div className="flex flex-wrap gap-4">
-                    <button onClick={refresh} disabled={loading}>
-                        Refresh Analytics
-                    </button>
-
-                    <Link to="/measurements" className="text-primary-text">
-                        Record Measurements
-                    </Link>
-                </div>
-            </header>
-
-            <Analytics />
-
-            {loading && <LoadingState>Loading analytics…</LoadingState>}
+            {loading && !hasResults && <LoadingState>Loading analytics…</LoadingState>}
 
             {error && (
                 <p role="alert" className="text-danger">
+                    {hasResults && "Showing previous measurements. "}
                     {error}
                 </p>
             )}
 
-            {!loading && !error && (
+            {(hasResults || (!loading && !error)) && (
                 <>
                     {progress && (
                         <TrendChart
                             title="Measurement trends"
-                            records={progress.history}
+                            records={
+                                range
+                                    ? progress.history.filter(({ date }) => {
+                                          const localDate =
+                                              date.length === 10 ? date : getIndiaDate(new Date(date));
+                                          return localDate >= range.from && localDate <= range.to;
+                                      })
+                                    : progress.history
+                            }
                             series={[
                                 { key: "weight", label: "Weight", unit: "kg" },
                                 { key: "waist", label: "Waist", unit: "in" },
@@ -72,7 +77,7 @@ export default function ProgressPage() {
 
                     {progress && (
                         <section className="space-y-3 rounded-card bg-surface p-4">
-                            <h2 className="text-xl font-bold">Tracking Overview</h2>
+                            <h2 className="text-xl font-bold">All-time tracking</h2>
 
                             <div className="grid grid-cols-2 gap-3">
                                 <Metric label="Tracking Days" value={progress.trackingDays} />
@@ -229,39 +234,44 @@ export default function ProgressPage() {
 
                     {progress && (
                         <section className="space-y-3 rounded-card bg-surface p-4">
-                            <h2 className="text-xl font-bold">Progress History</h2>
+                            <details onToggle={(e) => show(e.currentTarget.open)}>
+                                <summary>All measurement history</summary>
+                                {history && (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left">
+                                            <thead>
+                                                <tr className="border-b border-border">
+                                                    <th className="p-3">Date</th>
+                                                    <th className="p-3">Weight</th>
+                                                    <th className="p-3">Waist</th>
+                                                    <th className="p-3">Body Fat</th>
+                                                </tr>
+                                            </thead>
 
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left">
-                                    <thead>
-                                        <tr className="border-b border-border">
-                                            <th className="p-3">Date</th>
-                                            <th className="p-3">Weight</th>
-                                            <th className="p-3">Waist</th>
-                                            <th className="p-3">Body Fat</th>
-                                        </tr>
-                                    </thead>
+                                            <tbody>
+                                                {[...progress.history].reverse().map((item, index) => (
+                                                    <tr
+                                                        key={`${item.date}-${index}`}
+                                                        className="border-b border-border"
+                                                    >
+                                                        <td className="p-3">{formatDate(item.date)}</td>
 
-                                    <tbody>
-                                        {[...progress.history].reverse().map((item, index) => (
-                                            <tr
-                                                key={`${item.date}-${index}`}
-                                                className="border-b border-border"
-                                            >
-                                                <td className="p-3">{formatDate(item.date)}</td>
+                                                        <td className="p-3">{formatWeight(item.weight)}</td>
 
-                                                <td className="p-3">{formatWeight(item.weight)}</td>
+                                                        <td className="p-3">
+                                                            {formatMeasurement(item.waist)}
+                                                        </td>
 
-                                                <td className="p-3">{formatMeasurement(item.waist)}</td>
-
-                                                <td className="p-3">
-                                                    {formatPercentage(item.bodyFatPercentage)}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                                                        <td className="p-3">
+                                                            {formatPercentage(item.bodyFatPercentage)}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </details>
                         </section>
                     )}
 

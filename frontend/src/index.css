@@ -713,12 +713,7 @@ progress::-webkit-progress-value {
     font-size: 0.86rem;
     color: var(--color-text-secondary);
 }
-.app-content a,
-.app-content button {
-    transition:
-        background-color 0.15s ease,
-        border-color 0.15s ease;
-}
+/* Switch foreground and background together when appearance changes. */
 @media (min-width: 768px) {
     .app-content {
         padding-top: clamp(2rem, 4vw, 4rem);

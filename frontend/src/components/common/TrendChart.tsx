@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatDate } from "../../utils/date";
 
@@ -18,16 +18,20 @@ export default function TrendChart<T extends { date: string }>({
 }) {
     const [selected, setSelected] = useState(series[0].key);
     const metric = series.find((s) => s.key === selected)!;
-    const data = records
-        .map((row) => {
-            const value = row[metric.key as keyof T];
-            return {
-                time: Date.parse(row.date),
-                value: typeof value === "number" && Number.isFinite(value) ? value : null,
-            };
-        })
-        .filter((row) => Number.isFinite(row.time))
-        .sort((a, b) => a.time - b.time);
+    const data = useMemo(
+        () =>
+            records
+                .map((row) => {
+                    const value = row[metric.key as keyof T];
+                    return {
+                        time: Date.parse(row.date),
+                        value: typeof value === "number" && Number.isFinite(value) ? value : null,
+                    };
+                })
+                .filter((row) => Number.isFinite(row.time))
+                .sort((a, b) => a.time - b.time),
+        [records, metric.key],
+    );
     return (
         <section className="space-y-4 rounded-card bg-surface p-4">
             <h2 className="text-xl font-bold">{title}</h2>
@@ -85,7 +89,7 @@ export default function TrendChart<T extends { date: string }>({
                                       : "var(--orange)"
                             }
                             strokeWidth={3}
-                            dot={{ r: 3 }}
+                            dot={data.length <= 90 ? { r: 3 } : false}
                             isAnimationActive={false}
                         />
                     </LineChart>

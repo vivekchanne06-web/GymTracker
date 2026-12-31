@@ -151,6 +151,17 @@ describe("Authenticated API", () => {
             }
         });
 
+        // Legacy completion does not enroll an existing user in the new reminder.
+        expect((await a.get("/api/onboarding")).body.data.profile.setupSections).toBeUndefined();
+        await a.patch("/api/onboarding").send({ setupSection: "invalid" }).expect(400);
+        await a.patch("/api/profile").send({ setupSection: "later" }).expect(400);
+        for (const setupSection of ["about", "training", "training", "later"]) {
+            await a.patch("/api/onboarding").send({ setupSection }).expect(200);
+        }
+        expect((await a.get("/api/onboarding")).body.data.profile).toMatchObject({
+            setupSections: ["about", "training", "later"], name: "Runner", onboardingCompleted: true,
+            preferences: { units: "imperial", timezone: "America/New_York" }
+        });
         expect(
             (await b.get("/api/onboarding")).body.data.profile
         ).toBeNull();

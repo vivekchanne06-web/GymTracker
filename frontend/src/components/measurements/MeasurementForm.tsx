@@ -102,55 +102,57 @@ export default function MeasurementForm({ measurement, disabled, onSave, onCance
                     />
                 </label>
 
-                {/* Body circumferences */}
+                <details className="optional-measures" open={!!measurement || undefined}>
+                    <summary>Body measurements, body fat and notes</summary>
+                    {/* Body circumferences */}
 
-                <div className="grid grid-cols-2 gap-3">
-                    {measurementFields.map((field) => (
-                        <label key={field.name} className="space-y-1">
-                            <span>{field.label} (inches)</span>
+                    <div className="grid grid-cols-2 gap-3">
+                        {measurementFields.map((field) => (
+                            <label key={field.name} className="space-y-1">
+                                <span>{field.label} (inches)</span>
 
-                            <input
-                                name={field.name}
-                                type="number"
-                                min={1}
-                                step="any"
-                                defaultValue={measurement?.[field.name] ?? ""}
-                                className="block w-full rounded-input border border-border bg-background p-3"
-                            />
-                        </label>
-                    ))}
-                </div>
+                                <input
+                                    name={field.name}
+                                    type="number"
+                                    min={1}
+                                    step="any"
+                                    defaultValue={measurement?.[field.name] ?? ""}
+                                    className="block w-full rounded-input border border-border bg-background p-3"
+                                />
+                            </label>
+                        ))}
+                    </div>
 
-                {/* Body fat percentage */}
+                    {/* Body fat percentage */}
 
-                <label className="block space-y-1">
-                    <span>Body Fat Percentage (optional)</span>
+                    <label className="block space-y-1">
+                        <span>Body Fat Percentage (optional)</span>
 
-                    <input
-                        name="bodyFatPercentage"
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="any"
-                        defaultValue={measurement?.bodyFatPercentage ?? ""}
-                        className="block w-full rounded-input border border-border bg-background p-3"
-                    />
-                </label>
+                        <input
+                            name="bodyFatPercentage"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="any"
+                            defaultValue={measurement?.bodyFatPercentage ?? ""}
+                            className="block w-full rounded-input border border-border bg-background p-3"
+                        />
+                    </label>
 
-                {/* Notes */}
+                    {/* Notes */}
 
-                <label className="block space-y-1">
-                    <span>Notes</span>
+                    <label className="block space-y-1">
+                        <span>Notes</span>
 
-                    <textarea
-                        name="notes"
-                        rows={3}
-                        defaultValue={measurement?.notes ?? ""}
-                        placeholder="Measurement notes..."
-                        className="w-full rounded-input border border-border bg-background p-3"
-                    />
-                </label>
-
+                        <textarea
+                            name="notes"
+                            rows={3}
+                            defaultValue={measurement?.notes ?? ""}
+                            placeholder="Measurement notes..."
+                            className="w-full rounded-input border border-border bg-background p-3"
+                        />
+                    </label>
+                </details>
                 {/* Actions */}
 
                 <div className="flex flex-wrap gap-3">

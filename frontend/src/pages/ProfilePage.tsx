@@ -1,3 +1,4 @@
+import SetupReminder from "../features/SetupReminder";
 import Activity from "../features/Activity";
 import Settings from "../features/Settings";
 import ThemeSwitcher from "../components/common/ThemeSwitcher";
@@ -52,7 +53,7 @@ export default function ProfilePage() {
     };
 
     return (
-        <div className="journal-layout profile-layout space-y-6">
+        <div className="stack profile-layout">
             {/* Header */}
 
             <header className="space-y-4">
@@ -65,31 +66,8 @@ export default function ProfilePage() {
                     <h2>Appearance</h2>
                     <ThemeSwitcher theme={theme} onChange={setTheme} />
                 </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                    <Button
-                        variant="secondary"
-                        disabled={busy || loggingOut}
-                        onClick={() => {
-                            setSuccessMessage(null);
-
-                            tracker.refresh();
-                        }}
-                    >
-                        Refresh Profile
-                    </Button>
-
-                    <Button variant="danger" loading={loggingOut} disabled={saving} onClick={handleLogout}>
-                        Log out
-                    </Button>
-                </div>
-
-                {logoutError && (
-                    <p role="alert" className="text-danger">
-                        {logoutError}
-                    </p>
-                )}
             </header>
+            <SetupReminder profile />
 
             {/* Request status */}
 
@@ -122,41 +100,44 @@ export default function ProfilePage() {
                         {profile.name}
                     </h2>
 
-                    <p>Date of birth: {formatDate(profile.dateOfBirth)}</p>
+                    <details className="profile-info">
+                        <summary>Personal details and goals</summary>
+                        <p>Date of birth: {formatDate(profile.dateOfBirth)}</p>
 
-                    <p>Gender: {profile.gender ?? "Not specified"}</p>
+                        <p>Gender: {profile.gender ?? "Not specified"}</p>
 
-                    <p>Height: {profile.height} cm</p>
+                        <p>Height: {profile.height} cm</p>
 
-                    <p>Training frequency: {profile.trainingDaysPerWeek} days/week</p>
+                        <p>Training frequency: {profile.trainingDaysPerWeek} days/week</p>
 
-                    <p>Target weight: {formatWeight(profile.targetWeight)}</p>
+                        <p>Target weight: {formatWeight(profile.targetWeight)}</p>
 
-                    <p>Target waist: {formatMeasurement(profile.targetWaist)}</p>
+                        <p>Target waist: {formatMeasurement(profile.targetWaist)}</p>
 
-                    {/* Goals */}
+                        {/* Goals */}
 
-                    <div className="flex flex-wrap gap-2">
-                        {profile.fitnessGoals.map((goal) => (
-                            <span key={goal} className="rounded-chip bg-fill px-3 py-1">
-                                {goal}
-                            </span>
-                        ))}
-                    </div>
+                        <div className="flex flex-wrap gap-2">
+                            {profile.fitnessGoals.map((goal) => (
+                                <span key={goal} className="rounded-chip bg-fill px-3 py-1">
+                                    {goal}
+                                </span>
+                            ))}
+                        </div>
 
-                    {/* Training start date */}
+                        {/* Training start date */}
 
-                    {profile.trainingStartedAt && (
-                        <p>Training started: {formatDate(profile.trainingStartedAt)}</p>
-                    )}
+                        {profile.trainingStartedAt && (
+                            <p>Training started: {formatDate(profile.trainingStartedAt)}</p>
+                        )}
+                    </details>
                 </section>
             )}
 
             {/* Profile form */}
 
             {!loading && (
-                <section className="space-y-4 rounded-card bg-surface p-4">
-                    <h2 className="text-xl font-bold">{profile ? "Edit Profile" : "Create Profile"}</h2>
+                <details className="panel profile-edit" open={!profile || undefined}>
+                    <summary>{profile ? "Edit Profile" : "Create Profile"}</summary>
 
                     <ProfileForm
                         key={profile ? `${profile._id}-${profile.updatedAt}` : "new-profile"}
@@ -176,10 +157,33 @@ export default function ProfilePage() {
                             return false;
                         }}
                     />
-                </section>
+                </details>
             )}
-            <Activity settings />
+            <details className="panel">
+                <summary>Activity and health</summary>
+                <Activity settings />
+            </details>
             <Settings />
+            <div className="between">
+                <Button
+                    variant="secondary"
+                    disabled={busy || loggingOut}
+                    onClick={() => {
+                        setSuccessMessage(null);
+                        tracker.refresh();
+                    }}
+                >
+                    Refresh Profile
+                </Button>
+                <Button variant="secondary" loading={loggingOut} disabled={saving} onClick={handleLogout}>
+                    Log out
+                </Button>
+            </div>
+            {logoutError && (
+                <p role="alert" className="text-danger">
+                    {logoutError}
+                </p>
+            )}
         </div>
     );
 }

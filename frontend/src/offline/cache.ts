@@ -95,6 +95,12 @@ export function attachCache(api: AxiosInstance) {
             if (user !== owner) throw Error("Account changed");
             if (config.method !== "get" && config.url?.startsWith("/activity/"))
                 await remember(user, "/activity/today", undefined).catch(storageError);
+            if (config.url === "/onboarding/complete" && config.method === "post") {
+                // Offline entry needs the completion flag and preferences only.
+                await remember(user, "/onboarding", { data: {
+                    onboardingCompleted: true, profile: { preferences: data.data.preferences }
+                } }).catch(storageError);
+            }
             const key = cacheKey(config);
             if (key) {
                 const value =

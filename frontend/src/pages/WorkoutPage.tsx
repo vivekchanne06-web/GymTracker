@@ -67,8 +67,8 @@ export default function WorkoutPage() {
                 <button onClick={workout.refresh}>Retry</button>
             </div>
         ) : (
-            <div className="stack">
-                <Dashboard entry />
+            <div className="stack quick-start">
+                <Dashboard onStarted={workout.refresh} />
                 <Recommendations />
             </div>
         );

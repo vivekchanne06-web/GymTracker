@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import api from "./axios";
 import { getErrorMessage } from "../utils/apiError";
 
@@ -27,7 +27,7 @@ export async function request<T = void>(url: string, method = "GET", data?: unkn
     ).data;
 }
 type Read<T> = { key: string; response?: Envelope<T>; error?: string };
-export function useRead<T>(path: string | null) {
+export function useRead<T>(path: string | null, retainOnRefresh = false) {
     const [seq, bump] = useState(0);
     const key = path + "#" + seq;
     const [state, set] = useState<Read<T>>({ key: "" });
@@ -44,13 +44,14 @@ export function useRead<T>(path: string | null) {
         );
         return () => controller.abort();
     }, [path, key]);
-    const response = key === state.key ? state.response : undefined;
+    const response = key === state.key || (retainOnRefresh && path && state.key.startsWith(path + "#"))
+        ? state.response : undefined;
     return {
         response,
         data: response?.data,
         error: key === state.key ? state.error : undefined,
         loading: !!path && state.key !== key,
-        reload: () => bump((n) => n + 1),
+        reload: useCallback(() => bump((n) => n + 1), []),
     };
 }
 export function useAction() {

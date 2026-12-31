@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { SetupProgress } from "./setupProgress";
+import { notify } from "../utils/notify";
+import { useContext, useState } from "react";
 import { request, useAction, useRead, signOut } from "../api/client";
 import { State, Choice } from "../components/ui/Kit";
 import Consent from "./Consent";
-import { Gear, type Athlete } from "./Setup";
+import { Gear, type Athlete, type SetupData } from "./Setup";
 import { confirmAction } from "../utils/confirm";
 
 type Device = { _id: string; userAgent?: string; lastSeenAt: string; createdAt: string };
@@ -25,7 +27,9 @@ async function download(section: string) {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 export default function Settings() {
-    const q = useRead<Athlete>("/profile"),
+    const { onProfile } = useContext(SetupProgress);
+    const [preferences, loadPreferences] = useState(false);
+    const q = useRead<Athlete>(preferences ? "/profile" : null),
         [open, toggle] = useState(false),
         devices = useRead<Device[]>(open ? "/auth/sessions" : null),
         current = useRead<{ sessionId: string }>(open ? "/auth/session" : null),
@@ -34,10 +38,15 @@ export default function Settings() {
         prefs = p?.preferences;
     return (
         <div className="stack">
-            <State query={q} />
-            {p && prefs && (
-                <details className="panel">
-                    <summary>Training and preferences</summary>
+            <details
+                className="panel"
+                onToggle={(e) => {
+                    if (e.currentTarget.open) loadPreferences(true);
+                }}
+            >
+                <summary>Training and preferences</summary>
+                <State query={q} />
+                {p && prefs && (
                     <form
                         className="fields"
                         onSubmit={(e) => {
@@ -55,7 +64,7 @@ export default function Settings() {
                                     .map((k) => [k, f.get(k)]),
                             );
                             a.run(async () => {
-                                await request("/onboarding", "PATCH", {
+                                const saved = await request<SetupData>("/onboarding", "PATCH", {
                                     ...fields,
                                     availableEquipment: f.getAll("availableEquipment"),
                                     preferences: {
@@ -66,7 +75,8 @@ export default function Settings() {
                                         preferredSplit: f.get("split") || undefined,
                                     },
                                 });
-                                location.reload();
+                                if (saved.data.profile) onProfile?.(saved.data.profile);
+                                notify("Preferences saved");
                             });
                         }}
                     >
@@ -134,10 +144,16 @@ export default function Settings() {
                         </label>
                         <button disabled={a.busy}>Save preferences</button>
                     </form>
-                </details>
-            )}
-            <Consent />
-            <a className="panel" href="/privacy.html" target="_blank" rel="noreferrer">Privacy, storage and terms (draft)</a>
+                )}
+            </details>
+            <details className="panel consent-settings">
+                <summary>AI consent and privacy</summary>
+                <Consent />
+            </details>
+            <h2>Account and data</h2>
+            <a className="panel" href="/privacy.html" target="_blank" rel="noreferrer">
+                Privacy, storage and terms (draft)
+            </a>
             <details className="panel" onToggle={(e) => toggle(e.currentTarget.open)}>
                 <summary>Signed-in devices</summary>
                 <State query={devices} />
@@ -183,13 +199,20 @@ export default function Settings() {
                 <summary>Export private data</summary>
                 <p>Downloads include sensitive information. Keep these files private.</p>
                 <div className="row13">
-                    {["profile", "programs", "exercises", "workouts", "measurements", "recommendations", "activity", "coach"].map(
-                        (k) => (
-                            <button key={k} disabled={a.busy} onClick={() => a.run(() => download(k))}>
-                                {k}
-                            </button>
-                        ),
-                    )}
+                    {[
+                        "profile",
+                        "programs",
+                        "exercises",
+                        "workouts",
+                        "measurements",
+                        "recommendations",
+                        "activity",
+                        "coach",
+                    ].map((k) => (
+                        <button key={k} disabled={a.busy} onClick={() => a.run(() => download(k))}>
+                            {k}
+                        </button>
+                    ))}
                 </div>
             </details>
             <details className="panel">
@@ -215,7 +238,6 @@ export default function Settings() {
                 </form>
             </details>
             <State query={a} />
-            <small>GymTracker V2 · Train smarter. Grow stronger.</small>
         </div>
     );
 }

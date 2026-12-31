@@ -51,9 +51,9 @@ function WorkoutDetails({ sessionId }: { sessionId: string }) {
                     <section className="space-y-2 rounded-card bg-surface p-4">
                         <h1 className="text-2xl font-bold">{workout.split}</h1>
 
-                        <p>Day {workout.day}</p>
-
-                        <p>Status: {workout.status}</p>
+                        <p>
+                            Day {workout.day} · {workout.status}
+                        </p>
 
                         <p>Started: {formatDateTime(workout.startedAt)}</p>
 
@@ -80,11 +80,21 @@ function WorkoutDetails({ sessionId }: { sessionId: string }) {
 
                             <p>Completed sets: {summary.totalCompletedSets}</p>
 
-                            <p>Total reps: {summary.totalReps}</p>
+                            <p>Total reps: {summary.totalReps ?? "N/A"}</p>
 
-                            <p>Training volume: {formatNumber(summary.totalVolume)} kg × reps</p>
+                            <p>
+                                Training volume:{" "}
+                                {summary.totalVolume == null
+                                    ? "N/A"
+                                    : formatNumber(summary.totalVolume) + " kg × reps"}
+                            </p>
 
-                            <p>Exercise duration: {summary.totalExerciseDurationSeconds}s</p>
+                            <p>
+                                Exercise duration:{" "}
+                                {summary.totalExerciseDurationSeconds == null
+                                    ? "N/A"
+                                    : summary.totalExerciseDurationSeconds + "s"}
+                            </p>
 
                             <p>Cardio segments: {summary.totalCardioSegments}</p>
 
@@ -124,7 +134,7 @@ function WorkoutDetails({ sessionId }: { sessionId: string }) {
                                 {/* Recorded sets */}
 
                                 {exercise.sets.map((set) => (
-                                    <div key={set.setNumber} className="space-y-1 rounded-input bg-fill p-3">
+                                    <div key={set.setNumber} className="history-set">
                                         <div className="flex justify-between">
                                             <span>Set {set.setNumber}</span>
 

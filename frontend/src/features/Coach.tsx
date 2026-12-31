@@ -3,7 +3,7 @@ import { useState } from "react";
 import { History } from "lucide-react";
 import { Link } from "react-router-dom";
 import { request, useAction, useRead, type Envelope } from "../api/client";
-import { Buddy, State, Facts, Choice } from "../components/ui/Kit";
+import { State, Facts, Choice } from "../components/ui/Kit";
 import Consent from "./Consent";
 import { Days } from "../pages/WorkoutPlansPage";
 import type { ComponentProps } from "react";
@@ -29,14 +29,16 @@ type Answer = {
 };
 const base = "/ai/coach/";
 export default function Coach() {
-    const online=useOnline();
+    const online = useOnline();
     const consent = useRead<{ state: { enabled: boolean } }>("/ai/consent"),
         enabled = consent.data?.state.enabled;
     const questions = useRead<Question[]>(base + "questions"),
         quota = useRead<{ limit: number; remaining: number; windowHours: number }>(
             enabled ? base + "quota" : null,
+            true,
         ),
         a = useAction();
+    const [category, expand] = useState("");
     const [history, show] = useState(false),
         [program, plan] = useState(location.search.includes("program=1")),
         [answer, set] = useState<Envelope<Answer>>(),
@@ -79,6 +81,7 @@ export default function Coach() {
                 {!online && <p>Reconnect to request new coaching.</p>}
                 <button
                     aria-label="Answer history"
+                    aria-pressed={history}
                     onClick={() => {
                         show(!history);
                         set(undefined);
@@ -90,7 +93,7 @@ export default function Coach() {
             </div>
             <State query={consent} />
             <State query={questions} />
-            <State query={quota} />
+            {!quota.data && <State query={quota} />}
             {quota.data && (
                 <strong className="quota" role="status">
                     {quota.data.remaining} of {quota.data.limit} generations available · rolling{" "}
@@ -279,31 +282,39 @@ export default function Coach() {
                 </form>
             ) : (
                 <>
-                    <div className="coach-intro row13">
-                        <Buddy />
-                        <h2>What would you like to explore?</h2>
+                    <h2>Choose a question</h2>
+                    <div className="panel coach-questions">
+                        {[...new Set(catalog.map((q) => q.category))].map((c) => (
+                            <details
+                                key={c}
+                                open={category === c}
+                                onToggle={(e) => {
+                                    if (e.currentTarget.open) expand(c);
+                                    else expand((old) => (old === c ? "" : old));
+                                }}
+                            >
+                                <summary className="font-bold">{categories[c] || c}</summary>
+                                {category === c && (
+                                    <div className="stack">
+                                        {catalog
+                                            .filter((q) => q.category === c)
+                                            .map((q) => (
+                                                <button
+                                                    disabled={!online || !enabled || a.busy}
+                                                    key={q.id}
+                                                    onClick={() => ask("answers", { question: q.id })}
+                                                >
+                                                    {q.text}
+                                                </button>
+                                            ))}
+                                    </div>
+                                )}
+                            </details>
+                        ))}
                     </div>
-                    <button className="cta" disabled={!online} onClick={() => plan(true)}>
+                    <button disabled={!online} onClick={() => plan(true)}>
                         Create a program with AI
                     </button>
-                    {[...new Set(catalog.map((q) => q.category))].map((c) => (
-                        <details key={c} className="panel">
-                            <summary className="font-bold">{categories[c] || c}</summary>
-                            <div className="stack coach">
-                                {catalog
-                                    .filter((q) => q.category === c)
-                                    .map((q) => (
-                                        <button
-                                            disabled={!online || !enabled || a.busy}
-                                            key={q.id}
-                                            onClick={() => ask("answers", { question: q.id })}
-                                        >
-                                            {q.text}
-                                        </button>
-                                    ))}
-                            </div>
-                        </details>
-                    ))}
                 </>
             )}
             {(history || program || result) && (

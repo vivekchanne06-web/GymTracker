@@ -1,3 +1,4 @@
+import { SetupProgress } from "../../features/setupProgress";
 import { lockJournal, storageError, expired, owner } from "../../offline/store";
 import { setUnits } from "../../utils/format";
 import { setTimezone } from "../../utils/date";
@@ -6,9 +7,11 @@ import { useTheme } from "../../hooks/useTheme";
 import { useRead, clearPrivate, signOut, request } from "../../api/client";
 import Welcome from "./Welcome";
 import { State } from "../ui/Kit";
-import Setup, { type SetupData } from "../../features/Setup";
+import Setup, { type SetupData, type Athlete } from "../../features/Setup";
 export default function AccessGate({ children }: { children: ReactNode }) {
     useTheme();
+    const [completed, finish] = useState<Athlete>();
+    const [steps, update] = useState<string[]>();
     const [locked, lock] = useState(false);
     const session = useRead<{ userId: string; sessionId: string }>(locked ? null : "/auth/session");
     const setup = useRead<SetupData>(session.data && !locked ? "/onboarding" : null);
@@ -59,7 +62,9 @@ export default function AccessGate({ children }: { children: ReactNode }) {
         return (
             <main className="welcome13 stack">
                 <Welcome />
-                <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy and terms (draft)</a>
+                <a href="/privacy.html" target="_blank" rel="noreferrer">
+                    Privacy and terms (draft)
+                </a>
                 {location.search.includes("error=") && <p role="alert">Sign-in failed. Please try again.</p>}
                 <State query={session} />
                 <p className="muted">
@@ -78,10 +83,24 @@ export default function AccessGate({ children }: { children: ReactNode }) {
                 <State query={setup} />
             </main>
         );
-    if (!setup.data.onboardingCompleted) return <Setup data={setup.data} />;
-    if (setup.data.profile?.preferences) {
-        setTimezone(setup.data.profile.preferences.timezone);
-        setUnits(setup.data.profile.preferences.units);
+    if (!setup.data.onboardingCompleted && !completed)
+        return (
+            <Setup
+                data={setup.data}
+                onComplete={(profile) => {
+                    window.history.replaceState(null, "", "/");
+                    finish(profile);
+                }}
+            />
+        );
+    const profile = completed ?? setup.data.profile;
+    if (profile?.preferences) {
+        setTimezone(profile.preferences.timezone);
+        setUnits(profile.preferences.units);
     }
-    return children;
+    return (
+        <SetupProgress.Provider value={{ steps: steps ?? profile?.setupSections, update, onProfile: finish }}>
+            {children}
+        </SetupProgress.Provider>
+    );
 }

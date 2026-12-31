@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import AppLayout from "./components/layout/AppLayout";
 
+const SetupPage = lazy(() => import("./pages/SetupPage"));
 const Coach = lazy(() => import("./features/Coach"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const WorkoutPage = lazy(() => import("./pages/WorkoutPage"));
@@ -22,6 +23,7 @@ export default function App() {
             <Routes>
                 <Route element={<AppLayout />}>
                     <Route path="coach" element={<Coach />} />
+                    <Route path="setup" element={<SetupPage />} />
                     <Route index element={<DashboardPage />} />
 
                     <Route path="workout" element={<WorkoutPage />} />

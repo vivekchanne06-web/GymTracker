@@ -66,6 +66,7 @@ const profileSchema = new Schema<IProfile>(
                 new Set(entries.map(e => e.exerciseSlug)).size === entries.length
         },
         onboardingCompleted: { type: Boolean, default: false },
+        setupSections: { type: [String], default: undefined },
         preferences: {
             timezone: { type: String, default: "Asia/Kolkata" },
             units: { type: String, enum: ["metric", "imperial"], default: "metric" },

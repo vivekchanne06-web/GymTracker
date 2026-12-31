@@ -1,4 +1,5 @@
 import { LoadingState } from "../components/ui/Feedback";
+import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -69,16 +70,21 @@ export default function CalendarPage() {
     // ==================== PAGE ====================
 
     return (
-        <div className="journal-layout calendar-layout space-y-6">
+        <div className="stack calendar-layout">
             <header className="space-y-3">
                 <h1 className="text-2xl font-bold">Workout Calendar</h1>
 
-                <button onClick={refresh} disabled={loading}>
-                    Refresh Calendar
+                <button
+                    aria-label="Refresh Calendar"
+                    title="Refresh Calendar"
+                    onClick={refresh}
+                    disabled={loading}
+                >
+                    <RefreshCw size={18} aria-hidden />
                 </button>
             </header>
 
-            {loading && <LoadingState>Loading calendar…</LoadingState>}
+            {loading && !today && <LoadingState>Loading calendar…</LoadingState>}
 
             {error && (
                 <p role="alert" className="text-danger">
@@ -86,12 +92,12 @@ export default function CalendarPage() {
                 </p>
             )}
 
-            {!loading && !error && (
+            {(today || (!loading && !error)) && (
                 <>
                     {/* Today's status */}
 
                     {today && (
-                        <section className="space-y-2 rounded-card bg-surface p-4">
+                        <section className="between today-status">
                             <h2 className="font-bold">Today's Status</h2>
 
                             <p>{formatDate(today.date)}</p>
@@ -163,7 +169,8 @@ export default function CalendarPage() {
                                     <button
                                         key={date}
                                         onClick={() => setSelectedDate(date)}
-                                        aria-label={`${date}, ${record?.status ?? "No record"}`}
+                                        aria-label={`${day}${date === currentDate ? " Today" : ""}, ${formatDate(date)}, ${record?.status ?? "No record"}`}
+                                        aria-current={date === currentDate ? "date" : undefined}
                                         title={`${date}: ${record?.status ?? "No record"}`}
                                         aria-pressed={selected}
                                         className={`min-h-14 rounded-input border p-1 ${
@@ -178,7 +185,7 @@ export default function CalendarPage() {
                                             {day}
                                         </span>
 
-                                        {date === currentDate && <span className="block text-xs">Today</span>}
+                                        {date === currentDate && <span className="sr-only">Today</span>}
 
                                         {record && (
                                             <span className={`block text-xs ${statusColors[record.status]}`}>
@@ -193,7 +200,7 @@ export default function CalendarPage() {
 
                     {/* Selected day */}
 
-                    <section className="space-y-2 rounded-card bg-surface p-4">
+                    <section className="between" aria-live="polite">
                         <h2 className="font-bold">{formatDate(selectedDate)}</h2>
 
                         <p>Status: {selectedRecord?.status ?? "No record"}</p>
@@ -217,13 +224,16 @@ export default function CalendarPage() {
 
                     {/* Status legend */}
 
-                    <section className="flex flex-wrap gap-4">
-                        {Object.values(CalendarStatus).map((status) => (
-                            <span key={status} className={statusColors[status]}>
-                                &#9679; {status}
-                            </span>
-                        ))}
-                    </section>
+                    <details className="calendar-key">
+                        <summary>Status key</summary>
+                        <div className="flex flex-wrap gap-4">
+                            {Object.values(CalendarStatus).map((status) => (
+                                <span key={status} className={statusColors[status]}>
+                                    &#9679; {status}
+                                </span>
+                            ))}
+                        </div>
+                    </details>
                 </>
             )}
         </div>

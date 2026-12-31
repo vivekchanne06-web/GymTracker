@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react";
 import Body from "../features/Body";
 import { useBodyAnalytics } from "../hooks/useBodyAnalytics";
 import TrendChart from "../components/common/TrendChart";
@@ -16,7 +17,9 @@ import { formatDate } from "../utils/date";
 import { formatWeight, formatMeasurement, formatPercentage } from "../utils/format";
 
 export default function BodyMeasurementsPage() {
-    const trends = useBodyAnalytics();
+    const [showChart, showTrends] = useState(false);
+    const [showGuide, guide] = useState(false);
+    const trends = useBodyAnalytics(false);
     const tracker = useBodyMeasurements();
 
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -50,13 +53,21 @@ export default function BodyMeasurementsPage() {
     // ==================== PAGE ====================
 
     return (
-        <div className="journal-layout measurement-layout space-y-6">
+        <div className="stack measurement-layout">
             <header className="space-y-3">
                 <h1 className="text-2xl font-bold">Body Measurements</h1>
 
                 <div className="flex flex-wrap gap-4">
-                    <button onClick={tracker.refresh} disabled={busy}>
-                        Refresh
+                    <button
+                        aria-label="Refresh measurements"
+                        title="Refresh measurements"
+                        onClick={() => {
+                            tracker.refresh();
+                            trends.refresh();
+                        }}
+                        disabled={busy}
+                    >
+                        <RefreshCw size={18} aria-hidden />
                     </button>
 
                     <Link to="/progress" className="text-primary-text">
@@ -64,29 +75,6 @@ export default function BodyMeasurementsPage() {
                     </Link>
                 </div>
             </header>
-            {trends.progress && (
-                <TrendChart
-                    title="Measurement trends"
-                    records={trends.progress.history}
-                    series={[
-                        "weight",
-                        "waist",
-                        "hip",
-                        "chest",
-                        "neck",
-                        "shoulders",
-                        "arms",
-                        "thighs",
-                        "calves",
-                        "bodyFatPercentage",
-                    ].map((key) => ({
-                        key,
-                        label: key,
-                        unit: key === "weight" ? "kg" : key === "bodyFatPercentage" ? "%" : "in",
-                    }))}
-                />
-            )}
-
             {/* Loading and errors */}
 
             {loading && <LoadingState>Loading measurements…</LoadingState>}
@@ -103,38 +91,6 @@ export default function BodyMeasurementsPage() {
                 <p className="text-warning">Refresh your measurements before making changes.</p>
             )}
 
-            {/* Latest measurement */}
-
-            {latestMeasurement && (
-                <section className="space-y-3 rounded-card bg-surface p-4">
-                    <h2 className="text-xl font-bold">Latest Measurement</h2>
-
-                    <p>{formatDate(latestMeasurement.date)}</p>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <div className="rounded-input bg-fill p-3">
-                            <p>Weight</p>
-
-                            <p className="text-2xl font-bold">{formatWeight(latestMeasurement.weight)}</p>
-                        </div>
-
-                        <div className="rounded-input bg-fill p-3">
-                            <p>Waist</p>
-
-                            <p className="text-2xl font-bold">{formatMeasurement(latestMeasurement.waist)}</p>
-                        </div>
-
-                        <div className="rounded-input bg-fill p-3">
-                            <p>Body Fat (recorded)</p>
-
-                            <p className="text-2xl font-bold">
-                                {formatPercentage(latestMeasurement.bodyFatPercentage)}
-                            </p>
-                        </div>
-                    </div>
-                </section>
-            )}
-
             {/* Add or edit measurement */}
 
             <section className="space-y-4 rounded-card bg-surface p-4">
@@ -142,7 +98,6 @@ export default function BodyMeasurementsPage() {
                     {editingMeasurement ? "Edit Measurement" : "Record Measurement"}
                 </h2>
 
-                <Body />
                 {trends.progress && (
                     <details className="stack">
                         <summary>Latest values by measurement</summary>
@@ -183,6 +138,72 @@ export default function BodyMeasurementsPage() {
                 />
             </section>
 
+            {/* Latest measurement */}
+
+            {latestMeasurement && (
+                <section className="space-y-3 rounded-card bg-surface p-4">
+                    <h2 className="text-xl font-bold">Latest Measurement</h2>
+
+                    <p>{formatDate(latestMeasurement.date)}</p>
+
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-input bg-fill p-3">
+                            <p>Weight</p>
+
+                            <p className="text-2xl font-bold">{formatWeight(latestMeasurement.weight)}</p>
+                        </div>
+
+                        <div className="rounded-input bg-fill p-3">
+                            <p>Waist</p>
+
+                            <p className="text-2xl font-bold">{formatMeasurement(latestMeasurement.waist)}</p>
+                        </div>
+
+                        <div className="rounded-input bg-fill p-3">
+                            <p>Body Fat (recorded)</p>
+
+                            <p className="text-2xl font-bold">
+                                {formatPercentage(latestMeasurement.bodyFatPercentage)}
+                            </p>
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            <details className="panel measurement-trends" onToggle={(e) => showTrends(e.currentTarget.open)}>
+                <summary>Measurement trends</summary>
+                {showChart && (
+                    <>
+                        {trends.progress && (
+                            <TrendChart
+                                title="Measurement trends"
+                                records={trends.progress.history}
+                                series={[
+                                    "weight",
+                                    "waist",
+                                    "hip",
+                                    "chest",
+                                    "neck",
+                                    "shoulders",
+                                    "arms",
+                                    "thighs",
+                                    "calves",
+                                    "bodyFatPercentage",
+                                ].map((key) => ({
+                                    key,
+                                    label: key,
+                                    unit: key === "weight" ? "kg" : key === "bodyFatPercentage" ? "%" : "in",
+                                }))}
+                            />
+                        )}
+                    </>
+                )}
+                {trends.error && <p role="alert">{trends.error}</p>}
+            </details>
+            <details className="panel" onToggle={(e) => guide(e.currentTarget.open)}>
+                <summary>Measurement guide</summary>
+                {showGuide && <Body />}
+            </details>
             {/* Measurement history */}
 
             <section className="space-y-4">
@@ -233,7 +254,16 @@ export default function BodyMeasurementsPage() {
 
                         <div className="flex gap-4">
                             <button
-                                onClick={() => setEditingId(measurement._id)}
+                                onClick={() => {
+                                    setEditingId(measurement._id);
+                                    requestAnimationFrame(() =>
+                                        document
+                                            .querySelector<HTMLInputElement>(
+                                                ".measurement-layout input[name=date]",
+                                            )
+                                            ?.focus(),
+                                    );
+                                }}
                                 disabled={disabled}
                                 className="text-primary-text"
                             >
