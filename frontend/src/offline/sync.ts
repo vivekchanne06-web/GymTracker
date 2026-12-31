@@ -65,6 +65,8 @@ async function drain(user: string, manual: boolean) {
                 },
                 true,
             );
+            if (remote.status === "In Progress" && remote.aiRecommendationLink)
+                window.dispatchEvent(new Event("workout-targets-linked"));
             if (remote.status !== "In Progress") {
                 await remember(user, "/ai/recommendations/current", undefined).catch(storageError);
                 await remember(user, "/workout-history/" + remote._id, { data: remote }).catch(storageError);

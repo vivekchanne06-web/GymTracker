@@ -120,8 +120,72 @@ test("weekly calendar retains partial training and distinguishes schedule gaps",
 });
 
 test("local artwork and install icons have complete SVG documents", async () => {
-    for (const path of ["src/assets/buddy.svg", "src/assets/equipment.svg", "src/assets/recovery.svg", "public/favicon.svg"]) {
+    for (const path of [
+        "src/assets/buddy.svg",
+        "src/assets/equipment.svg",
+        "src/assets/recovery.svg",
+        "public/favicon.svg",
+    ]) {
         const svg = await readFile(path, "utf8");
         assert.match(svg.trim(), /^<svg .*<\/svg>$/s);
     }
+});
+
+import { accepted, totals, duration } from "../src/components/workout/logging.ts";
+
+test("workout targets require a selected matching movement, option and tracking configuration", () => {
+    const move = {
+        exerciseSlug: "press",
+        trackingType: "Weight and Reps",
+        perSide: false,
+        plannedSlotIndex: 0,
+    };
+    const decision = {
+        selected: true,
+        action: "accept",
+        target: { kind: "exercise", slotIndex: 0, optionIndex: 1 },
+    };
+    const data = {
+        decisions: [decision],
+        recommendedExercises: [
+            {
+                ...move,
+                slotIndex: 0,
+                optionIndex: 1,
+                targets: {
+                    load: { min: 40, max: 40, unit: "kg", basis: "total-external" },
+                    reps: { min: 8, max: 10 },
+                },
+            },
+        ],
+    };
+    assert.deepEqual(accepted(data, move).values, { weight: "40", reps: "8" });
+    for (const mismatch of [
+        { exerciseSlug: "row" },
+        { trackingType: "Reps" },
+        { perSide: true },
+        { plannedSlotIndex: 1 },
+    ]) {
+        assert.equal(accepted(data, { ...move, ...mismatch }), undefined);
+    }
+    decision.selected = false;
+    assert.equal(accepted(data, move), undefined);
+    decision.selected = true;
+    decision.action = "override";
+    decision.manualTargets = { reps: 7 };
+    assert.deepEqual(accepted(data, move).values, { reps: "7" });
+});
+
+test("the last performed set excludes skipped work from automatic rest and pauses stop duration", () => {
+    const session = {
+        startedAt: "2025-01-01T10:00:00Z",
+        pausedAt: "2025-01-01T10:10:00Z",
+        pausedDurationMs: 30000,
+        exercises: [
+            { sets: [{ completed: true }, { status: "skipped" }] },
+            { skipped: true, sets: [{ completed: false }] },
+        ],
+    };
+    assert.deepEqual(totals(session), { count: 1, remaining: 0, skipped: 2, total: 3 });
+    assert.equal(duration(session, Date.parse("2025-01-01T11:00:00Z")), 570);
 });

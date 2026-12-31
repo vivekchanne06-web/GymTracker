@@ -26,23 +26,34 @@ export const useRestTimer = (
             return restoreTimer(null, initialSeconds, Date.now());
         }
     });
+    const [meta, mark] = useState<{ owner?: string; autoPaused?: boolean; active: boolean }>(() => {
+        try {
+            const saved = JSON.parse(readDraft(key) ?? "null");
+            return {
+                active: saved?.active ?? !!(saved?.deadline || saved?.remainingMs || recovered),
+                owner: saved?.owner,
+                autoPaused: saved?.autoPaused,
+            };
+        } catch {
+            return { active: false };
+        }
+    });
     // A running timer needs only its deadline on disk.
     const pausedMs = timer.deadline === null ? timer.remainingMs : null;
     useEffect(() => {
         try {
-            saveDraft(sessionId,key,JSON.stringify({durationSeconds:timer.durationSeconds,deadline:timer.deadline,remainingMs:pausedMs}));
-            sessionStorage.setItem(
-                key,
-                JSON.stringify({
-                    durationSeconds: timer.durationSeconds,
-                    deadline: timer.deadline,
-                    remainingMs: pausedMs,
-                }),
-            );
+            const value = JSON.stringify({
+                ...meta,
+                durationSeconds: timer.durationSeconds,
+                deadline: timer.deadline,
+                remainingMs: pausedMs,
+            });
+            saveDraft(sessionId, key, value);
+            sessionStorage.setItem(key, value);
         } catch {
             /* Timer still works without storage. */
         }
-    }, [sessionId, key, timer.deadline, timer.durationSeconds, pausedMs]);
+    }, [meta, sessionId, key, timer.deadline, timer.durationSeconds, pausedMs]);
 
     // ==================== COUNTDOWN ====================
 
@@ -75,11 +86,12 @@ export const useRestTimer = (
 
     // ==================== START ====================
 
-    const start = (seconds = timer.durationSeconds) => {
+    const start = (seconds = timer.durationSeconds, owner?: string) => {
         if (!Number.isInteger(seconds) || seconds <= 0) {
             return;
         }
 
+        mark({ active: true, owner });
         setTimer({
             durationSeconds: seconds,
             remainingMs: seconds * 1000,
@@ -89,7 +101,8 @@ export const useRestTimer = (
 
     // ==================== PAUSE ====================
 
-    const pause = () => {
+    const pause = (autoPaused = false) => {
+        mark((m) => ({ ...m, autoPaused }));
         const now = Date.now();
 
         setTimer((previous) => {
@@ -108,6 +121,7 @@ export const useRestTimer = (
     // ==================== RESUME ====================
 
     const resume = () => {
+        mark((m) => ({ ...m, autoPaused: false }));
         const now = Date.now();
 
         setTimer((previous) => {
@@ -125,6 +139,7 @@ export const useRestTimer = (
     // ==================== RESET ====================
 
     const reset = () => {
+        mark({ active: false });
         setTimer((previous) => ({
             ...previous,
             remainingMs: previous.durationSeconds * 1000,
@@ -176,6 +191,7 @@ export const useRestTimer = (
         durationSeconds: timer.durationSeconds,
         remainingSeconds,
 
+        ...meta,
         isRunning,
         isFinished,
         progress,

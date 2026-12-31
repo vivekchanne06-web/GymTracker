@@ -1,416 +1,429 @@
-import { owner, remember, storageError, readDraft, saveDraft } from "../../offline/store";
-import { Muscles } from "../../features/Body";
-import { Picker } from "../../pages/ExercisesPage";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Plus, Pin, ChevronRight, Ellipsis, Timer, ArrowRight, Check } from "lucide-react";
 import { useRead } from "../../api/client";
-import { Facts, State } from "../ui/Kit";
-function Previous({ slug }: { slug: string }) {
-    const [open, toggle] = useState(false);
-    const q = useRead<unknown>(open ? "/exercises/" + slug + "/previous?workingOnly=true" : null);
-    return (
-        <details onToggle={(e) => toggle(e.currentTarget.open)}>
-            <summary>Previous working sets</summary>
-            <State query={q}>{q.data ? <Facts value={q.data} /> : <p>No previous working sets</p>}</State>
-        </details>
-    );
-}
-import { confirmAction } from "../../utils/confirm";
-import { extraExerciseDraftKey, readExtraExercise } from "../../utils/workoutDraft";
-import { useEffect, useState } from "react";
-
 import { useExercises } from "../../hooks/useExercises";
-import { useWorkoutPlans } from "../../hooks/useWorkoutPlans";
-
+import { onlineOnly, remember, owner, storageError, readDraft, saveDraft } from "../../offline/store";
+import { readExtraExercise, extraExerciseDraftKey } from "../../utils/workoutDraft";
+import { Picker } from "../../pages/ExercisesPage";
+import { formatTimer } from "../../utils/format";
+import { confirmAction } from "../../utils/confirm";
+import Sheet from "../ui/Sheet";
 import WorkoutSets from "./WorkoutSets";
+import {
+    type Logging,
+    type Outcomes,
+    identity,
+    seconds,
+    plan,
+    nameOf,
+    pending,
+    scopeOf,
+    accepted,
+} from "./logging";
+import type { IWorkoutSessionExercise as Exercise } from "../../types/workoutSession.types";
 
-import type { useWorkoutSession } from "../../hooks/useWorkoutSession";
-
-import type { IWorkoutSession } from "../../types/workoutSession.types";
-
-interface WorkoutExercisesProps {
-    session: IWorkoutSession;
-    workout: ReturnType<typeof useWorkoutSession>;
-    onSetCompleted: (restSeconds: number) => void;
-}
-
-export default function WorkoutExercises({ session, workout, onSetCompleted }: WorkoutExercisesProps) {
-    // ==================== HOOKS ====================
-
-    const exerciseLibrary = useExercises();
-
-    const workoutPlans = useWorkoutPlans();
-
-    // ==================== STATE ====================
-
-    const [extra, setExtra] = useState(() => {
-        try {
-            return readExtraExercise(readDraft(extraExerciseDraftKey), session._id);
-        } catch {
-            return readExtraExercise(null, session._id);
-        }
-    });
-    const { selectedSlug, sets, perSide } = extra;
-    useEffect(() => {
-        try {
-            saveDraft(session._id,extraExerciseDraftKey,selectedSlug || sets!==3 || perSide ? JSON.stringify({sessionId:session._id,...extra}):null);
-            if (selectedSlug || sets !== 3 || perSide) {
-                sessionStorage.setItem(
-                    extraExerciseDraftKey,
-                    JSON.stringify({ sessionId: session._id, ...extra }),
-                );
-            } else {
-                sessionStorage.removeItem(extraExerciseDraftKey);
-            }
-        } catch {
-            /* The form remains usable without storage. */
-        }
-    }, [extra, selectedSlug, sets, perSide, session._id]);
-
-    // ==================== DERIVED DATA ====================
-
-    const disabled = workout.busy || workout.needsRefresh;
-
+type Props = {
+    log: Logging;
+    focus: string;
+    pin: string;
+    choose: (id: string, scroll?: boolean) => void;
+    onPin: (id: string) => void;
+};
+export default function WorkoutExercises(props: Props) {
+    const { log, focus, pin, choose, onPin } = props;
+    const { session: s, workout: w, draft } = log;
+    const [menu, open] = useState<number>();
     const [picker, pick] = useState<number>();
-    const currentPlan =
-        session.planSnapshot?.day ?? workoutPlans.plans.find((plan) => plan._id === session.workoutPlanId);
-
-    const exerciseMap = new Map(exerciseLibrary.exercises.map((exercise) => [exercise.slug, exercise]));
-
-    // ==================== ADD EXERCISE ====================
-
-    const handleAddExercise = async () => {
-        if (disabled || !selectedSlug || !Number.isInteger(sets) || sets < 1 || sets > 30) {
+    const outcomes = useRead<Outcomes>(s.aiRecommendationLink ? "/ai/outcomes/" + s._id : null);
+    const first = s.exercises[0];
+    const active = s.exercises.some((e, i) => identity(e, i) === focus)
+        ? focus
+        : first
+          ? identity(first, 0)
+          : "";
+    const close = () => open(undefined);
+    async function replace(i: number, slug: string, substitution = false) {
+        const e = s.exercises[i];
+        if (e.exerciseSlug === slug) {
+            pick(undefined);
+            close();
             return;
         }
-
-        const updatedSession = await workout.addExercise({
-            exerciseSlug: selectedSlug,
-            sets,
-            perSide,
-        });
-
-        if (updatedSession) {
-            setExtra({ selectedSlug: "", sets: 3, perSide: false });
+        const result = await w.replaceExercise(i, { newExerciseSlug: slug, substitution });
+        if (!result) return;
+        const index = result.exercises[i].exerciseSlug === slug ? i : i + 1;
+        const next = result.exercises[index];
+        const noteKey = "notes-" + identity(e, i) + "/notes";
+        if (i === index && e.notes && !draft.fields.has(noteKey)) draft.set(noteKey, e.notes);
+        // Pending IDs change on substitution. Park drafts under their original movement.
+        const stash = (move: Exercise, n: number) =>
+            ["stash", move.plannedSlotIndex ?? i, move.exerciseSlug, move.equipment, move.perSide, n].join(
+                "-",
+            );
+        function transfer(from: string, to: string) {
+            for (const [key, value] of [...draft.fields])
+                if (key.startsWith(from + "/")) {
+                    draft.set(to + key.slice(from.length), value);
+                    draft.set(key);
+                }
         }
-    };
-
-    // ==================== REMOVE EXERCISE ====================
-
-    const handleRemoveExercise = async (exerciseIndex: number) => {
-        if (disabled) return;
-
-        if (!(await confirmAction("Remove this exercise?"))) return;
-
-        await workout.removeExercise(exerciseIndex);
-    };
-
-    // ==================== PAGE ====================
-
+        e.sets.filter(pending).forEach((t, n) => transfer(scopeOf(e, i, t), stash(e, n)));
+        next.sets.forEach((t, n) => transfer(stash(next, n), scopeOf(next, index, t)));
+        if (i === index) transfer("notes-" + identity(e, i), stash(e, -1));
+        transfer(stash(next, -1), "notes-" + identity(next, index));
+        if (identity(e, i) === pin && i === index) onPin("");
+        choose(identity(next, index), false);
+        close();
+        pick(undefined);
+    }
     return (
-        <section className="space-y-5">
-            <h2 className="text-xl font-bold">Workout Exercises</h2>
-
-            <button onClick={() => pick(-1)}>Browse Exercise Library</button>
+        <>
+            <section className="aw-list">
+                {s.exercises.map((e, i) => {
+                    const id = identity(e, i),
+                        expanded = id === active || id === pin;
+                    const done = e.sets.filter((t) => t.completed).length;
+                    const option = plan(e, s);
+                    const next = s.exercises.findIndex((x, j) => j > i && !x.skipped && x.sets.some(pending));
+                    return (
+                        <article id={"move-" + id} key={id}>
+                            <div className="aw-line">
+                                <button
+                                    className="aw-name"
+                                    aria-expanded={expanded}
+                                    onClick={() => (expanded ? open(i) : choose(id))}
+                                >
+                                    {!expanded && <span>{String(i + 1).padStart(2, "0")}</span>}
+                                    {id === pin && <Pin />}
+                                    <strong>{nameOf(e)}</strong>
+                                    <span className="aw-end">
+                                        {e.skipped ? (
+                                            "Skipped"
+                                        ) : done === e.sets.length && done ? (
+                                            <Check />
+                                        ) : (
+                                            done + " / " + e.sets.length
+                                        )}
+                                    </span>
+                                    {!expanded && <ChevronRight />}
+                                </button>
+                                {expanded && (
+                                    <button aria-label="Exercise options" onClick={() => open(i)}>
+                                        <Ellipsis />
+                                    </button>
+                                )}
+                            </div>
+                            {expanded && !e.skipped && (
+                                <>
+                                    <div className="aw-line aw-sub">
+                                        <span>
+                                            {option?.minReps
+                                                ? option.minReps +
+                                                  "–" +
+                                                  (option.maxReps ?? option.minReps) +
+                                                  " reps"
+                                                : option?.minDuration
+                                                  ? option.minDuration + "s"
+                                                  : e.equipment}
+                                            {e.perSide ? " · per side" : ""}
+                                        </span>
+                                        <button className="aw-end" onClick={() => open(i)}>
+                                            <Timer />
+                                            Rest {formatTimer(seconds(log, e, i))}
+                                        </button>
+                                    </div>
+                                    <WorkoutSets log={log} index={i} target={accepted(outcomes.data, e)} />
+                                    <div className="aw-line aw-actions">
+                                        <button
+                                            disabled={e.sets.length >= 30}
+                                            onClick={() => w.addWorkoutSet(i)}
+                                        >
+                                            <Plus />
+                                            Add set
+                                        </button>
+                                        {next >= 0 && (
+                                            <button
+                                                className="aw-end"
+                                                onClick={() => choose(identity(s.exercises[next], next))}
+                                            >
+                                                Next exercise <ArrowRight />
+                                            </button>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+                            {expanded && e.skipped && (
+                                <button onClick={() => w.unskipExercise(i)}>Restore exercise</button>
+                            )}
+                        </article>
+                    );
+                })}
+            </section>
+            <button className="aw-wide" onClick={() => open(-1)}>
+                <Plus />
+                Add exercise
+            </button>
+            {menu !== undefined && (
+                <Options
+                    {...props}
+                    index={menu}
+                    close={close}
+                    browse={() => {
+                        close();
+                        pick(menu);
+                    }}
+                    replace={replace}
+                />
+            )}
             {picker !== undefined && (
                 <Picker
-                    alternatives={session.exercises[picker]?.exerciseSlug}
+                    direct
+                    alternatives={s.exercises[picker]?.exerciseSlug}
                     close={() => pick(undefined)}
                     select={async (e) => {
-                        await remember(owner,"/exercises/"+e.slug,{data:e}).catch(storageError);
-                        const done =
-                            picker < 0
-                                ? await workout.addExercise({ exerciseSlug: e.slug, sets: 1 })
-                                : await workout.replaceExercise(picker, {
-                                      newExerciseSlug: e.slug,
-                                      substitution: true,
-                                  });
-                        pick(undefined);
-                        if (!done) return;
+                        if (!onlineOnly)
+                            await remember(owner, "/exercises/" + e.slug, { data: e }).catch(storageError);
+                        if (picker >= 0) return replace(picker, e.slug, true);
+                        const result = await w.addExercise({
+                            exerciseSlug: e.slug,
+                            sets: 1,
+                            perSide: e.perSide,
+                        });
+                        if (result) {
+                            choose(identity(result.exercises.at(-1)!, result.exercises.length - 1));
+                            pick(undefined);
+                        }
                     }}
                 />
             )}
+        </>
+    );
+}
 
-            {exerciseLibrary.error && (
-                <div className="space-y-2">
-                    <p className="text-danger">{exerciseLibrary.error}</p>
-
-                    <button onClick={exerciseLibrary.refresh}>Reload Exercise Library</button>
-                </div>
-            )}
-
-            {/* Workout plan errors */}
-
-            {workoutPlans.error && (
-                <div className="space-y-2">
-                    <p className="text-danger">{workoutPlans.error}</p>
-
-                    <button onClick={workoutPlans.refresh}>Reload Workout Plans</button>
-                </div>
-            )}
-
-            {/* Current exercises */}
-
-            {session.exercises.map((exercise, exerciseIndex) => {
-                const details = exerciseMap.get(exercise.exerciseSlug);
-
-                const slot =
-                    exercise.plannedSlotIndex != null && session.planSnapshot
-                        ? session.planSnapshot.day.exercises[exercise.plannedSlotIndex]
-                        : currentPlan?.exercises.find((item) => item.name === exercise.slotName);
-
-                // Get selected exercise configuration
-
-                const selectedOption = slot?.options.find(
-                    (option) => option.exerciseSlug === exercise.exerciseSlug,
-                );
-
-                // Default rest duration for extra exercises
-
-                const restSeconds = exercise.plannedRestSeconds ?? selectedOption?.restSeconds ?? 60;
-
-                const alternatives =
-                    slot?.options.filter((option) => option.exerciseSlug !== exercise.exerciseSlug) ?? [];
-
-                const completedSets = exercise.sets.filter((set) => set.completed).length;
-
-                const hasUnfinishedSets = exercise.sets.some((set) => !set.completed);
-
-                const canRemove = !exercise.slotName && completedSets === 0;
-
-                return (
-                    <details
-                        open={exerciseIndex === 0}
-                        key={(exercise.exerciseId || exerciseIndex) + "-" + exercise.exerciseSlug}
-                        className="exercise-log space-y-3 rounded-card border border-border bg-surface p-4"
+function Options({
+    index: i,
+    log,
+    pin,
+    onPin,
+    choose,
+    close,
+    browse,
+    replace,
+}: Props & {
+    index: number;
+    close: () => void;
+    browse: () => void;
+    replace: (i: number, slug: string) => void;
+}) {
+    const { session: s, draft, workout: w } = log;
+    const e = s.exercises[i],
+        id = e ? identity(e, i) : "";
+    const { exercises, error } = useExercises();
+    const alternatives = s.planSnapshot?.day.exercises[e?.plannedSlotIndex ?? -1]?.options.filter(
+        (o) => o.exerciseSlug !== e.exerciseSlug,
+    );
+    const [extra, set] = useState(() => {
+        try {
+            return readExtraExercise(readDraft(extraExerciseDraftKey), s._id);
+        } catch {
+            return readExtraExercise(null, s._id);
+        }
+    });
+    function change(v: typeof extra) {
+        set(v);
+        const raw =
+            v.selectedSlug || v.sets !== 3 || v.perSide ? JSON.stringify({ ...v, sessionId: s._id }) : null;
+        saveDraft(s._id, extraExerciseDraftKey, raw);
+        try {
+            if (raw) sessionStorage.setItem(extraExerciseDraftKey, raw);
+            else sessionStorage.removeItem(extraExerciseDraftKey);
+        } catch {
+            /* storage unavailable */
+        }
+    }
+    async function action(p: Promise<unknown>) {
+        if (await p) close();
+    }
+    return (
+        <Sheet title={e ? nameOf(e) : "Add exercise"} onClose={close}>
+            <button className="sheet-close" onClick={close}>
+                Close
+            </button>
+            {(w.error || error) && <p role="alert">{w.error || error}</p>}
+            {!e ? (
+                <>
+                    <button onClick={browse}>Browse Exercise Library</button>
+                    <label>
+                        Exercise
+                        <select
+                            aria-label="Extra exercise"
+                            value={extra.selectedSlug}
+                            onChange={(ev) =>
+                                change({
+                                    ...extra,
+                                    selectedSlug: ev.target.value,
+                                    perSide: !!exercises.find((x) => x.slug === ev.target.value)?.perSide,
+                                })
+                            }
+                        >
+                            <option value="">Select exercise</option>
+                            {exercises.map((x) => (
+                                <option key={x.slug} value={x.slug}>
+                                    {x.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        Sets
+                        <input
+                            type="number"
+                            min={1}
+                            max={30}
+                            value={extra.sets || ""}
+                            onChange={(ev) => change({ ...extra, sets: Number(ev.target.value) })}
+                        />
+                    </label>
+                    <label>
+                        <input
+                            type="checkbox"
+                            checked={extra.perSide}
+                            onChange={() => change({ ...extra, perSide: !extra.perSide })}
+                        />{" "}
+                        Track per side
+                    </label>
+                    <button
+                        className="aw-primary"
+                        disabled={
+                            !extra.selectedSlug ||
+                            !Number.isInteger(extra.sets) ||
+                            extra.sets < 1 ||
+                            extra.sets > 30
+                        }
+                        onClick={async () => {
+                            const result = await w.addExercise({
+                                exerciseSlug: extra.selectedSlug,
+                                sets: extra.sets,
+                                perSide: extra.perSide,
+                            });
+                            if (result) {
+                                change({ selectedSlug: "", sets: 3, perSide: false });
+                                choose(identity(result.exercises.at(-1)!, result.exercises.length - 1));
+                                close();
+                            }
+                        }}
                     >
-                        <summary className="exercise-heading">
-                            {exercise.primaryMuscles?.length ? (
-                                <Muscles size={44} names={exercise.primaryMuscles} />
-                            ) : (
-                                <span className="exercise-number">{exerciseIndex + 1}</span>
-                            )}
-                            <div>
-                                <p className="eyebrow">
-                                    {exercise.primaryMuscles?.join(", ") ||
-                                        exercise.slotName ||
-                                        "Extra exercise"}
-                                </p>
-                                <h3>
-                                    {exercise.exerciseName ??
-                                        details?.name ??
-                                        exercise.exerciseSlug.replaceAll("-", " ")}
-                                </h3>
-                            </div>
-                            <span className="set-count">
-                                {completedSets}/{exercise.sets.length}
-                            </span>
-                        </summary>
-                        <p>
-                            {exercise.trackingType}
-                            {exercise.perSide && " · Per side"} · {completedSets}/{exercise.sets.length} sets
-                            · {restSeconds}s rest
-                        </p>
-                        {selectedOption?.minReps !== undefined && (
-                            <p>
-                                Target {selectedOption.minReps}–
-                                {selectedOption.maxReps ?? selectedOption.minReps} reps
-                            </p>
-                        )}
-                        {selectedOption?.minDuration !== undefined && (
-                            <p>
-                                Target {selectedOption.minDuration}–
-                                {selectedOption.maxDuration ?? selectedOption.minDuration}s
-                            </p>
-                        )}
-                        {exercise.skipped && <p className="text-warning">Exercise skipped</p>}
-
-                        <details className="exercise-options">
-                            <summary>Exercise options</summary>
-                            <p>
-                                {exercise.primaryMuscles?.join(", ")} · {exercise.equipment}
-                            </p>
-                            <Previous slug={exercise.exerciseSlug} />
-                            <button onClick={() => pick(exerciseIndex)}>Substitute exercise</button>
-                            <form data-draft={"notes-"+(exercise.exerciseId ?? exerciseIndex)}
-                                className="fields"
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    workout.change("exercises/" + exerciseIndex + "/notes", {
-                                        notes: new FormData(e.currentTarget).get("notes") || null,
-                                    });
-                                }}
-                            >
-                                <label>
-                                    Exercise notes
-                                    <input name="notes" defaultValue={exercise.notes} />
-                                </label>
-                                <button>Save notes</button>
-                            </form>
-
-                            <div className="flex flex-wrap gap-3">
-                                <button
-                                    disabled={disabled || exerciseIndex === 0}
-                                    onClick={() =>
-                                        void workout.reorderExercises({
-                                            fromIndex: exerciseIndex,
-                                            toIndex: exerciseIndex - 1,
-                                        })
-                                    }
-                                >
-                                    Move Up
-                                </button>
-
-                                <button
-                                    disabled={disabled || exerciseIndex === session.exercises.length - 1}
-                                    onClick={() =>
-                                        void workout.reorderExercises({
-                                            fromIndex: exerciseIndex,
-                                            toIndex: exerciseIndex + 1,
-                                        })
-                                    }
-                                >
-                                    Move Down
-                                </button>
-                            </div>
-
-                            {/* Replace exercise */}
-
-                            {alternatives.length > 0 && hasUnfinishedSets && !exercise.skipped && (
+                        Add to workout
+                    </button>
+                </>
+            ) : (
+                <>
+                    <button
+                        onClick={() => {
+                            onPin(id === pin ? "" : id);
+                            close();
+                        }}
+                    >
+                        {id === pin ? "Unpin" : "Pin exercise"}
+                    </button>
+                    <Link to={"/exercises/" + e.exerciseSlug}>Exercise details</Link>
+                    <label>
+                        Rest in seconds
+                        <input
+                            type="number"
+                            min={0}
+                            max={3600}
+                            defaultValue={seconds(log, e, i)}
+                            onChange={(ev) => {
+                                if (ev.target.value && ev.target.validity.valid)
+                                    draft.set("rest/" + id, ev.target.value);
+                            }}
+                        />
+                    </label>
+                    <button
+                        onClick={() => {
+                            log.rest.current?.start(seconds(log, e, i));
+                            close();
+                        }}
+                    >
+                        Start rest
+                    </button>
+                    {!e.skipped && e.sets.some(pending) && (
+                        <>
+                            {!!alternatives?.length && (
                                 <select
                                     aria-label="Alternative exercise"
                                     value=""
-                                    disabled={disabled}
-                                    onChange={(event) => {
-                                        const newExerciseSlug = event.target.value;
-
-                                        if (!newExerciseSlug) return;
-
-                                        void workout.replaceExercise(exerciseIndex, { newExerciseSlug });
-                                    }}
-                                    className="w-full rounded-input border border-border bg-background p-3"
+                                    onChange={(ev) => replace(i, ev.target.value)}
                                 >
-                                    <option value="">Replace Exercise</option>
-
-                                    {alternatives.map((option) => (
-                                        <option key={option.exerciseSlug} value={option.exerciseSlug}>
-                                            {exerciseMap.get(option.exerciseSlug)?.name ??
-                                                option.exerciseSlug}
+                                    <option value="">Switch planned exercise</option>
+                                    {alternatives.map((o) => (
+                                        <option key={o.exerciseSlug} value={o.exerciseSlug}>
+                                            {exercises.find((x) => x.slug === o.exerciseSlug)?.name ??
+                                                o.exerciseSlug}
                                         </option>
                                     ))}
                                 </select>
                             )}
-
-                            {/* Exercise actions */}
-
-                            <div className="flex flex-wrap gap-4">
-                                {exercise.skipped ? (
-                                    <button
-                                        disabled={disabled}
-                                        onClick={() => void workout.unskipExercise(exerciseIndex)}
-                                        className="text-success"
-                                    >
-                                        Restore Exercise
-                                    </button>
-                                ) : (
-                                    <button
-                                        disabled={disabled}
-                                        onClick={() => void workout.skipExercise(exerciseIndex)}
-                                        className="text-warning"
-                                    >
-                                        Skip Exercise
-                                    </button>
-                                )}
-
-                                {canRemove && (
-                                    <button
-                                        disabled={disabled}
-                                        onClick={() => void handleRemoveExercise(exerciseIndex)}
-                                        className="text-danger"
-                                    >
-                                        Remove Exercise
-                                    </button>
-                                )}
-                            </div>
-                        </details>
-                        {/* Workout set management */}
-
-                        <WorkoutSets
-                            key={exercise.sets.length}
-                            exercise={exercise}
-                            exerciseIndex={exerciseIndex}
-                            workout={workout}
-                            onSetCompleted={() => onSetCompleted(restSeconds)}
-                        />
-                    </details>
-                );
-            })}
-
-            {/* Add extra exercise */}
-
-            <section className="space-y-4 rounded-card border border-border bg-surface p-4">
-                <h3 className="text-lg font-bold">Add Extra Exercise</h3>
-
-                <select
-                    aria-label="Extra exercise"
-                    value={selectedSlug}
-                    onChange={(event) => setExtra({ ...extra, selectedSlug: event.target.value })}
-                    disabled={disabled || exerciseLibrary.loading}
-                    className="w-full rounded-input border border-border bg-background p-3"
-                >
-                    <option value="">Select Exercise</option>
-
-                    {exerciseLibrary.exercises.map((exercise) => (
-                        <option key={exercise._id} value={exercise.slug}>
-                            {exercise.name}
-                        </option>
-                    ))}
-                </select>
-
-                {/* Number of sets */}
-
-                <label className="block space-y-2">
-                    <span>Number of sets</span>
-
-                    <input
-                        type="number"
-                        min={1}
-                        max={30}
-                        step={1}
-                        value={sets}
-                        onChange={(event) => setExtra({ ...extra, sets: Number(event.target.value) })}
-                        disabled={disabled}
-                        className="block rounded-input border border-border bg-background p-3"
-                    />
-                </label>
-
-                {/* Unilateral exercise */}
-
-                <label className="flex items-center gap-2">
-                    <input
-                        type="checkbox"
-                        checked={perSide}
-                        onChange={(event) => setExtra({ ...extra, perSide: event.target.checked })}
-                        disabled={disabled}
-                    />
-                    Perform per side
-                </label>
-
-                {/* Add exercise button */}
-
-                <button
-                    onClick={() => void handleAddExercise()}
-                    disabled={
-                        disabled ||
-                        exerciseLibrary.loading ||
-                        !selectedSlug ||
-                        !Number.isInteger(sets) ||
-                        sets < 1 ||
-                        sets > 30
-                    }
-                    className="rounded-button bg-primary px-5 py-3 text-primary-foreground"
-                >
-                    Add Exercise
-                </button>
-            </section>
-        </section>
+                            <button onClick={browse}>Substitute exercise</button>
+                        </>
+                    )}
+                    <label
+                        ref={(node) => {
+                            if (node) draft.hydrate(node, s.__v);
+                        }}
+                        data-draft={"notes-" + id}
+                    >
+                        Exercise notes
+                        <textarea name="notes" defaultValue={e.notes} />
+                    </label>
+                    <button
+                        onClick={async () => {
+                            const key = "notes-" + id;
+                            if (
+                                await w.change("exercises/" + i + "/notes", {
+                                    notes: (draft.fields.get(key + "/notes") ?? e.notes) || null,
+                                })
+                            ) {
+                                draft.clear(key);
+                                close();
+                            }
+                        }}
+                    >
+                        Apply notes
+                    </button>
+                    <div className="aw-line">
+                        {[-1, 1].map((n) => (
+                            <button
+                                key={n}
+                                disabled={!s.exercises[i + n]}
+                                onClick={() => action(w.reorderExercises({ fromIndex: i, toIndex: i + n }))}
+                            >
+                                Move {n < 0 ? "up" : "down"}
+                            </button>
+                        ))}
+                    </div>
+                    <button onClick={() => action(e.skipped ? w.unskipExercise(i) : w.skipExercise(i))}>
+                        {e.skipped ? "Restore" : "Skip"} exercise
+                    </button>
+                    <button
+                        className="aw-danger"
+                        onClick={async () => {
+                            if (
+                                (await confirmAction("Remove this exercise and its entries?")) &&
+                                (await w.removeExercise(i))
+                            ) {
+                                e.sets.forEach((t) => draft.clear(scopeOf(e, i, t)));
+                                draft.clear("notes-" + id);
+                                close();
+                            }
+                        }}
+                    >
+                        Remove exercise
+                    </button>
+                </>
+            )}
+        </Sheet>
     );
 }

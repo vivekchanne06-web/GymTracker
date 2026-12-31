@@ -21,6 +21,8 @@ export interface IWorkoutSet {
     setId?: string;
     setType?: string;
     loadUnit?: string;
+    loadBasis?: string;
+    implementCount?: number;
     isWarmup?: boolean;
     rpe?: number;
     rir?: number;
@@ -48,6 +50,7 @@ export interface IWorkoutSet {
 export interface IWorkoutSessionExercise {
     exerciseName?: string;
     equipment?: string;
+    equipmentContextId?: string;
     exerciseType?: string;
     primaryMuscles?: string[];
     plannedRestSeconds?: number;

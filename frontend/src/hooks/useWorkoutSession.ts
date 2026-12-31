@@ -1,5 +1,5 @@
 import { request } from "../api/client";
-import { onlineOnly } from "../offline/store";
+import { onlineOnly, journal, owner } from "../offline/store";
 import { edit, recover } from "../offline/workout";
 import { sync } from "../offline/sync";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -100,6 +100,35 @@ export const useWorkoutSession = () => {
     }, [applySession]);
 
     // ==========================================
+    // Sync may attach a recommendation to a device-started session. Merge only
+    // this link so an acknowledgement never overwrites more recent local edits.
+    useEffect(() => {
+        if (onlineOnly || !session || session.aiRecommendationLink) return;
+        const id = session._id;
+        let live = true;
+        const linked = async () => {
+            const active = await journal(owner, (j) => j.active).catch(() => null);
+            const current = sessionRef.current;
+            if (
+                !live ||
+                !current ||
+                current._id !== id ||
+                active?._id !== id ||
+                !active.aiRecommendationLink ||
+                current.aiRecommendationLink
+            )
+                return;
+            const next = { ...current, aiRecommendationLink: active.aiRecommendationLink };
+            sessionRef.current = next;
+            setSession(next);
+        };
+        window.addEventListener("workout-targets-linked", linked);
+        return () => {
+            live = false;
+            window.removeEventListener("workout-targets-linked", linked);
+        };
+    }, [session]);
+
     // REFRESH SESSION
     // ==========================================
 
@@ -206,9 +235,16 @@ export const useWorkoutSession = () => {
             setError("Refresh before editing.");
             return Promise.resolve(null);
         }
-        return runMutation(async () => onlineOnly
-            ? (await request<IWorkoutSession>("/workouts/"+current._id+"/"+suffix,method,{...data,version:current.__v})).data
-            : edit(current,suffix,data,method));
+        return runMutation(async () =>
+            onlineOnly
+                ? (
+                      await request<IWorkoutSession>("/workouts/" + current._id + "/" + suffix, method, {
+                          ...data,
+                          version: current.__v,
+                      })
+                  ).data
+                : edit(current, suffix, data, method),
+        );
     };
     return {
         session,

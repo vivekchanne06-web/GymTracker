@@ -162,7 +162,10 @@ test("production shell, private API and training journal in Chromium", { timeout
         // Capture the settled screen after navigation, theme changes and transient save notices.
         await wait("!document.querySelector('.journal-toast')");
         await evaluate(
-            "Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))",
+            // A paused or scroll-driven animation can stay pending indefinitely.
+            `Promise.race([new Promise(resolve => setTimeout(resolve, 1000)),
+                Promise.all(document.getAnimations().filter(a => a.playState === "running" &&
+                    Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished.catch(() => {})))])`,
         );
         const dir = resolve(process.env.GYM_SCREEN_DIR);
         await mkdir(dir, { recursive: true });
@@ -274,7 +277,7 @@ test("production shell, private API and training journal in Chromium", { timeout
         );
     }
     async function tapCompleteSet() {
-        const selector = "form.set-editor button[value=complete]";
+        const selector = "form.aw-row button[value=complete]";
         await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
         await evaluate(q(selector) + ".scrollIntoView({block:'center'})");
         const target = await evaluate(`(() => {
@@ -452,12 +455,22 @@ test("production shell, private API and training journal in Chromium", { timeout
     });
     await network(true);
     await button("Start Workout");
-    await wait(q("form.set-editor"));
+    await wait(q("form.aw-row"));
     assert.equal(await evaluate("document.querySelector('.nav13').getClientRects().length"), 0);
     await verifyWidth("Workout");
-    await evaluate(q("form.set-editor") + ".scrollIntoView({block:'center'})");
+    await evaluate(q("form.aw-row") + ".scrollIntoView({block:'center'})");
     await capture("Set entry", 390);
-    await click("details.exercise-options summary");
+    assert.equal(await evaluate("document.querySelectorAll('.aw-grid').length"), 1);
+    await fill("form.aw-row input[name=weight]", "42");
+    await click("[aria-label='Exercise options']");
+    await button("Pin exercise");
+    await button("Next exercise");
+    await wait("document.querySelectorAll('.aw-grid').length===2");
+    await click("[aria-label='Exercise options']");
+    await button("Unpin");
+    await click(".aw-name[aria-expanded=false]");
+    await wait(q("form.aw-row input[name=weight]") + ".value==='42'");
+    await click("[aria-label='Exercise options']");
     const alternative = 'select[aria-label="Alternative exercise"]';
     await wait(q(alternative) + "?.options.length > 1 && !" + q(alternative) + ".matches(':disabled')");
     // The option initially shows a slug while the catalog is loading.
@@ -468,24 +481,39 @@ test("production shell, private API and training journal in Chromium", { timeout
     await evaluate(
         `const choice=${q(alternative)}; choice.value = choice.options[1].value; choice.dispatchEvent(new Event("change", {bubbles:true}));`,
     );
-    await wait(q(".exercise-heading h3") + ".textContent.trim() === " + JSON.stringify(chosen));
-    await fill("form.set-editor input[name=weight]", "15");
-    await fill("form.set-editor input[name=reps]", "10");
-    await fill("form.set-editor:nth-of-type(2) input[name=reps]", "12");
+    await wait(q(".aw-name[aria-expanded=true] strong") + ".textContent.trim() === " + JSON.stringify(chosen));
+    // A pending value from the original barbell must never become a dumbbell load.
+    assert.equal(await evaluate(q("form.aw-row input[name=weight]") + ".value"), "");
+    await fill("form.aw-row input[name=weight]", "15");
+    await fill("form.aw-row input[name=reps]", "10");
+    await fill("form.aw-row:nth-of-type(2) input[name=reps]", "12");
     await tapCompleteSet();
-    await has("Undo Completion");
-    await wait("document.querySelector('.timer-card[data-running]')");
+    await wait(q('form.aw-row[data-complete="true"]'));
+    await wait("document.querySelector('.aw-rest[data-running]')");
     await capture("Rest timer", 390);
-    await button("Pause");
-    assert.equal(await evaluate(q("form.set-editor:nth-of-type(2) input[name=reps]") + ".value"), "12");
-    const paused = await evaluate(q(".timer-line strong") + ".textContent");
+    await click('[aria-label="Pause rest"]');
+    assert.equal(await evaluate(q("form.aw-row:nth-of-type(2) input[name=reps]") + ".value"), "12");
+    const paused = await evaluate(q(".aw-rest strong") + ".textContent");
+    await click('[aria-label="Set 1 options"]');
+    await fill("input[name=rpe]", "8");
+    await button("Apply correction");
+    await wait("!document.querySelector('dialog')");
+    assert.equal(await evaluate(q(".aw-rest strong") + ".textContent"), paused);
+    await click('[aria-label="Set 1 options"]');
+    assert.equal(await evaluate(q("input[name=rpe]") + ".value"), "8");
+    await button("Close");
+    await button("Cardio");
     await fill("input[name=durationMinutes]", "20");
+    await button("Close");
+    await button("Add exercise");
     const extraSelector = 'select[aria-label="Extra exercise"]';
     await wait(q(extraSelector) + ".options.length > 1");
     const extraSlug = await evaluate(q(extraSelector) + ".options[1].value");
     await evaluate(
         `const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`,
     );
+    await button("Close");
+    await click('[aria-label="Workout options"]');
     await fill('[aria-label="Workout notes"]', "Fixture workout note");
     // Navigation can abort a pending IndexedDB transaction. Verify durability before closing the page.
     await waitAsync(`new Promise(resolve => {
@@ -503,11 +531,15 @@ test("production shell, private API and training journal in Chromium", { timeout
     await wait("location.href === 'about:blank'");
     await visit("/");
     await button("Resume Workout");
-    await wait(q(".timer-line strong") + "?.textContent === " + JSON.stringify(paused));
-    assert.equal(await evaluate(q("form.set-editor:nth-of-type(2) input[name=reps]") + ".value"), "12");
+    await wait(q(".aw-rest strong") + "?.textContent === " + JSON.stringify(paused));
+    assert.equal(await evaluate(q("form.aw-row:nth-of-type(2) input[name=reps]") + ".value"), "12");
+    await click('[aria-label="Workout options"]');
     assert.equal(await evaluate(q('[aria-label="Workout notes"]') + ".value"), "Fixture workout note");
+    await button("Close");
+    await button("Cardio");
     assert.equal(await evaluate(q("input[name=durationMinutes]") + ".value"), "20");
-    await button("Resume");
+    await button("Close");
+    await click('[aria-label="Resume rest"]');
     const timerDeadline =
         "JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(key=>key.startsWith('gymtracker-rest-'))))?.deadline";
     await wait(timerDeadline);
@@ -526,7 +558,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     })`);
     await send("Page.reload");
 
-    await wait(q("form.set-editor"));
+    await wait(q("form.aw-row"));
 
     assert.equal(
         await evaluate("Boolean(document.querySelector('input[name=pin]'))"),
@@ -536,10 +568,16 @@ test("production shell, private API and training journal in Chromium", { timeout
     await has("Pause");
     await wait(timerDeadline);
     assert.equal(await evaluate(timerDeadline), deadline);
+    await button("Add exercise");
     await wait(q(extraSelector) + ".value === " + JSON.stringify(extraSlug));
-    assert.equal(await evaluate(q("form.set-editor:nth-of-type(2) input[name=reps]") + ".value"), "12");
+    await button("Close");
+    assert.equal(await evaluate(q("form.aw-row:nth-of-type(2) input[name=reps]") + ".value"), "12");
+    await click('[aria-label="Workout options"]');
     assert.equal(await evaluate(q('[aria-label="Workout notes"]') + ".value"), "Fixture workout note");
+    await button("Close");
+    await button("Cardio");
     assert.equal(await evaluate(q("input[name=durationMinutes]") + ".value"), "20");
+    await button("Close");
     const { cookies } = await send("Network.getCookies", {
         urls: [url],
     });
@@ -560,15 +598,20 @@ test("production shell, private API and training journal in Chromium", { timeout
         )`,
         )),
     );
+    await button("Cardio");
     await button("Add Cardio");
     await has("Update Cardio");
     await button("Remove Cardio");
     await button("Go back");
-    await button("Pause workout");
-    await button("Resume workout");
-    await button("Finish Workout");
+    await button("Close");
+    await button("Pause");
+    await button("Resume");
+    await button("Finish");
     await verifyWidth("Finish confirmation");
+    await button("Mark complete");
     await button("Confirm");
+    await has("Workout complete");
+    await click('.aw-receipt a[href^="/history/"]');
     await wait("location.pathname.startsWith('/history/')");
     await has("Fixture workout note");
     await has("Offline");
@@ -704,6 +747,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     await has("AI personalization · Off");
     await visit("/workout");
     await button("Start freestyle");
+    await button("Add exercise");
     await button("Browse Exercise Library");
     await fill("dialog input[name=search]", "Plank");
     await button("Search library");
@@ -712,13 +756,15 @@ test("production shell, private API and training journal in Chromium", { timeout
         q('dialog a[href="/exercises/plank"]') + ".closest('.between').querySelector('button').click()",
     );
     await button("Select exercise");
-    await has("All changes synchronized");
+    await wait(q('.sync-status[data-ready=true]'));
     await network(true);
-    await fill("form.set-editor input[name=durationSeconds]", "30");
-    await button("Complete Set");
-    await has("Undo Completion");
+    await fill("form.aw-row input[name=durationSeconds]", "30");
+    await tapCompleteSet();
+    await wait(q('form.aw-row[data-complete="true"]'));
+    assert.equal(await evaluate(q(".aw-rest")),null);
+    await button("Finish");
     await button("Finish partial");
-    await button("Confirm");
+    await click('.aw-receipt a[href^="/history/"]');
     await has("Partially Completed");
     await verifyWidth("Partial workout");
     await network(false);
@@ -752,13 +798,18 @@ test("production shell, private API and training journal in Chromium", { timeout
     await visit("/workout");
     hold = true;
     await button("Start freestyle");
-    await has("Pause workout");
+    await has("Pause");
+    await button("Cardio");
     await fill("input[name=durationMinutes]", "17");
     await button("Add Cardio");
     await has("Update Cardio");
+    await button("Close");
+    await click('[aria-label="Workout options"]');
     await fill('[aria-label="Workout notes"]', "Across worker update");
+    await button("Close");
+    await button("Finish");
     await button("Finish Workout");
-    await button("Confirm");
+    await click('.aw-receipt a[href^="/history/"]');
     await has("Across worker update");
     await has("pending");
     nextRelease = true;

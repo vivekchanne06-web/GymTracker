@@ -24,6 +24,7 @@ function cacheKey(c: InternalAxiosRequestConfig) {
         c.method !== "get" ||
         !(
             reads.has(path) ||
+            /^\/exercises\/[a-z0-9-]+\/previous\?workingOnly=true$/.test(path) ||
             /^\/workout-history\/[a-f0-9]{24}(\/summary)?$/.test(path) ||
             /^\/exercises\/[a-z0-9-]+$/.test(path)
         )

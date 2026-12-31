@@ -6,7 +6,7 @@ import { State, Choice } from "../components/ui/Kit";
 import Sheet from "../components/ui/Sheet";
 import { confirmAction } from "../utils/confirm";
 import { Equipment, MuscleGroup, TrackingType, ExerciseType, type IExercise } from "../types/exercise.types";
-type Options = { select?: (e: IExercise) => void; alternatives?: string };
+type Options = { direct?: boolean; select?: (e: IExercise) => void; alternatives?: string };
 export function Picker({ close, ...props }: Options & { close: () => void }) {
     return (
         <Sheet title="Choose exercise" onClose={close}>
@@ -20,7 +20,7 @@ export function Picker({ close, ...props }: Options & { close: () => void }) {
 export default function Exercises() {
     return <Library />;
 }
-function Library({ select, alternatives }: Options) {
+function Library({ direct, select, alternatives }: Options) {
     const [page, set] = useState(1),
         [filter, apply] = useState(""),
         [preview, view] = useState<IExercise>(),
@@ -256,6 +256,7 @@ function Library({ select, alternatives }: Options) {
                             </div>
                         </div>
                         <button onClick={() => view(e)}>Preview</button>
+                        {direct && select && <button onClick={() => select(e)}>Select</button>}
                     </div>
                 ))}
             </section>

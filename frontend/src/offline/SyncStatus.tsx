@@ -101,23 +101,33 @@ export default function SyncStatus() {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
     return (
-        <details className="sync-status mb-3 text-sm" open={head?.blocked ? true : undefined}>
+        <details
+            data-ready={!head && !warning && navigator.onLine && !unreachable && !syncing}
+            className="sync-status mb-3 text-sm"
+            open={head?.blocked ? true : undefined}
+        >
             <summary aria-live="polite">
-                {!navigator.onLine || unreachable ? "Offline" : "Online"} ·{" "}
-                {warning ||
-                    (syncing
-                        ? "Synchronizing"
-                        : head?.blocked === "Conflict"
-                          ? "Conflict requires attention"
-                          : head?.error
-                            ? "Synchronization failed · saved on device"
-                            : head
-                              ? "Changes saved on device"
-                              : row?.drafts?.["gymtracker-active-draft"]
-                                ? "Draft saved on device"
-                                : row?.last
-                                  ? "All changes synchronized"
-                                  : "Workout sync ready")}
+                {!navigator.onLine || unreachable ? "Offline" : "Online"}
+                <span
+                    className={!navigator.onLine && !warning && !head?.blocked ? "offline-detail" : undefined}
+                >
+                    {" "}
+                    ·{" "}
+                    {warning ||
+                        (syncing
+                            ? "Synchronizing"
+                            : head?.blocked === "Conflict"
+                              ? "Conflict requires attention"
+                              : head?.error
+                                ? "Synchronization failed · saved on device"
+                                : head
+                                  ? "Changes saved on device"
+                                  : row?.drafts?.["gymtracker-active-draft"]
+                                    ? "Draft saved on device"
+                                    : row?.last
+                                      ? "All changes synchronized"
+                                      : "Workout sync ready")}
+                </span>
                 {head && " · " + row?.queue.length + " pending"}
             </summary>
             {row?.last && <p>Last sync {new Date(row.last).toLocaleString()}</p>}
