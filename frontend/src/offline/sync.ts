@@ -110,12 +110,13 @@ async function drain(user: string, manual: boolean) {
     }
 }
 let running = false;
-let again = false;
+// Reconnection and a manual retry can overlap while waiting for the journal lock.
+let again: { user: string; manual: boolean } | undefined;
 export function sync(manual = false) {
     const user = owner;
     if (!user || onlineOnly || document.hidden) return;
     if (running) {
-        again = true;
+        again = { user, manual: manual || (again?.user === user && again.manual) };
         return;
     }
     running = true;
@@ -125,8 +126,9 @@ export function sync(manual = false) {
         running = syncing = false;
         changed();
         if (again) {
-            again = false;
-            sync();
+            const retry = again;
+            again = undefined;
+            if (retry.user === owner) sync(retry.manual);
         }
     });
 }

@@ -1,5 +1,9 @@
 # GymTracker development progress
 
+## Phase 17D — engineering approved, public release blocked
+
+[Audit, issue register and rollback plan](docs/v2/17D-RELEASE-AUDIT.md) · Baseline 283706f · 78.75/100 · **NO-GO for public beta**. Local conflict recovery and retry fixes verified. Eligibility, disclosures, live Google login, physical devices and hosted operations still need sign-off. [PR 25](https://github.com/vivekchanne06-web/GymTracker/pull/25) includes the workload optimization, [policy review](docs/v2/17D-POLICY-REVIEW.md), [staging runbook](docs/v2/17D-STAGING.md) and [phone checks](docs/v2/17D-PHONE-TESTS.md). No deployment.
+
 ## Phase 17C — exercise library and tracking accuracy
 
 [Review notes and performance measurements](docs/v2/17C-EXERCISE-LIBRARY.md) · [Candidate mapping](docs/v2/17C-candidates.csv)

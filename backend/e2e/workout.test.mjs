@@ -97,6 +97,9 @@ test("production shell, private API and training journal in Chromium", { timeout
     let interrupted = false;
     let hold = false;
     host.use("/api/v1/workouts", (req,res,next)=>{
+        if (scenario === "conflict" && req.method !== "GET") {
+            return res.status(409).json({ message: "Workout changed on another device." });
+        }
         if (hold && req.method!=="GET") return res.sendStatus(503);
         if (req.path.endsWith("/finish") && !interrupted) {
             const json = res.json.bind(res);
@@ -542,6 +545,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     await wait(q("form.aw-row"));
     assert.equal(await evaluate("document.querySelector('.nav13').getClientRects().length"), 0);
     await verifyWidth("Workout");
+    assert.ok(await evaluate(q(".sync-status summary") + ".getBoundingClientRect().height >= 44"));
     await evaluate(q("form.aw-row") + ".scrollIntoView({block:'center'})");
     await capture("Set entry", 390);
     assert.equal(await evaluate("document.querySelectorAll('.aw-grid').length"), 1);
@@ -945,7 +949,20 @@ test("production shell, private API and training journal in Chromium", { timeout
     await click('.aw-receipt a[href^="/history/"]');
     await has("Partially Completed");
     await verifyWidth("Partial workout");
+    // A failed review must never present a destructive resolution. A manual retry
+    // racing the reconnect monitor must still replay the existing journal once.
+    scenario = "conflict";
     await network(false);
+    await has("Conflict requires attention");
+    await network(true);
+    await button("Review server workout");
+    await has("Reconnect to review");
+    assert.equal(await evaluate(
+        "[...document.querySelectorAll('.sync-status button')].some(b => /Use server version|Discard device copy/.test(b.textContent))"
+    ), false);
+    scenario = undefined;
+    await network(false);
+    await button("Sync now");
     await wait(q('.sync-status[data-ready=true]') + "?.textContent.includes('All changes synchronized')");
     await evaluate(
         "[...document.querySelectorAll('summary')].find(s=>s.innerText==='Correct workout record').click()",
