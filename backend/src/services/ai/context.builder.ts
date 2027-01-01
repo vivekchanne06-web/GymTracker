@@ -249,7 +249,7 @@ function recentContext(history: History, exercise: IExercise, refs: References, 
                     // Keep original readings and side pairs; omit only unobserved/inapplicable optional fields.
                     rawWeight: optionalNumber(set.weight), loadUnit: set.loadUnit,
                     rawLeftWeight: optionalNumber(set.left?.weight), rawRightWeight: optionalNumber(set.right?.weight),
-                    bodyweightKg: optionalNumber(set.bodyweight), additionalWeightKg: optionalNumber(set.additionalWeight),
+                    bodyweightKg: optionalNumber(set.bodyweight), additionalWeightKg: optionalNumber(set.additionalWeight == null ? undefined : set.additionalWeight * (set.loadUnit === "lb" ? 0.45359237 : 1)),
                     equipmentWeight: optionalNumber(set.equipmentWeight),
                     samples: (set.normalized?.samples ?? []).map((sample) => ({
                         side: sample.side ?? undefined, kg: optionalNumber(sample.kg),
@@ -397,6 +397,20 @@ export async function buildUpcomingWorkoutContext(userId: string, now = new Date
                 exerciseType: exercise.exerciseType, primaryMuscles: exercise.primaryMuscles,
                 secondaryMuscles: exercise.secondaryMuscles, movementPattern: exercise.movementPattern ?? null,
                 difficulty: exercise.difficulty ?? null,
+                alternativeRefs: (exercise.alternatives ?? []).filter(slug => exerciseRefs.has(slug) &&
+                    bySlug.get(slug)?.trackingType === exercise.trackingType &&
+                    bySlug.get(slug)?.perSide === exercise.perSide &&
+                    bySlug.get(slug)?.category === exercise.category &&
+                    !!exercise.movementPattern && bySlug.get(slug)?.movementPattern === exercise.movementPattern &&
+                    bySlug.get(slug)?.primaryMuscles.some(m => exercise.primaryMuscles.includes(m))).map(slug => exerciseRefs.get(slug)!),
+                loadConvention: exercise.equipment === Equipment.DUMBBELL ? "per dumbbell with implement count" :
+                    exercise.equipment === Equipment.SMITH ? "device total or per side with known starting resistance" :
+                    exercise.equipment === Equipment.LANDMINE ? "plates on loaded end only" :
+                    exercise.equipment === Equipment.PLATE_LOADED ? "total plates on working levers" :
+                    exercise.slug.startsWith("weighted-") ? "added-bodyweight" :
+                    exercise.slug.includes("assisted-") ? "assistance" :
+                    [Equipment.MACHINE, Equipment.SELECTORIZED, Equipment.CABLE].includes(exercise.equipment)
+                        ? "device setting" : exercise.trackingType.includes("Weight") ? "total external" : null,
                 selfReportedStrength: selfReportedStrength(profile, exercise, current.date),
                 recent: recentContext(recent, exercise, refs, current.date, current.timezone),
                 lifetime: lifetimeContext(strength, exercise, refs, current.date),

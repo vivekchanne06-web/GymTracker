@@ -220,6 +220,10 @@ function Options({
     const e = s.exercises[i],
         id = e ? identity(e, i) : "";
     const { exercises, error } = useExercises();
+    const [query, search] = useState("");
+    const terms = query.trim().toLowerCase().split(/[\s-]+/);
+    const filtered = query ? exercises.filter(x => terms.every(t =>
+        [x.name, x.slug, x.equipment, ...(x.aliases ?? [])].some(v => v.toLowerCase().includes(t)))) : exercises;
     const alternatives = s.planSnapshot?.day.exercises[e?.plannedSlotIndex ?? -1]?.options.filter(
         (o) => o.exerciseSlug !== e.exerciseSlug,
     );
@@ -254,6 +258,12 @@ function Options({
             {!e ? (
                 <>
                     <button onClick={browse}>Browse Exercise Library</button>
+                    <label>Find exercise
+                        <input type="search" value={query} onChange={ev => {
+                            search(ev.target.value);
+                            change({ ...extra, selectedSlug: "" });
+                        }} />
+                    </label>
                     <label>
                         Exercise
                         <select
@@ -268,7 +278,7 @@ function Options({
                             }
                         >
                             <option value="">Select exercise</option>
-                            {exercises.map((x) => (
+                            {filtered.map((x) => (
                                 <option key={x.slug} value={x.slug}>
                                     {x.name}
                                 </option>
@@ -328,6 +338,20 @@ function Options({
                         {id === pin ? "Unpin" : "Pin exercise"}
                     </button>
                     <Link to={"/exercises/" + e.exerciseSlug}>Exercise details</Link>
+                    {["Machine", "Cable", "Smith Machine", "Plate-loaded Machine", "Selectorized Machine", "Landmine", "Resistance Band"].includes(e.equipment ?? "") &&
+                        (e.sets.some(t => t.completed || t.status === "skipped" || t.status === "incomplete") ?
+                            <p>Device · {e.equipmentContextId || "Unspecified"}</p> :
+                            <form onSubmit={ev => {
+                                ev.preventDefault();
+                                void action(w.change("exercises/" + i + "/equipment", {
+                                    equipmentContextId: new FormData(ev.currentTarget).get("device"),
+                                }));
+                            }}>
+                                <label>Device or setup for comparisons
+                                    <input name="device" required maxLength={64} pattern="[a-zA-Z0-9_\-]+" placeholder="Gym-A1" defaultValue={e.equipmentContextId} />
+                                </label>
+                                <button type="submit">Use device</button>
+                            </form>)}
                     <label>
                         Rest in seconds
                         <input

@@ -17,6 +17,17 @@ export enum MuscleGroup {
 }
 
 export enum Equipment {
+    SMITH = "Smith Machine",
+    PLATE_LOADED = "Plate-loaded Machine",
+    SELECTORIZED = "Selectorized Machine",
+    TRAP_BAR = "Trap Bar",
+    LANDMINE = "Landmine",
+    AIR_BIKE = "Air Bike",
+    SKI_ERG = "Ski Erg",
+    BICYCLE = "Bicycle",
+    RINGS = "Rings",
+    WHEEL = "Ab Wheel",
+    POOL = "Pool",
     BARBELL = "Barbell",
     EZ_BAR = "EZ Bar",
     DUMBBELL = "Dumbbell",
@@ -64,6 +75,7 @@ export enum MovementPattern {
     KNEE_FLEXION = "Knee Flexion",
     KNEE_EXTENSION = "Knee Extension",
     PLANTAR_FLEXION = "Plantar Flexion",
+    SHOULDER_FLEXION = "Shoulder Flexion",
     SHOULDER_ABDUCTION = "Shoulder Abduction",
     SHOULDER_ADDUCTION = "Shoulder Adduction",
     SHOULDER_ELEVATION = "Shoulder Elevation",
@@ -96,6 +108,7 @@ export enum TrackingType {
 }
 
 export interface IExercise {
+    aliases?: string[];
     name: string;
     slug: string;
     primaryMuscles: MuscleGroup[];
@@ -117,4 +130,9 @@ export interface ICustomExercise extends IExercise {
     userId: Types.ObjectId;
     normalizedName: string;
     isArchived: boolean;
+}
+
+export function needsDevice(equipment?: Equipment | null) {
+    return !!equipment && [Equipment.MACHINE, Equipment.CABLE, Equipment.SMITH, Equipment.PLATE_LOADED,
+        Equipment.SELECTORIZED, Equipment.LANDMINE].includes(equipment);
 }

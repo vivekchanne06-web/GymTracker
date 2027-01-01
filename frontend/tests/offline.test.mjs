@@ -107,3 +107,35 @@ test("confirmed erasure removes only the deleted journal and cache", async () =>
     assert.equal((await db.get("journal", "keep")).last, 42);
     await assert.rejects(reopen);
 });
+
+test("catalog refresh is complete, atomic and owner scoped across a failed second page", async () => {
+    const { default: axios, AxiosError } = await import("axios");
+    const { attachCache } = await import("../src/offline/cache.ts");
+    await identify("catalog-owner", expiry());
+    let offline = false, failSecond = false;
+    const rows = Array.from({ length: 289 }, (_, i) => ({
+        name: "Movement " + i, slug: "move-" + i, equipment: "Smith Machine",
+        primaryMuscles: ["Quads"], secondaryMuscles: [], aliases: i === 288 ? ["rdl"] : [],
+        alternatives: ["move-288"]
+    }));
+    const api = axios.create({ adapter: async config => {
+        const page = config.url.includes("page=2") ? 2 : 1;
+        if (offline || (failSecond && page === 2)) throw new AxiosError("network", "ERR_NETWORK", config);
+        return { config, status: 200, headers: {}, data: {
+            data: rows.slice((page - 1) * 200, page * 200),
+            pagination: { page, limit: 200, total: rows.length, totalPages: 2 }
+        }};
+    }});
+    attachCache(api);
+    assert.equal((await api.get("/exercises")).data.data.length, 289);
+    failSecond = true;
+    rows[0].name = "should not leak through";
+    assert.equal((await api.get("/exercises")).data.data[0].name, "Movement 0");
+    offline = true;
+    assert.equal((await api.get("/exercises?search=smith+rdl&muscleGroup=Quads")).data.data[0].slug, "move-288");
+    assert.equal((await api.get("/exercises/move-0/alternatives")).data.data[0].slug, "move-288");
+    await lockJournal();
+    await identify("other-owner", expiry());
+    await assert.rejects(api.get("/exercises"));
+    await lockJournal();
+});

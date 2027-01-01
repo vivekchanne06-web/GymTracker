@@ -8,6 +8,7 @@ import {
 } from "../types/exercise.types.ts";
 
 export const exerciseFields = {
+    aliases: { type: [String], default: undefined },
     name: {
         type: String,
         required: true,

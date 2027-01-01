@@ -36,6 +36,17 @@ export const Equipment = {
     ROPE: "Jump Rope",
     STAIR: "Stair Climber",
     WEIGHT_PLATE: "Weight Plate",
+    SMITH: "Smith Machine",
+    PLATE_LOADED: "Plate-loaded Machine",
+    SELECTORIZED: "Selectorized Machine",
+    TRAP_BAR: "Trap Bar",
+    LANDMINE: "Landmine",
+    AIR_BIKE: "Air Bike",
+    SKI_ERG: "Ski Erg",
+    BICYCLE: "Bicycle",
+    RINGS: "Rings",
+    WHEEL: "Ab Wheel",
+    POOL: "Pool",
 } as const;
 
 export type Equipment = (typeof Equipment)[keyof typeof Equipment];
@@ -69,6 +80,7 @@ export type TrackingType = (typeof TrackingType)[keyof typeof TrackingType];
 // ==================== EXERCISE ====================
 
 export interface IExercise {
+    aliases?: string[];
     movementPattern?: string;
     difficulty?: string;
     instructions?: string[];

@@ -14,6 +14,7 @@ type Previous = Set & Pick<Exercise, "trackingType" | "equipment" | "perSide" | 
 type Props = { log: Logging; index: number; target: ReturnType<typeof accepted> };
 const labels = {
     weight: "Total kg",
+    equipmentWeight: "Starting resistance",
     reps: "Reps",
     durationSeconds: "Sec",
     distance: "Km",
@@ -22,6 +23,7 @@ const labels = {
     incline: "Incline (%)",
     additionalWeight: "Added load",
     assistanceWeight: "Assistance",
+    assistanceLevel: "Assist level",
     rpe: "RPE",
     rir: "RIR",
     actualRestSeconds: "Rest (sec)",
@@ -29,11 +31,22 @@ const labels = {
     right: "Right",
 };
 type Metric = keyof typeof labels;
+function defaultBasis(e: Exercise, t: Set) {
+    return t.loadBasis ?? (e.equipment === "Dumbbell" && t.weight == null && !t.completed
+        ? "per-dumbbell" : "total-external");
+}
+function count(e: Exercise) {
+    return ["single-arm-dumbbell-row", "concentration-curl", "dumbbell-preacher-curl", "goblet-squat",
+        "overhead-dumbbell-extension", "dumbbell-pullover", "dumbbell-leaning-lateral-raise",
+        "dumbbell-cross-body-hammer-curl", "dumbbell-triceps-kickback", "dumbbell-hip-thrust",
+        "dumbbell-single-leg-glute-bridge", "dumbbell-suitcase-carry", "dumbbell-renegade-row"].includes(e.exerciseSlug) ? 1 : 2;
+}
 function core(e: Exercise): Metric[] {
     const type = e.trackingType;
     const result: Metric[] = [];
+    if (e.exerciseSlug.startsWith("weighted-")) result.push("additionalWeight");
     if (type.includes("Weight")) result.push("weight");
-    if (type.includes("Resistance")) result.push("resistance");
+    if (type.includes("Resistance")) result.push(e.exerciseSlug.includes("assisted-") ? "assistanceLevel" : "resistance");
     if (type.includes("Distance")) result.push("distance");
     result.push(type.includes("Reps") ? "reps" : "durationSeconds");
     return result;
@@ -58,7 +71,7 @@ export default function WorkoutSets(props: Props) {
     const mixed = e.sets.some((t) => {
         const key = scopeOf(e, index, t);
         const unit = log.draft.fields.get(key + "/loadUnit") ?? t.loadUnit ?? "kg";
-        const basis = log.draft.fields.get(key + "/loadBasis") ?? t.loadBasis ?? "total-external";
+        const basis = log.draft.fields.get(key + "/loadBasis") ?? defaultBasis(e, t);
         return unit !== "kg" || basis !== "total-external";
     });
     let n = 0;
@@ -69,7 +82,7 @@ export default function WorkoutSets(props: Props) {
                 <span>Set</span>
                 <span>Previous</span>
                 {columns.map((k) => (
-                    <span key={k}>{k === "weight" && mixed ? "Load" : labels[k]}</span>
+                    <span key={k}>{k === "weight" && mixed ? "Load" : k === "additionalWeight" ? "+ load" : k === "assistanceLevel" ? "Assist" : labels[k]}</span>
                 ))}
                 <span>Done</span>
             </div>
@@ -124,12 +137,15 @@ function Row({
         (e.equipment === "Bodyweight" && !["Mobility", "Cardio"].includes(e.exerciseType || ""))
     )
         extras.push("additionalWeight", "assistanceWeight");
-    else if (reps && main.includes("resistance")) extras.push("assistanceWeight");
-    const raw = (s: Set, k: Metric) => (k === "left" || k === "right" ? s[k]?.[combined] : s[k]);
+    else if (reps && (main.includes("resistance") || main.includes("assistanceLevel"))) extras.push("assistanceWeight");
+    if (main.includes("additionalWeight")) extras.splice(extras.indexOf("additionalWeight"), 2);
+    if (main.includes("assistanceLevel") && extras.includes("additionalWeight"))
+        extras.splice(extras.indexOf("additionalWeight"), 1);
+    const raw = (s: Set, k: Metric) => (k === "left" || k === "right" ? s[k]?.[combined] : k === "assistanceLevel" ? s.assistanceLevel ?? s.resistance : s[k]);
     const value = (k: Metric) => draft.fields.get(id + "/" + k) ?? String(raw(t, k) ?? "");
     const unit = draft.fields.get(id + "/loadUnit") ?? t.loadUnit ?? "kg";
     const type = draft.fields.get(id + "/setType") ?? t.setType ?? (t.isWarmup ? "warm-up" : "working");
-    const basis = draft.fields.get(id + "/loadBasis") ?? t.loadBasis ?? "total-external";
+    const basis = draft.fields.get(id + "/loadBasis") ?? defaultBasis(e, t);
     const separate =
         e.perSide &&
         (draft.fields.get(id + "/separate") ?? (value("left") || value("right") ? "yes" : "no")) === "yes";
@@ -174,17 +190,25 @@ function Row({
         const load = main.includes("weight");
         if (load || value("additionalWeight") || value("assistanceWeight")) data.loadUnit = unit;
         if (load) {
-            if (t.loadBasis || basis !== "total-external") data.loadBasis = basis;
+            if (t.loadBasis || basis !== "total-external" || t.weight == null) data.loadBasis = basis;
+            if (basis === "per-side" && value("equipmentWeight") !== "") {
+                const start = Number(value("equipmentWeight"));
+                if (!Number.isFinite(start) || start < 0) return warn("Check starting resistance.");
+                data.equipmentWeight = start;
+            } else if (t.equipmentWeight != null) Object.assign(data, { equipmentWeight: null });
             if (basis === "per-dumbbell")
                 data.implementCount = Number(
-                    draft.fields.get(id + "/implementCount") ?? t.implementCount ?? 2,
+                    draft.fields.get(id + "/implementCount") ?? t.implementCount ?? count(e),
                 );
             else if (t.implementCount) Object.assign(data, { implementCount: null });
         }
+        const band = draft.fields.get(id + "/band") ?? t.band;
+        if (band?.trim()) data.band = band.trim();
+        else if (t.band) Object.assign(data, {band: null});
         for (const k of [...metrics, ...extras]) {
             const v = value(k);
             if (!v) {
-                if (metrics.includes(k) && !(k === "resistance" && value("assistanceWeight")))
+                if (metrics.includes(k) && !((k === "resistance" || k === "assistanceLevel") && (value("assistanceWeight") || data.band)))
                     return warn("Enter " + labels[k].toLowerCase() + ".");
                 if (t[k] != null) Object.assign(data, { [k]: null });
                 continue;
@@ -204,8 +228,13 @@ function Row({
         }
         for (const k of separate ? ([combined] as const) : (["left", "right"] as const))
             if (t[k] != null) Object.assign(data, { [k]: null });
+        if (data.assistanceLevel != null && data.assistanceWeight != null) return warn("Choose a level or assistance weight.");
+        if (main.includes("assistanceLevel") && t.resistance != null) Object.assign(data, {resistance: null});
         if (data.additionalWeight != null && data.assistanceWeight != null)
             return warn("Choose added load or assistance.");
+        if (data.additionalWeight != null) data.loadBasis = "added-bodyweight";
+        else if (data.assistanceWeight != null) data.loadBasis = "assistance";
+        else if (t.loadBasis === "added-bodyweight" || t.loadBasis === "assistance") Object.assign(data, { loadBasis: null });
         draft.flush();
         const result = await w.updateWorkoutSet(index, t.setNumber, data);
         if (!result) return;
@@ -233,16 +262,21 @@ function Row({
             : p?.assistanceWeight != null
               ? "assistanceWeight"
               : undefined;
-    if (extraLoad) historyKeys.unshift(extraLoad);
+    if (p && extraLoad === "assistanceWeight" && p.assistanceLevel == null && p.resistance == null &&
+        historyKeys.includes("assistanceLevel")) historyKeys.splice(historyKeys.indexOf("assistanceLevel"), 1);
+    if (extraLoad && !historyKeys.includes(extraLoad)) historyKeys.unshift(extraLoad);
     const canCopy =
         p &&
         type === "working" &&
-        (!extraLoad || (extras.includes(extraLoad) && (p.loadUnit || "kg") === unit)) &&
+        (!["Machine", "Cable", "Smith Machine", "Plate-loaded Machine", "Selectorized Machine", "Landmine"].includes(e.equipment ?? "") || !!e.equipmentContextId) &&
+        (basis !== "per-side" || String(p.equipmentWeight ?? "") === value("equipmentWeight")) &&
+        (!p.band || p.band === (draft.fields.get(id + "/band") ?? t.band)) &&
+        (!extraLoad || ((extras.includes(extraLoad) || main.includes(extraLoad)) && (p.loadUnit || "kg") === unit)) &&
         (!extraLoad || !value(extraLoad === "additionalWeight" ? "assistanceWeight" : "additionalWeight")) &&
         (!main.includes("weight") ||
             ((p.loadUnit || "kg") === unit &&
                 (p.loadBasis || "total-external") === basis &&
-                (basis !== "per-dumbbell" || p.implementCount === (t.implementCount ?? 2)))) &&
+                (basis !== "per-dumbbell" || p.implementCount === Number(draft.fields.get(id + "/implementCount") ?? t.implementCount ?? count(e))))) &&
         historyKeys.every((k) => raw(p, k) != null);
     const summary = canCopy
         ? historyKeys
@@ -317,7 +351,7 @@ function Row({
                             ) : (
                                 <div key={k}>
                                     {field(k)}
-                                    {k === combined &&
+                                    {k === combined && !main.includes("additionalWeight") &&
                                         (value("additionalWeight") || value("assistanceWeight")) && (
                                             <small>
                                                 {value("additionalWeight")
@@ -326,6 +360,7 @@ function Row({
                                                 {unit}
                                             </small>
                                         )}
+                                    {k === "additionalWeight" && <small>{unit}</small>}
                                     {k === "weight" && (unit !== "kg" || basis !== "total-external") && (
                                         <small>
                                             {unit}
@@ -396,7 +431,7 @@ function Row({
                                 ))}
                             </select>
                         </label>
-                        {(main.includes("weight") || extras.includes("additionalWeight")) && (
+                        {(main.includes("weight") || main.includes("additionalWeight") || extras.includes("additionalWeight") || extras.includes("assistanceWeight")) && (
                             <label>
                                 Load unit
                                 <select name="loadUnit" defaultValue={t.loadUnit || "kg"}>
@@ -411,7 +446,7 @@ function Row({
                                     Reading
                                     <select
                                         name="loadBasis"
-                                        defaultValue={t.loadBasis || "total-external"}
+                                        defaultValue={defaultBasis(e, t)}
                                         onChange={update}
                                     >
                                         <option value="total-external">Total</option>
@@ -421,7 +456,7 @@ function Row({
                                 {basis === "per-dumbbell" && (
                                     <label>
                                         Dumbbells
-                                        <select name="implementCount" defaultValue={t.implementCount ?? 2}>
+                                        <select name="implementCount" defaultValue={t.implementCount ?? count(e)}>
                                             <option>1</option>
                                             <option>2</option>
                                         </select>
@@ -429,6 +464,22 @@ function Row({
                                 )}
                             </>
                         )}
+                        {e.equipment === "Smith Machine" && !e.perSide && (
+                            <>
+                                <label>Reading
+                                    <select name="loadBasis" defaultValue={defaultBasis(e, t)} onChange={update}>
+                                        <option value="total-external">Total including starting resistance</option>
+                                        <option value="per-side">Plates per side</option>
+                                    </select>
+                                </label>
+                                {basis === "per-side" && <label>Starting resistance ({unit})
+                                    {field("equipmentWeight")}
+                                    Leave blank if unknown. Volume and load records require this value.
+                                </label>}
+                            </>
+                        )}
+                        {e.equipment === "Resistance Band" && (main.includes("resistance") || main.includes("assistanceLevel")) &&
+                            <label>Band identifier<input name="band" maxLength={80} defaultValue={t.band} /></label>}
                         {extras.map((k) => (
                             <label key={k}>
                                 {labels[k]}

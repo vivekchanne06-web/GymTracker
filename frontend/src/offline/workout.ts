@@ -3,6 +3,7 @@ import type { IWorkoutSession as Workout, IWorkoutSet, ICardioSession } from "..
 import type { IExercise } from "../types/exercise.types";
 
 type Change = Partial<IWorkoutSet> & {
+    equipmentContextId?: string;
     exerciseSlug?: string;
     newExerciseSlug?: string;
     sets?: number;
@@ -105,11 +106,16 @@ function apply(w: Workout, path: string, d: Change, method: string, now: string,
                 )
                     throw Error("Enter weight.");
                 if (type.includes("Distance") && !set.distance) throw Error("Enter distance.");
-                if (type.includes("Resistance") && set.resistance == null && set.assistanceWeight == null)
+                if (type.includes("Resistance") && set.resistance == null && set.assistanceWeight == null && set.assistanceLevel == null && !set.band)
                     throw Error("Enter resistance.");
             }
         }
         sets.forEach((s, n) => (s.setNumber = n + 1));
+    } else if (action === "equipment") {
+        if (!d.equipmentContextId || !/^[a-zA-Z0-9_-]{1,64}$/.test(d.equipmentContextId) ||
+            current.sets.some(s => s.completed || s.status === "incomplete" || s.status === "skipped"))
+            throw Error("Choose the device before logging.");
+        current.equipmentContextId = d.equipmentContextId;
     } else if (action === "notes") current.notes = d.notes;
     else if (method === "DELETE") w.exercises.splice(i, 1);
     else current.skipped = action === "skip";

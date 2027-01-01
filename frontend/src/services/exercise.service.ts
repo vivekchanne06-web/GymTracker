@@ -1,3 +1,4 @@
+import { cached, owner } from "../offline/store";
 import api from "../api/axios";
 
 import type {
@@ -20,6 +21,11 @@ export const getAllExercises = async (
     filters: ExerciseFilters = {}
 ): Promise<IExercise[]> => {
 
+    if (owner && !Object.keys(filters).length) {
+        const saved = await cached<{ data: IExercise[]; pagination?: { total: number } }>(owner, "/exercises").catch(() => undefined);
+        if (saved && Date.now() - saved.at < 300000 && saved.value.data.length === saved.value.pagination?.total)
+            return saved.value.data;
+    }
     const response = await api.get<
         ApiResponse<IExercise[]>
     >("/exercises", {

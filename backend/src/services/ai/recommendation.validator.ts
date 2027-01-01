@@ -67,7 +67,8 @@ function validateExerciseMetrics(rec: ExerciseRecommendation, exercise: Exercise
         const { basis, implementCount } = t.load;
         if ((implementCount !== null && implementCount !== 1 && implementCount !== 2) ||
             (basis === WorkoutLoadBasis.DUMBBELL && exercise.equipment !== Equipment.DUMBBELL) ||
-            (basis === WorkoutLoadBasis.SIDE && !rec.perSide && exercise.equipment !== Equipment.BARBELL && exercise.equipment !== Equipment.EZ_BAR) ||
+            (basis === WorkoutLoadBasis.SIDE && rec.perSide && exercise.equipment === Equipment.SMITH) ||
+            (basis === WorkoutLoadBasis.SIDE && !rec.perSide && exercise.equipment !== Equipment.BARBELL && exercise.equipment !== Equipment.EZ_BAR && exercise.equipment !== Equipment.SMITH) ||
             (bodyweight && basis !== WorkoutLoadBasis.ADDED && basis !== WorkoutLoadBasis.ASSISTANCE) ||
             (!bodyweight && basis === WorkoutLoadBasis.ADDED) ||
             (!bodyweight && basis === WorkoutLoadBasis.ASSISTANCE && exercise.trackingType !== TrackingType.RESISTANCE_REPS) ||

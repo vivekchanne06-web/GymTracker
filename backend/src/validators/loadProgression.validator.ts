@@ -36,6 +36,6 @@ export function compatibleLoadProgression(
         [TrackingType.REPS, TrackingType.WEIGHT_REPS, TrackingType.WEIGHT_DURATION].includes(trackingType);
     if (trackingType !== TrackingType.WEIGHT_REPS && trackingType !== TrackingType.WEIGHT_DURATION) return false;
     if (equipment === Equipment.DUMBBELL) return p.basis === Basis.DUMBBELL;
-    if (p.basis === Basis.SIDE) return perSide || equipment === Equipment.BARBELL || equipment === Equipment.EZ_BAR;
+    if (p.basis === Basis.SIDE) return perSide || equipment === Equipment.SMITH || equipment === Equipment.BARBELL || equipment === Equipment.EZ_BAR;
     return p.basis === Basis.TOTAL;
 }

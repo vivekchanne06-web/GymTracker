@@ -1,3 +1,4 @@
+import { expandLibrary } from "./library.seed.ts";
 import {
     MuscleGroup as M,
     Equipment as E,
@@ -792,4 +793,5 @@ assertValid(definitions, alternativeGroups);
 
 // Export final exercise library
 export const exerciseSeed: IExercise[] =
-    withAlternatives(definitions, alternativeGroups);
+    expandLibrary(withAlternatives(definitions, alternativeGroups));
+assertValid(exerciseSeed, alternativeGroups);

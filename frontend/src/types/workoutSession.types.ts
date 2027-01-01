@@ -23,6 +23,8 @@ export interface IWorkoutSet {
     loadUnit?: string;
     loadBasis?: string;
     implementCount?: number;
+    equipmentWeight?: number;
+    band?: string;
     isWarmup?: boolean;
     rpe?: number;
     rir?: number;
@@ -34,6 +36,7 @@ export interface IWorkoutSet {
     incline?: number;
     additionalWeight?: number;
     assistanceWeight?: number;
+    assistanceLevel?: number;
     left?: { reps?: number; durationSeconds?: number };
     right?: { reps?: number; durationSeconds?: number };
     setNumber: number;

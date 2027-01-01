@@ -591,7 +591,11 @@ test("production shell, private API and training journal in Chromium", { timeout
     await button("Close");
     await button("Add exercise");
     const extraSelector = 'select[aria-label="Extra exercise"]';
-    await wait(q(extraSelector) + ".options.length > 1");
+    await wait(q(extraSelector) + ".options.length > 288");
+    await fill('dialog input[type=search]', "smith rdl");
+    await wait(q(extraSelector) + ".options[1]?.value === 'smith-machine-romanian-deadlift'");
+    await fill('dialog input[type=search]', "");
+    await wait(q(extraSelector) + ".options.length > 288");
     const extraSlug = await evaluate(q(extraSelector) + ".options[1].value");
     await evaluate(
         `const extra=${q(extraSelector)}; extra.value=${JSON.stringify(extraSlug)}; extra.dispatchEvent(new Event("change",{bubbles:true}));`,
@@ -776,7 +780,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     await fill("dialog input[name=search]", "Barbell Bench Press");
     await button("Search library");
     await wait(q('dialog a[href="/exercises/barbell-bench-press"]'));
-    await wait("document.querySelectorAll('dialog a[href]').length===1");
+    await wait("document.querySelector('dialog .catalog a')?.getAttribute('href') === '/exercises/barbell-bench-press'");
     await button("Preview");
     await button("Select exercise");
     await verifyWidth("Program builder");
