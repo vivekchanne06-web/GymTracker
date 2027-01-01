@@ -33,6 +33,11 @@ const server = await preview({
                     onboarding: { profile: dashboard.profile, onboardingCompleted: true },
                     profile: dashboard.profile,
                     "calendar/today": dashboard.today,
+                    "activity/today": { today: dashboard.today.date, days: [], goals: {}, timezone: "UTC" },
+                    exercises: [{ name: "Barbell Bench Press", slug: "barbell-bench-press", equipment: "Barbell" }],
+                    "workout-plans/programs": [],
+                    "workout-plans/schedule/current": null,
+                    "workouts/preview": { exercises: dashboard.nextWorkoutPlan.exercises },
                     "workout-plans/schedule/next": null,
                 })) {
                     middlewares.use("/api/v1/" + path, (_req, res) => {

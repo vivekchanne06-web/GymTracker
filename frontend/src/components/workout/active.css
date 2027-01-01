@@ -16,10 +16,22 @@
 .shell13:has(.aw-live) .sync-status {
     margin: 0 auto;
     width: min(100%, 620px);
-    font-size: 13px;
-    padding: 0 12px;
+    font-size: 14px;
+    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+    flex-shrink: 0;
+    & summary {
+        min-height: 44px;
+        padding-block: 12px;
+        line-height: 20px;
+    }
+    &[open] {
+        padding-bottom: 8px;
+    }
     max-height: 35dvh;
     overflow: auto;
+}
+.shell13:has(.aw-live) .sync-status[data-ready="false"] ~ .aw-live .aw-head {
+    padding-top: 4px;
 }
 .aw {
     --base: light-dark(#f5f7fa, #111827);
