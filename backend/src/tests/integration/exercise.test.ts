@@ -1,3 +1,4 @@
+import { exerciseSeed } from "../../seeds/exercise.seed.ts";
 import {
     describe,
     it,
@@ -34,6 +35,19 @@ describe("Exercise API", () => {
 
     });
 
+
+    it("paginates the complete catalog and combines aliases with equipment", async () => {
+        await Exercise.deleteMany({});
+        await Exercise.insertMany(exerciseSeed);
+        const agent = client(app);
+        const first = (await agent.get("/api/exercises").expect(200)).body;
+        const second = (await agent.get("/api/exercises?page=2").expect(200)).body;
+        expect(first.pagination.total).toBe(288);
+        expect(first.data.length).toBe(200);
+        expect(new Set([...first.data, ...second.data].map(x => x.slug)).size).toBe(288);
+        const found = (await agent.get("/api/exercises").query({ search: "rdl smith", equipment: "Smith Machine" }).expect(200)).body;
+        expect(found.data.map((x: { slug: string }) => x.slug)).toEqual(["smith-machine-romanian-deadlift"]);
+    });
 
     // Get all exercises
     it("should return all exercises", async () => {

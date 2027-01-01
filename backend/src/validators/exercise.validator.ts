@@ -56,7 +56,7 @@ function muscles(value: unknown, field: string): MuscleGroup[] {
         .map(item => requiredEnum(item, Object.values(MuscleGroup), field));
 }
 
-export type CustomExerciseInput = Required<Omit<IExercise, "slug" | "isActive">>;
+export type CustomExerciseInput = Required<Omit<IExercise, "slug" | "isActive" | "aliases">>;
 
 export function validateCustomExercise(value: unknown): CustomExerciseInput {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid exercise");

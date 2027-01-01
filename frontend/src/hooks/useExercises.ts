@@ -73,7 +73,7 @@ export const useExercises = () => {
 
             void fetchExercises();
 
-        }, 300);
+        }, filters.search ? 200 : 0);
 
 
         return () => {

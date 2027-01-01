@@ -10,7 +10,13 @@ const customSlug = /^custom-[a-f0-9]{24}$/;
 function listQuery(filters: ExerciseFilters): QueryFilter<IExercise> {
     const { search, muscleGroup, equipment, exerciseType, trackingType, category, movementPattern, difficulty } = filters;
     const filter: QueryFilter<IExercise> = {};
-    if (search) filter.name = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    if (search) {
+        filter.$and = search.split(/[\s-]+/).filter(Boolean).map(word => {
+            const match = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+            return { $or: [{ name: match }, { aliases: match }, { equipment: match }, { slug: match }] };
+        });
+        if (!filter.$and.length) delete filter.$and;
+    }
     if (muscleGroup) filter.$or = [{ primaryMuscles: muscleGroup }, { secondaryMuscles: muscleGroup }];
     for (const [key, value] of Object.entries({ equipment, exerciseType, trackingType, category, movementPattern, difficulty })) {
         if (value !== undefined) filter[key] = value;
@@ -23,8 +29,7 @@ export async function getAllExercises(userId: string, filters: ExerciseFilters, 
     const filter = listQuery(filters);
     const sharedFilter = { ...filter, isActive: { $ne: false } };
     const privateFilter = { ...filter, userId, isArchived: false };
-    // Merge bounded sorted prefixes. A 200-item default preserves compatibility
-    // with the existing array response and fits the complete initial shared catalog.
+    // Use identical binary ordering for both owner and shared prefixes.
     const prefix = page * limit;
     const order = { name: 1, slug: 1 } as const;
     const [shared, sharedCount, custom, customCount] = await Promise.all([

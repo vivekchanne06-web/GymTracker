@@ -171,6 +171,7 @@ describe("fixed recent/lifetime AI context builder", () => {
         expect(p.profile.unrecognizedEquipmentEntries).toBe(1);
         expect(p.latestBodyweight).toMatchObject({ kg: 72, daysAgo: 2 });
         const benchData = p.exercises[0];
+        expect(benchData).toMatchObject({ loadConvention: "total external", alternativeRefs: [] });
         expect(benchData.recent.olderSessionsAvailable).toBe(true);
         expect(benchData.recent.sessions[0].sets).toHaveLength(2); // warm-up excluded
         expect(benchData.recent.sessions[0].sets[1].restSeconds).toBe(0);

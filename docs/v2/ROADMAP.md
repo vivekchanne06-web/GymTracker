@@ -89,4 +89,4 @@ Original design-roadmap numbering above is preserved for reference; use executio
 - Phase 16 — [Production security and privacy](16-PRODUCTION-SECURITY-PRIVACY.md). Merged via PR #23 at `8225b37`. Public launch and policy approval remain separate decisions.
 - Phase 17A — V2 product audit completed. Provisional local baseline of 57.5/100.
 - Phase 17B — [Usability and performance](../../DEVELOPMENT_PROGRESS.md#phase-17b--usability-and-performance) approved at `33db22c`. Closed for development upon successful hosted CI and synchronization of the approved changes on `develop/v2`. Provisional local rating of 73.25/100.
-- Phase 17C — Not started. Awaiting separate authorization.
+- Phase 17C — [Exercise library and tracking accuracy](17C-EXERCISE-LIBRARY.md). Implemented on the feature branch and awaiting review. Development catalog verified at 288 entries. Provisional rating 77.75/100.

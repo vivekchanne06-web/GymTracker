@@ -33,6 +33,8 @@ function point(
         rir: set.rir,
         rest: set.actualRestSeconds,
         distance: set.distance,
+        speed: set.speed,
+        incline: set.incline,
         resistance: set.resistance,
         assistanceLevel: set.assistanceLevel,
         rawWeight: (sample.side ? set[sample.side]?.weight : undefined) ?? set.weight ?? set.additionalWeight,
@@ -202,6 +204,8 @@ export class Performance {
                 record(g, "maxReps", p.reps, p);
                 record(g, "maxDurationSeconds", p.seconds, p);
                 record(g, "maxSetVolume", p.volume, p);
+                record(g, "maxSpeedKmh", p.speed, p);
+                record(g, "maxInclinePercent", p.incline, p);
                 record(g, "maxDistanceKm", p.distance, p);
                 record(g, "estimated1RMKg", p.estimated1RMKg, p);
                 record(g, "maxResistance", p.resistance, p);

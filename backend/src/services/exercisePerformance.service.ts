@@ -49,15 +49,22 @@ export const getPreviousExercisePerformance = async (
     let totalReps = 0;
     let totalVolume = 0;
     let maxWeight: number | null = null;
+    // A single headline maximum is meaningful only within one load convention and setup.
+    const contexts = new Set<string>();
     const sets = matching.map(({ set, exercise }, index) => {
         const totals = getWorkoutSetTotals(set, exercise.perSide);
         totalReps += totals.reps;
         totalVolume += totals.volume;
-        if (totals.maxWeight !== undefined) maxWeight = Math.max(maxWeight ?? 0, totals.maxWeight);
+        const normalized = normalizeSet(exercise, set);
+        if (totals.maxWeight !== undefined && normalized.comparable) {
+            contexts.add(JSON.stringify([exercise.equipment, exercise.equipmentContextId, exercise.trackingType,
+                exercise.perSide, normalized.basis, set.implementCount, set.band]));
+            maxWeight = Math.max(maxWeight ?? 0, totals.maxWeight);
+        }
         const { completed: _completed, status: _status, isWarmup: _isWarmup, ...actual } = set;
         return {
             ...actual,
-            normalized: normalizeSet(exercise,set),
+            normalized,
             equipmentContextId:exercise.equipmentContextId,
             setNumber: index + 1,
             exerciseIndex: session.exercises.indexOf(exercise),
@@ -78,7 +85,7 @@ export const getPreviousExercisePerformance = async (
         totalSets: sets.length,
         totalReps,
         totalVolume,
-        maxWeight,
+        maxWeight: contexts.size === 1 ? maxWeight : null,
 
         sets
     };

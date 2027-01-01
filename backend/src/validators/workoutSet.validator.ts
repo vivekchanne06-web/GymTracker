@@ -153,6 +153,8 @@ function updateLoad(set: IWorkoutSet, patch: Record<string, unknown>, exercise: 
     }
 
     const basis = set.loadBasis;
+    if (basis === WorkoutLoadBasis.SIDE && exercise.equipment === Equipment.SMITH && exercise.perSide)
+        throw new Error("Use the Smith total for unilateral movements");
     if ((basis === WorkoutLoadBasis.ADDED && !allowed.has("additionalWeight")) ||
         (basis === WorkoutLoadBasis.ASSISTANCE && !allowed.has("assistanceWeight")) ||
         (basis === WorkoutLoadBasis.DUMBBELL && exercise.equipment && exercise.equipment !== Equipment.DUMBBELL)) {

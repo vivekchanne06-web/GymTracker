@@ -1,3 +1,4 @@
+import { needsDevice } from "../types/exercise.types.ts";
 import { Equipment, TrackingType as Mode } from "../types/exercise.types.ts";
 import {
     WorkoutSetType as Kind,
@@ -90,8 +91,7 @@ export function normalizeSet(ex: Movement, set: IWorkoutSet) {
         !assisted &&
         (ex.trackingType === Mode.WEIGHT_REPS || (ex.trackingType === Mode.REPS && basis === Basis.ADDED));
     const machine =
-        ex.equipment === Equipment.MACHINE ||
-        ex.equipment === Equipment.CABLE ||
+        needsDevice(ex.equipment) ||
         ex.trackingType === Mode.RESISTANCE_REPS ||
         ex.trackingType === Mode.DURATION_RESISTANCE ||
         set.assistanceLevel != null;

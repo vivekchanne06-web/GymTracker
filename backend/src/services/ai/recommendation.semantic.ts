@@ -1,3 +1,4 @@
+import { needsDevice } from "../../types/exercise.types.ts";
 import { Equipment, TrackingType } from "../../types/exercise.types.ts";
 import { WorkoutLoadBasis as Basis, WorkoutStatus } from "../../types/workoutSession.types.ts";
 import type { PreparedAIWorkout } from "./safety.service.ts";
@@ -5,7 +6,7 @@ import { RecommendationValidationError, type ExerciseRecommendation, type Cardio
 import { validateWorkoutRecommendation } from "./recommendation.validator.ts";
 import { LOAD_PROGRESSION_POLICY as P } from "./progression.policy.ts";
 
-export const RECOMMENDATION_POLICY_VERSION = "recorded-comparable-v2";
+export const RECOMMENDATION_POLICY_VERSION = "recorded-comparable-v3";
 const MAX_AGE_DAYS = 90; // Existing analytics stale-history convention.
 const MAX_REST_SECONDS = 3600; // Existing workout-plan validation limit.
 type Exercise = PreparedAIWorkout["providerContext"]["exercises"][number];
@@ -46,7 +47,7 @@ function matchesEquipment(exercise: Exercise, rec: ExerciseRecommendation, set: 
     const equipment = o.equipmentContext;
     const band = set.band ?? null;
     if (!set.comparableWithinContext || equipment !== t.equipmentContextRef || band !== t.bandRef) return false;
-    const machine = exercise.equipment === Equipment.MACHINE || exercise.equipment === Equipment.CABLE;
+    const machine = needsDevice(exercise.equipment);
     const banded = exercise.equipment === Equipment.RESISTANCE_BAND || band !== null;
     if ((machine && !equipment) || (banded && !band)) return false;
     if ((t.assistanceLevel || t.resistance || t.load?.basis === Basis.ASSISTANCE) &&

@@ -28,6 +28,8 @@ function Library({ direct, select, alternatives }: Options) {
     const [filtersOpen, showFilters] = useState(false);
     const [privateOpened, loadPrivate] = useState(false);
     const selected = new URLSearchParams(filter);
+    const exact = selected.get("search")?.trim().toLowerCase();
+    const patterns = [ "Horizontal Push", "Vertical Push", "Horizontal Pull", "Vertical Pull", "Squat", "Hinge", "Lunge", "Hip Extension", "Hip Abduction", "Hip Adduction", "Knee Flexion", "Knee Extension", "Plantar Flexion", "Shoulder Flexion", "Shoulder Abduction", "Shoulder Adduction", "Shoulder Elevation", "Elbow Flexion", "Elbow Extension", "Wrist Flexion", "Wrist Extension", "Core Flexion", "Core Stability", "Carry", "Locomotion", "Stretch", "Rotation", ];
     const filterCount = [...selected.keys()].filter((key) => key !== "search").length;
     const filterFields = (
         <div className="fields">
@@ -44,6 +46,20 @@ function Library({ direct, select, alternatives }: Options) {
                 name="equipment"
                 value={selected.get("equipment") ?? ""}
                 values={Object.values(Equipment)}
+            />
+            <Choice
+                optional
+                label="Movement"
+                name="movementPattern"
+                value={selected.get("movementPattern") ?? ""}
+                values={patterns}
+            />
+            <Choice
+                optional
+                label="Category"
+                name="category"
+                value={selected.get("category") ?? ""}
+                values={["Strength", "Calisthenics", "Cardio", "Mobility"]}
             />
             <Choice
                 optional
@@ -106,7 +122,7 @@ function Library({ direct, select, alternatives }: Options) {
             >
                 <label>
                     Search
-                    <input name="search" type="search" placeholder="Exercise name" />
+                    <input name="search" type="search" placeholder="Name, equipment or alias" />
                 </label>
                 {select ? (
                     <details>
@@ -240,34 +256,7 @@ function Library({ direct, select, alternatives }: Options) {
                             <Choice
                                 name="movementPattern"
                                 label="Movement"
-                                values={[
-                                    "Horizontal Push",
-                                    "Vertical Push",
-                                    "Horizontal Pull",
-                                    "Vertical Pull",
-                                    "Squat",
-                                    "Hinge",
-                                    "Lunge",
-                                    "Hip Extension",
-                                    "Hip Abduction",
-                                    "Hip Adduction",
-                                    "Knee Flexion",
-                                    "Knee Extension",
-                                    "Plantar Flexion",
-                                    "Shoulder Abduction",
-                                    "Shoulder Adduction",
-                                    "Shoulder Elevation",
-                                    "Elbow Flexion",
-                                    "Elbow Extension",
-                                    "Wrist Flexion",
-                                    "Wrist Extension",
-                                    "Core Flexion",
-                                    "Core Stability",
-                                    "Carry",
-                                    "Locomotion",
-                                    "Stretch",
-                                    "Rotation",
-                                ]}
+                                values={patterns}
                                 value={custom?.movementPattern}
                             />
                             <Choice
@@ -297,7 +286,7 @@ function Library({ direct, select, alternatives }: Options) {
             {q.response && <p>Total exercises: {q.response.pagination?.total ?? q.data?.length}</p>}
             <section className="panel catalog">
                 {q.data?.length === 0 && <p>No matches. Try a different name or remove a filter.</p>}
-                {q.data?.map((e) => (
+                {q.data?.slice().sort((a, b) => Number(b.name.toLowerCase() === exact) - Number(a.name.toLowerCase() === exact)).map((e) => (
                     <div key={e.slug} className="between">
                         <div className="row13">
                             <Muscles names={e.primaryMuscles} />

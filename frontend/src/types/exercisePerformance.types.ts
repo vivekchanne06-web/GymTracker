@@ -5,6 +5,21 @@ import type { WorkoutSplit } from "./workoutPlan.types";
 export interface IPerformanceSet {
     setNumber: number;
 
+    loadUnit?: string;
+    loadBasis?: string;
+    implementCount?: number;
+    equipmentWeight?: number;
+    equipmentContextId?: string;
+    assistanceWeight?: number;
+    assistanceLevel?: number;
+    additionalWeight?: number;
+    resistance?: number;
+    distance?: number;
+    speed?: number;
+    incline?: number;
+    band?: string;
+    left?: { reps?: number; durationSeconds?: number };
+    right?: { reps?: number; durationSeconds?: number };
     weight?: number;
     reps?: number;
     durationSeconds?: number;

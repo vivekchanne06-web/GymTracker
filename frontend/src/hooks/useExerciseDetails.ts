@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { useEffect, useState } from "react";
 
 import {
@@ -27,11 +28,16 @@ interface ExerciseDetailsData {
     exercise: IExercise;
     alternatives: IExercise[];
     previousPerformance: IPreviousExercisePerformance | null;
-    progress: IExerciseProgress;
+    progress: IExerciseProgress | null;
 }
 
 
 // ==================== CUSTOM HOOK ====================
+
+function optionalHistory(error: unknown) {
+    if (isAxiosError(error) && (!error.response || error.response.status >= 500)) return null;
+    throw error;
+}
 
 export const useExerciseDetails = (slug: string) => {
 
@@ -73,8 +79,8 @@ export const useExerciseDetails = (slug: string) => {
                 ] = await Promise.all([
                     getExerciseBySlug(slug),
                     getExerciseAlternatives(slug),
-                    getPreviousExercisePerformance(slug),
-                    getExerciseProgress(slug)
+                    getPreviousExercisePerformance(slug).catch(optionalHistory),
+                    getExerciseProgress(slug).catch(optionalHistory)
                 ]);
 
                 if (!ignore) {

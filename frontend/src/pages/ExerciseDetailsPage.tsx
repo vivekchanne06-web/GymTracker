@@ -64,6 +64,8 @@ function ExerciseDetails({ slug }: { slug: string }) {
                         <p>Secondary muscles: {exercise.secondaryMuscles.join(", ") || "None"}</p>
                     </section>
 
+                    {!progress && <p>History unavailable. Reconnect and refresh to see records.</p>}
+                    {progress && <>
                     {/* Personal records */}
 
                     <section className="space-y-2 rounded-card bg-surface p-4">
@@ -113,15 +115,27 @@ function ExerciseDetails({ slug }: { slug: string }) {
 
                                 <p>Total sets: {previousPerformance.totalSets}</p>
 
-                                <p>Maximum weight: {formatWeight(previousPerformance.maxWeight)}</p>
+                                {previousPerformance.maxWeight != null && <p>Maximum total load · {formatWeight(previousPerformance.maxWeight)}</p>}
 
                                 {previousPerformance.sets.map((set) => (
                                     <div key={set.setNumber} className="rounded-input bg-fill p-3">
                                         <p>Set {set.setNumber}</p>
 
-                                        {set.weight !== undefined && (
-                                            <p>Weight: {formatWeight(set.weight)}</p>
-                                        )}
+                                        {set.weight != null && <p>{set.weight} {set.loadUnit ?? "kg"}
+                                            {set.loadBasis === "per-dumbbell" ? " each × " + set.implementCount :
+                                                set.loadBasis === "per-side" ? " per side" : ""}</p>}
+                                        {set.equipmentContextId && <p>Device · {set.equipmentContextId}</p>}
+                                        {set.equipmentWeight != null && <p>Starting resistance · {set.equipmentWeight} {set.loadUnit}</p>}
+                                        {set.additionalWeight != null && <p>Added · {set.additionalWeight} {set.loadUnit ?? "kg"}</p>}
+                                        {set.assistanceWeight != null && <p>Assistance · {set.assistanceWeight} {set.loadUnit ?? "kg"}</p>}
+                                        {set.assistanceLevel != null && <p>Assistance level · {set.assistanceLevel}</p>}
+                                        {set.band && <p>Band · {set.band}</p>}
+                                        {set.resistance != null && <p>Level · {set.resistance}</p>}
+                                        {set.distance != null && <p>{set.distance} km</p>}
+                                        {set.speed != null && <p>{set.speed} km/h</p>}
+                                        {set.incline != null && <p>Incline · {set.incline}%</p>}
+                                        {(["left", "right"] as const).map(side => set[side] &&
+                                            <p key={side}>{side} · {set[side].reps ?? (set[side].durationSeconds + " s")}</p>)}
 
                                         {set.reps !== undefined && <p>Reps: {set.reps}</p>}
 
@@ -145,6 +159,7 @@ function ExerciseDetails({ slug }: { slug: string }) {
                         )}
                     </section>
 
+                    </>}
                     {/* Alternatives */}
 
                     <section className="space-y-3 rounded-card bg-surface p-4">
@@ -177,7 +192,7 @@ function ExerciseDetails({ slug }: { slug: string }) {
                             ]}
                         />
                     )}
-                    {/* Progress history */}
+                    {progress && <>
 
                     <section className="space-y-3 rounded-card bg-surface p-4">
                         <h2 className="text-xl font-bold">Exercise Progress</h2>
@@ -206,6 +221,7 @@ function ExerciseDetails({ slug }: { slug: string }) {
                             </Link>
                         ))}
                     </section>
+                    </>}
                 </>
             )}
         </div>

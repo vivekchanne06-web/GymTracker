@@ -7,11 +7,13 @@ describe("Exercise catalog", () => {
     it("provides structured metadata and valid alternatives in all categories", () => {
         const bySlug = new Map(exerciseSeed.map(exercise => [exercise.slug, exercise]));
         expect(bySlug.size).toBe(exerciseSeed.length);
-        expect(exerciseSeed.length).toBeGreaterThan(101);
+        expect(exerciseSeed.length).toBe(288);
         expect(new Set(exerciseSeed.map(exercise => exercise.category))).toEqual(new Set(Object.values(ExerciseCategory)));
         for (const exercise of exerciseSeed) {
             expect(exercise).toMatchObject({ isActive: true, perSide: expect.any(Boolean) });
             expect(exercise.instructions?.length).toBeGreaterThan(0);
+            expect(exercise.aliases?.length).toBeGreaterThan(0);
+            expect(exercise.secondaryMuscles.some(m => exercise.primaryMuscles.includes(m))).toBe(false);
             expect(exercise.difficulty).toBeTruthy();
             expect(exercise.movementPattern).toBeTruthy();
             for (const slug of exercise.alternatives) {

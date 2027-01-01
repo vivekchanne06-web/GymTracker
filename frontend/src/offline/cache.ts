@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
-import { owner, identify, lockJournal, reopen, cached, remember, journal, storageError } from "./store";
+import { owner, identify, lockJournal, reopen, cached, remember, journal, storageError } from "./store.ts";
 import type { IExercise } from "../types/exercise.types";
 
 const reads = new Set([
@@ -31,26 +31,49 @@ function cacheKey(c: InternalAxiosRequestConfig) {
     )
         return;
     const query = new URLSearchParams(c.params).toString();
+    if (path === "/exercises" && query) return;
     return path + (query ? "?" + query : "");
 }
+type Catalog = { data: IExercise[]; pagination: { total: number; totalPages: number; page: number; limit: number } };
+
+async function complete(api: AxiosInstance, user: string, path: string, first: Catalog) {
+    const { total, totalPages, limit } = first.pagination;
+    const rows = first.data.slice();
+    for (let page = 2; page <= totalPages; page++) {
+        if (user !== owner) throw Error("Account changed");
+        const { data: next } = await api.get<Catalog>(path + "?page=" + page + "&limit=" + limit);
+        if (next.pagination.total !== total || next.pagination.page !== page) throw Error("Catalog changed");
+        rows.push(...next.data);
+    }
+    if (owner !== user || rows.length !== total || new Set(rows.map(e => e.slug)).size !== total)
+        throw Error("Incomplete exercise catalog");
+    return { ...first, data: rows, pagination: { page: 1, limit: total, total, totalPages: total ? 1 : 0 } };
+}
+
 async function library(user: string, path: string) {
     const catalog = await cached<{ data: IExercise[] }>(user, "/exercises");
     if (!catalog) return;
+    if (path.endsWith("/alternatives")) {
+        const e = catalog.value.data.find(x => x.slug === path.split("/")[2]);
+        return e && { data: catalog.value.data.filter(x => e.alternatives.includes(x.slug)) };
+    }
     if (!path.startsWith("/exercises?")) {
         const data = catalog.value.data.find((e) => path === "/exercises/" + e.slug);
         return data && { data };
     }
     const params = new URLSearchParams(path.split("?")[1]);
     const page = Number(params.get("page") || 1),
-        limit = Number(params.get("limit") || 16);
+        limit = Number(params.get("limit") || 200);
+    const filters = Array.from(params);
     const list = catalog.value.data.filter((e) =>
-        Array.from(params).every(
+        filters.every(
             ([key, value]) =>
                 !value ||
                 key === "page" ||
                 key === "limit" ||
                 (key === "search"
-                    ? e.name.toLowerCase().includes(value.toLowerCase())
+                    ? value.trim().toLowerCase().split(/[\s-]+/).every(term =>
+                          [e.name, e.slug, e.equipment, ...(e.aliases ?? [])].some(v => v.toLowerCase().includes(term)))
                     : key === "muscleGroup"
                       ? [...e.primaryMuscles, ...e.secondaryMuscles].some((m) => m === value)
                       : Reflect.get(e, key) === value),
@@ -85,7 +108,8 @@ export function attachCache(api: AxiosInstance) {
     });
     api.interceptors.response.use(
         async (response) => {
-            const { config, data } = response;
+            const { config } = response;
+            let data = response.data;
             const user = String(config.headers.get("X-Workout-Owner") ?? "");
             if (user && owner !== user) throw Error("Account changed");
             if (config.url === "/auth/session" && !config.signal?.aborted) {
@@ -102,6 +126,16 @@ export function attachCache(api: AxiosInstance) {
                 } }).catch(storageError);
             }
             const key = cacheKey(config);
+            if ((key === "/exercises" || key === "/custom-exercises") && data.pagination) {
+                try {
+                    response.data = data = await complete(api, user, key, data);
+                } catch (err) {
+                    const old = await cached<Catalog>(user, key);
+                    if (!old || old.value.data.length !== old.value.pagination?.total) throw err;
+                    response.data = { ...old.value, cachedAt: old.at };
+                    return response;
+                }
+            }
             if (key) {
                 const value =
                     key === "/onboarding"
@@ -136,8 +170,9 @@ export function attachCache(api: AxiosInstance) {
                     window.alert("Unable to clear private device data. Clear site storage before sharing this browser.");
                 });
             if (config.method !== "get" && config.url?.startsWith("/custom-exercises")) {
-                const slug = config.url.split("/")[2];
+                const slug = data.data?.slug ?? (config.url.split("/")[2] && "custom-" + config.url.split("/")[2]);
                 if (slug) await remember(user, "/exercises/" + slug, undefined).catch(storageError);
+                await remember(user, "/custom-exercises", undefined).catch(storageError);
                 await remember(user, "/exercises", undefined).catch(storageError);
                 void api.get("/exercises").catch(() => {});
             }
@@ -168,7 +203,7 @@ export function attachCache(api: AxiosInstance) {
                 const key = cacheKey(c);
                 const entry = key && (await cached<object>(user, key));
                 if (entry) result = { ...entry.value, cachedAt: entry.at };
-                else if (c.url?.startsWith("/exercises")) result = await library(user, c.url);
+                else if (c.url?.startsWith("/exercises") && !c.url.startsWith("/exercises?page=")) result = await library(user, c.url === "/exercises" && c.params ? "/exercises?" + new URLSearchParams(c.params) : c.url);
             }
             if (!result) throw error;
             return { config: c, data: result, status: 200, statusText: "Device cache", headers: {} };

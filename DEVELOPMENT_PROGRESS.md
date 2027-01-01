@@ -1,5 +1,14 @@
 # GymTracker development progress
 
+## Phase 17C — exercise library and tracking accuracy
+
+[Review notes and performance measurements](docs/v2/17C-EXERCISE-LIBRARY.md) · [Candidate mapping](docs/v2/17C-candidates.csv)
+
+- Awaiting review on `feature/v2-phase17c-exercise-library` from `a2327db`. No merge or deployment.
+- The development catalog expanded from 138 to 288 exercises after a verified backup and restore. All original IDs and all other collections were preserved.
+- Equipment-aware logging, comparable records, in-plan AI context, alias search and complete owner-scoped offline retrieval are implemented.
+- Local checks passed with 1,487 backend tests including overlapping AI coverage, 680 AI regression tests, 19 frontend tests, both builds, lint and Chromium. Provisional rating **77.75/100**.
+
 ## Phase 17B — usability and performance
 
 Approved for development closure on `develop/v2` with [Active Workout](https://github.com/vivekchanne06-web/GymTracker/commit/d8ba999) and [the remaining Phase 17B changes](https://github.com/vivekchanne06-web/GymTracker/commit/33db22c6ee069454e050f315438faa00f57bf2d0). Closure takes effect when [backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/workflows/backend-ci.yml?query=branch%3Adevelop%2Fv2) and [frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/workflows/frontend-ci.yml?query=branch%3Adevelop%2Fv2) pass for the pushed revision and local and remote tips match.

@@ -1,0 +1,151 @@
+Proposal,Family,Candidate,Permanent slug
+1,Smith machine,Flat bench press,smith-machine-flat-bench-press
+2,Smith machine,Incline bench press,smith-machine-incline-bench-press
+3,Smith machine,Shoulder press,smith-machine-shoulder-press
+4,Smith machine,Squat,smith-machine-squat
+5,Smith machine,Bulgarian split squat,smith-machine-bulgarian-split-squat
+6,Smith machine,Romanian deadlift,smith-machine-romanian-deadlift
+7,Smith machine,Hip thrust,smith-machine-hip-thrust
+8,Smith machine,Standing calf raise,smith-machine-standing-calf-raise
+9,Dumbbell,Arnold press,dumbbell-arnold-press
+10,Dumbbell,Pullover,dumbbell-pullover
+11,Barbell,Front squat,barbell-front-squat
+12,Barbell,Sumo deadlift,barbell-sumo-deadlift
+13,Barbell with landmine,Landmine press,landmine-press
+14,Dumbbell,Single-leg Romanian deadlift,dumbbell-single-leg-romanian-deadlift
+15,Smith machine,Bent-over row,smith-machine-bent-over-row
+16,Smith machine,Close-grip bench press,smith-machine-close-grip-bench-press
+17,Smith machine,Reverse lunge,smith-machine-reverse-lunge
+18,Barbell,Floor press,barbell-floor-press
+19,Barbell,Paused bench press,barbell-paused-bench-press
+20,Barbell,Pendlay row,barbell-pendlay-row
+21,Barbell,Underhand row,barbell-underhand-row
+22,Barbell,Good morning,barbell-good-morning
+23,Barbell,Single-leg Romanian deadlift,barbell-single-leg-romanian-deadlift
+24,Barbell,High-bar back squat,barbell-high-bar-back-squat
+25,Barbell,Low-bar back squat,barbell-low-bar-back-squat
+26,Barbell,Zercher squat,barbell-zercher-squat
+27,Barbell,Reverse lunge,barbell-reverse-lunge
+28,Barbell,Split squat,barbell-split-squat
+29,Barbell,Push press,barbell-push-press
+30,Barbell with landmine,T-bar row,landmine-t-bar-row
+31,Barbell with landmine,Meadows row,landmine-meadows-row
+32,Trap bar,High-handle deadlift,trap-bar-high-handle-deadlift
+33,Trap bar,Low-handle deadlift,trap-bar-low-handle-deadlift
+34,Dumbbell,Floor press,dumbbell-floor-press
+35,Dumbbell,Decline press,dumbbell-decline-bench-press
+36,Dumbbell,Neutral-grip bench press,dumbbell-neutral-grip-bench-press
+37,Dumbbell,Squeeze press,dumbbell-squeeze-press
+38,Dumbbell,Incline fly,dumbbell-incline-fly
+39,Dumbbell,Renegade row,dumbbell-renegade-row
+40,Dumbbell,Bent-over bilateral row,dumbbell-bent-over-bilateral-row
+41,Dumbbell,Front raise,dumbbell-front-raise
+42,Dumbbell,Leaning lateral raise,dumbbell-leaning-lateral-raise
+43,Dumbbell,Incline prone Y raise,dumbbell-incline-prone-y-raise
+44,Dumbbell,Cross-body hammer curl,dumbbell-cross-body-hammer-curl
+45,Dumbbell,Spider curl,dumbbell-spider-curl
+46,Dumbbell,Zottman curl,dumbbell-zottman-curl
+47,Dumbbell,Kickback,dumbbell-triceps-kickback
+48,Dumbbell,Lying extension,dumbbell-lying-triceps-extension
+49,Dumbbell,Front rack squat,dumbbell-front-rack-squat
+50,Dumbbell,Step-up,dumbbell-step-up
+51,Dumbbell,Lateral lunge,dumbbell-lateral-lunge
+52,Dumbbell,Hip thrust,dumbbell-hip-thrust
+53,Dumbbell,Single-leg glute bridge,dumbbell-single-leg-glute-bridge
+54,Dumbbell,Suitcase carry,dumbbell-suitcase-carry
+55,EZ bar,Overhead extension,ez-bar-overhead-extension
+56,EZ bar,Spider curl,ez-bar-spider-curl
+57,EZ bar,Drag curl,ez-bar-drag-curl
+58,Cable,Standing chest press,cable-standing-chest-press
+59,Cable,Low-to-high fly,cable-low-to-high-fly
+60,Cable,High-to-low fly,cable-high-to-low-fly
+61,Cable,Straight-arm pulldown,cable-straight-arm-pulldown
+62,Cable,Single-arm pulldown,cable-single-arm-pulldown
+63,Cable,Single-arm low row,cable-single-arm-low-row
+64,Cable,Wide-grip seated row,cable-wide-grip-seated-row
+65,Cable,External rotation,cable-external-rotation
+66,Cable,Internal rotation,cable-internal-rotation
+67,Cable,Bayesian curl,cable-bayesian-curl
+68,Cable,High pulley curl,cable-high-pulley-curl
+69,Cable,Single-arm pushdown,cable-single-arm-pushdown
+70,Cable,Cross-body extension,cable-cross-body-extension
+71,Cable,Pull-through,cable-pull-through
+72,Cable,Hip abduction,cable-hip-abduction
+73,Cable,Hip adduction,cable-hip-adduction
+74,Cable,Wood chop,cable-wood-chop
+75,Cable,Low-to-high lift,cable-low-to-high-lift
+76,Plate-loaded,Converging flat press,plate-loaded-converging-flat-press
+77,Plate-loaded,Incline lever press,plate-loaded-incline-lever-press
+78,Plate-loaded,Chest-supported high row,plate-loaded-chest-supported-high-row
+79,Plate-loaded,Iso-lateral low row,plate-loaded-iso-lateral-low-row
+80,Plate-loaded,Lever pulldown,plate-loaded-lever-pulldown
+81,Plate-loaded,Lever shoulder press,plate-loaded-lever-shoulder-press
+82,Plate-loaded,Belt squat,plate-loaded-belt-squat
+83,Plate-loaded,Pendulum squat,plate-loaded-pendulum-squat
+84,Plate-loaded,Single-leg sled press,plate-loaded-single-leg-sled-press
+85,Plate-loaded,45-degree sled press,plate-loaded-45-degree-sled-press
+86,Plate-loaded,Lever hip thrust,plate-loaded-lever-hip-thrust
+87,Selectorized,Seated stack press,selectorized-seated-chest-press
+88,Selectorized,Pullover machine,selectorized-pullover-machine
+89,Selectorized,Chest-supported stack row,selectorized-chest-supported-stack-row
+90,Selectorized,Seated dip machine,selectorized-seated-dip-machine
+91,Selectorized,Assisted dip,selectorized-assisted-dip
+92,Selectorized,Horizontal stack leg press,selectorized-horizontal-stack-leg-press
+93,Selectorized,Single-leg extension,selectorized-single-leg-extension
+94,Selectorized,Single-leg seated curl,selectorized-single-leg-seated-curl
+95,Selectorized,Seated lumbar extension,selectorized-seated-lumbar-extension
+96,Selectorized,Rotary torso,selectorized-rotary-torso
+97,Kettlebell,Single-arm swing,kettlebell-single-arm-swing
+98,Kettlebell,Single-leg Romanian deadlift,kettlebell-single-leg-romanian-deadlift
+99,Kettlebell,Double front squat,kettlebell-double-front-squat
+100,Kettlebell,Reverse rack lunge,kettlebell-reverse-rack-lunge
+101,Kettlebell,Turkish get-up,kettlebell-turkish-get-up
+102,Kettlebell,Halo,kettlebell-halo
+103,Kettlebell,Single-arm row,kettlebell-single-arm-row
+104,Kettlebell,Single-arm floor press,kettlebell-single-arm-floor-press
+105,Resistance band,External rotation,resistance-band-external-rotation
+106,Resistance band,Face pull,resistance-band-face-pull
+107,Resistance band,Standing press,resistance-band-standing-chest-press
+108,Resistance band,Banded bridge,resistance-band-glute-bridge
+109,Resistance band,Standing kickback,resistance-band-standing-kickback
+110,Resistance band,Lying curl,resistance-band-lying-leg-curl
+111,Resistance band,Band-assisted pull-up,band-assisted-pull-up
+112,Bodyweight,Decline push-up,decline-push-up
+113,Bodyweight,Knee push-up,knee-push-up
+114,Bodyweight,Archer push-up,archer-push-up
+115,Bodyweight,Neutral-grip pull-up,neutral-grip-pull-up
+116,Bodyweight,Australian ring row,australian-ring-row
+117,Bodyweight,Negative pull-up,negative-pull-up
+118,Bodyweight,Ring dip,ring-dip
+119,Bodyweight,Split squat,split-squat
+120,Bodyweight,Forward lunge,forward-lunge
+121,Bodyweight,Pistol squat,pistol-squat
+122,Bodyweight,Wall sit,wall-sit
+123,Bodyweight,Single-leg bridge,single-leg-bridge
+124,Bodyweight,Frog pump,frog-pump
+125,Bodyweight,Nordic curl,nordic-curl
+126,Bodyweight,Sliding leg curl,sliding-leg-curl
+127,Bodyweight,Copenhagen plank,copenhagen-plank
+128,Bodyweight,Mountain climber,mountain-climber
+129,Bodyweight,Bicycle crunch,bicycle-crunch
+130,Bodyweight,Ab wheel rollout,ab-wheel-rollout
+131,Bodyweight,Full L-sit,full-l-sit
+132,Bodyweight,Handstand push-up,handstand-push-up
+133,Bodyweight,Scapular push-up,scapular-push-up
+134,Added load,Weighted pull-up,weighted-pull-up
+135,Added load,Weighted chin-up,weighted-chin-up
+136,Added load,Weighted dip,weighted-dip
+137,Added load,Weighted push-up,weighted-push-up
+138,Cardio,Air bike,air-bike
+139,Cardio,Ski erg,ski-ergometer
+140,Cardio,Outdoor cycling,outdoor-cycling
+141,Cardio,Swimming laps,swimming-laps
+142,Cardio,Incline hike,incline-hike
+143,Mobility,Leg swing,leg-swing
+144,Mobility,Adductor rock-back,adductor-rock-back
+145,Mobility,Deep squat pry,deep-squat-pry
+146,Mobility,Knee-to-wall drill,knee-to-wall-drill
+147,Mobility,Arm circles,arm-circles
+148,Mobility,Open book,open-book
+149,Mobility,Band pass-through,band-pass-through
+150,Mobility,Figure-four stretch,figure-four-stretch
