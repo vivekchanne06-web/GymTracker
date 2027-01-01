@@ -1,5 +1,26 @@
 # GymTracker development progress
 
+## Phase 17B — usability and performance
+
+Approved for development closure on `develop/v2` with [Active Workout](https://github.com/vivekchanne06-web/GymTracker/commit/d8ba999) and [the remaining Phase 17B changes](https://github.com/vivekchanne06-web/GymTracker/commit/33db22c6ee069454e050f315438faa00f57bf2d0). Closure takes effect when [backend CI](https://github.com/vivekchanne06-web/GymTracker/actions/workflows/backend-ci.yml?query=branch%3Adevelop%2Fv2) and [frontend CI](https://github.com/vivekchanne06-web/GymTracker/actions/workflows/frontend-ci.yml?query=branch%3Adevelop%2Fv2) pass for the pushed revision and local and remote tips match.
+
+- One required About you screen replaces 13 setup screens. Users can finish personalization later. AI consent remains explicit.
+- Five primary destinations, Quick Start, compact editable sets, previous-performance copying, rest timing and workout recovery simplify daily logging.
+- Progress uses one training range and opens detailed reports on demand. Profile, Coach, History, Measurements, exercise search and Calendar share clearer controls, spacing and contrast.
+- Local checks passed on the approved code, including 1,482 backend tests across 81 files, 18 frontend tests, lint, production build and Chromium regression with offline replay. Automated checks reported no violations in 41 sampled main-content scans. These included repeated states.
+
+| Local comparison | Earlier | Phase 17B |
+|---|---:|---:|
+| Mounted Active Workout form controls | 135 | 6 |
+| Time dispatching 20 input events | 5.5 ms | 0.8 ms |
+| Initial Quick Start elements at 320 px | 470 | 53 |
+| Initial Progress elements with 365 synthetic days | 7,999 | 158 |
+| Progress navigation scripting sample | 407 ms | 215 ms |
+
+The comparisons use each screen's prior implementation. Active Workout figures are three-run medians. Input dispatch excludes paint. Progress scripting is a single local sample. Workout-specific compressed JS and CSS grew from 9.72 to 16.92 KB.
+
+The provisional local rating rose from **57.5 to 73.25/100** using the Phase 17A weights. The largest gains were workout tracking and simplicity. Physical-device, keyboard, screen-reader, live identity and live AI validation remain open, along with catalog gaps and [production launch checks](docs/v2/16-PRODUCTION-SECURITY-PRIVACY.md). Initial setup requires connectivity. No production deployment or Phase 17C work.
+
 ## Phase 15 — manual activity closed for development
 
 [PR #22](https://github.com/vivekchanne06-web/GymTracker/pull/22) merged into develop/v2 at 82e3d5a on 30 December 2026. Both hosted checks passed, including 1,475 backend tests and the Chromium offline journey. After a verified backup, the unique daily activity index was created in gymtracker_v2_dev. All 12 existing collections matched and the new collection was empty. [Post-merge verification](docs/v2/15-HEALTH-ACTIVITY-INTEGRATION.md#post-merge-verification) covers the local checks and database setup. Google Health remains disabled pending access, policy and cost approval. No deployment or Phase 16 work.

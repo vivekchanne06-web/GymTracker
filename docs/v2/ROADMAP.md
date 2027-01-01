@@ -86,4 +86,7 @@ Each chat must review the existing codebase and V2 documentation before implemen
 
 Original design-roadmap numbering above is preserved for reference; use execution numbers when planning the next phase.
 
-- Phase 16 — [Production security and privacy](16-PRODUCTION-SECURITY-PRIVACY.md). Feature review pending. Public launch and policy approval remain separate decisions.
+- Phase 16 — [Production security and privacy](16-PRODUCTION-SECURITY-PRIVACY.md). Merged via PR #23 at `8225b37`. Public launch and policy approval remain separate decisions.
+- Phase 17A — V2 product audit completed. Provisional local baseline of 57.5/100.
+- Phase 17B — [Usability and performance](../../DEVELOPMENT_PROGRESS.md#phase-17b--usability-and-performance) approved at `33db22c`. Closed for development upon successful hosted CI and synchronization of the approved changes on `develop/v2`. Provisional local rating of 73.25/100.
+- Phase 17C — Not started. Awaiting separate authorization.
