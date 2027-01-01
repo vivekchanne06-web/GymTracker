@@ -1,6 +1,6 @@
 # Phase 17C — Exercise library and tracking accuracy
 
-Review branch `feature/v2-phase17c-exercise-library` from `develop/v2` at `a2327db`. Awaiting review before merge.
+Review branch `feature/v2-phase17c-exercise-library` from `develop/v2` at `a2327db`. Implementation approved at `f627596`. Development closure requires green pull request and merged-branch checks, matching Git tips and the integrity checks below.
 
 ## Library audit
 
@@ -32,9 +32,13 @@ On 1 January 2027, restored a development archive into a temporary MongoDB insta
 
 The API retains its bounded page size. The client collects every page for the owner, verifies the count and distinct slugs, then writes the complete snapshot. A failed page can fall back to the previous complete snapshot. A test with 289 entries exercised page failure, offline aliases, alternatives and account switching. The browser journey exercised offline workout search, drafts, reload, replay and selecting the exact bench press in the plan builder.
 
+## Integration verification
+
+Compare the merged tree with the reviewed feature tip and confirm local and remote `develop/v2` resolve to the same commit. Check both hosted workflows on the merge. Restore the pre-expansion archive only into an isolated database. Compare permanent slug-to-ID mappings for all 138 originals, all 288 shared entries against the seed and the other 12 collection digests against the archive. Investigate any differences before closing. Integration requires no further seed or historical rewrite.
+
 ## Local checks
 
-Backend build and 1,487 tests across 82 files passed. The 680 AI regression tests overlap with that suite. Frontend lint, build, 19 tests and the Chromium end-to-end journey passed. Checks used an isolated copy of the feature files and temporary MongoDB. No hosted CI or live model evaluation.
+Backend build and 1,487 tests across 82 files passed. The 680 AI regression tests overlap with that suite. Frontend lint, build, 19 tests and the Chromium end-to-end journey passed. Checks used an isolated copy of the feature files and temporary MongoDB. Hosted results are recorded in [GitHub Actions](https://github.com/vivekchanne06-web/GymTracker/actions). No live model evaluation.
 
 ### Catalog benchmark
 
@@ -51,6 +55,6 @@ The baseline used the original service at `a2327db` and the original seed. The e
 
 The local assessment is **77.75/100**, up from 73.25 after 17B and 57.5 at the original audit. Using the original weights, catalog coverage moves from 5 to 8 out of 10 (+3 points), workout tracking from 8.5 to 9 (+0.75), offline support from 8 to 8.5 (+0.25) and AI from 6 to 6.5 (+0.5). Other dimensions stay unchanged. This is an engineering estimate. No usability panel or independent rescore was conducted.
 
-- Users must supply a consistent device ID and known starting resistance. Plate and stack volume represents logged resistance, without mechanical calibration. Old ambiguous readings cannot be reconstructed.
+- Users must supply a consistent device ID and known starting resistance. Plate and stack volume represents logged resistance, without mechanical calibration. Old ambiguous readings cannot be reconstructed. Reusing a device ID across machines can mix incompatible readings. Weighted variants and their older added-load equivalents have separate histories. Symmetric per-side entries assume equal effort and cannot establish an actual left/right difference.
 - The first full snapshot needs a successful connection. Offline history can be unavailable. Selection and instructions use cached data. Per-account catalog refresh and local storage depend on browser availability.
 - Movement-level illustrations reuse muscle maps. Some entries share cues or lack a suitable alternative. Physical phones, real gym hardware, screen readers, live AI and production readiness remain unverified.

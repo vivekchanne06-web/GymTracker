@@ -4,7 +4,7 @@
 
 [Review notes and performance measurements](docs/v2/17C-EXERCISE-LIBRARY.md) · [Candidate mapping](docs/v2/17C-candidates.csv)
 
-- Awaiting review on `feature/v2-phase17c-exercise-library` from `a2327db`. No merge or deployment.
+- Approved at [f627596](https://github.com/vivekchanne06-web/GymTracker/commit/f6275961174c869f94882605cb3d56c8db6d727b) from `a2327db`. Closed for development upon merge into `develop/v2`, successful hosted checks, local synchronization and a repeat data integrity check. No public deployment.
 - The development catalog expanded from 138 to 288 exercises after a verified backup and restore. All original IDs and all other collections were preserved.
 - Equipment-aware logging, comparable records, in-plan AI context, alias search and complete owner-scoped offline retrieval are implemented.
 - Local checks passed with 1,487 backend tests including overlapping AI coverage, 680 AI regression tests, 19 frontend tests, both builds, lint and Chromium. Provisional rating **77.75/100**.
