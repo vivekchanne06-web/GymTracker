@@ -52,13 +52,13 @@ async function buildTrainingReport(c: Context, includeDetails: boolean) {
         to = c.dates.to!;
     const days = daysBetween(from, to) + 1;
     const previousFrom = addLocalDays(from, -days);
-    const scanStart = addLocalDays(from, -Math.max(30, days));
-    for await (const session of scan({ ...c, dates: { from: scanStart, to } }, true)) {
+    const scanStart = addLocalDays(from, -(includeDetails ? Math.max(30, days) : days));
+    for await (const session of scan({ ...c, dates: { from: scanStart, to } }, includeDetails)) {
         const date = sessionDate(session, c);
         const normalize = sessionNormalizer();
         const exercises = session.exercises.filter((ex) => !c.slug || ex.exerciseSlug === c.slug);
         if (c.slug && !exercises.some((ex) => ex.sets.some(completed))) continue;
-        if (date >= from || session.skipAction === "reschedule") attendance.add(session, date);
+        if (includeDetails && (date >= from || session.skipAction === "reschedule")) attendance.add(session, date);
         if (date < previousFrom) continue;
         if (!performed.includes(session.status)) continue;
         if (date < from) {
@@ -128,10 +128,15 @@ async function buildTrainingReport(c: Context, includeDetails: boolean) {
         monthly: series(monthly),
         comparison,
     };
+    // The daily series already contains only performed workouts, sorted by local date.
+    // Summary routes need no schedule lookup or attendance calendar.
+    if (!includeDetails) {
+        const last = workouts.daily.filter(({ period }) => period <= c.today).at(-1)?.period;
+        return { workouts, daysSinceTraining: last ? daysBetween(last, c.today) : null, details: null };
+    }
     const [consistency, distribution] = await Promise.all([
-        attendance.result(c), includeDetails ? muscles.result(c) : null,
+        attendance.result(c), muscles.result(c),
     ]);
-    if (!distribution) return { workouts, consistency, details: null };
     const planCoverage = await coverage(c, distribution.groups.map(m => m.name));
     const profiles = performance.results(c.today);
     const records = profiles.map(({
@@ -293,12 +298,10 @@ export async function getAnalytics(userId: string, section: (typeof sections)[nu
     }
     const c = await context(userId, input);
     // These endpoints never expose PRs, muscle attribution, cardio or goals.
-    // Compute only their shared workload/attendance projection, without
-    // catalog/plan coverage queries or unrelated lifetime-comparison work.
     if (section === "workouts" || section === "workload" || section === "volume") {
-        const { workouts, consistency } = await buildTrainingReport(c, false);
+        const { workouts, daysSinceTraining } = await buildTrainingReport(c, false);
         return { ...meta(c), result: section === "workload"
-            ? { ...workouts, daysSinceTraining: consistency.daysSinceTraining }
+            ? { ...workouts, daysSinceTraining }
             : workouts };
     }
     const [r, body] = await Promise.all([

@@ -2,7 +2,34 @@
 
 1 January 2027 · GymTracker V2 · develop/v2 at `283706f` · `feature/v2-phase17d-release-audit`
 
-**NO-GO for public beta.** The core workout journey passed locally. A minor could complete setup despite the proposed adult-only beta. Live identity, device behavior and operational safeguards still need sign-off. This is an unmerged local review. No public deployment or Phase 18 work.
+**NO-GO for public beta.** The core workout journey passed locally. A minor could complete setup despite the proposed adult-only beta. Live identity, device behavior and operational safeguards still need sign-off. The original audit ran locally. No public deployment or Phase 18 work.
+
+## Engineering follow-up · [PR 25](https://github.com/vivekchanne06-web/GymTracker/pull/25)
+
+Engineering fixes approved for integration into develop/v2 only. **Public release remains blocked.** The initial findings below describe the original audit. Follow-up gates supersede its workflow status.
+
+- [x] Verify conflict handling, manual retry and control sizing locally. Verify the analytics build and 15 targeted tests including the new date-boundary regression.
+- [ ] Approve [privacy, terms, age and retention proposals](17D-POLICY-REVIEW.md), implement controls, complete legal review and verify before publication.
+- [ ] Complete [staging checks](17D-STAGING.md) for live OAuth, isolation, monitoring, capacity, backup recovery and rollback. No staging environment was provisioned.
+- [ ] Complete [Android and iPhone test cards](17D-PHONE-TESTS.md) on hardware, including two-device conflict and upgrade.
+- [ ] Record evidence against the exact release candidate, clear priority 0 findings and obtain explicit public release authorization.
+
+### Workload latency investigation
+
+The 90-day workload endpoint built daily totals, then fetched schedule history and constructed an attendance calendar just for recency. Workouts and volume discarded even that field. Summary queries now read completed and partial sessions over the selected and comparison windows and derive recency from sorted daily totals through today. Detailed attendance, reschedules, dashboards and full reports retain their prior logic. No new indexes, caching, services or migrations.
+
+The local harness alternated 20 calls per implementation per cohort on the same data, checking full workload response equality at 0, 20, 250 and 1,000 workouts. Median ms before → after were 7.5 → 4.4, 10.8 → 7.6, 41.9 → 38.5 and 43.2 → 39.7. The regression checks prior-only activity, skipped days, partial workouts and future dates.
+
+Repeated the opt-in mixed HTTP suite twice per build in reverse order on the same host. Each run measured 2,220 requests without HTTP errors. Values below are individual analytics p95s in ms, not pooled percentiles.
+
+| Concurrent | Baseline runs | Optimized runs |
+| ---: | --- | --- |
+| 10 | 519.2 / 331.3 | 345.4 / 507.7 |
+| 25 | 772.4 / 631.9 | 623.9 / 730.0 |
+| 50 | 1375.1 / 1384.8 | 1707.8 / 1175.6 |
+| 100 | 2978.1 / 3024.2 | 2880.8 / 2442.8 |
+
+At 100 concurrent users the mixed request batch fell from 4,600 to 4,400 find operations, one fewer per workload request. The original audit's 3,956 ms result predates these runs. Do not attribute environmental variation to the optimization. Concurrent gains were inconsistent, particularly at 50 users. Aggregating the comparison window and competing requests still cost time. Profile the running process under representative staging load before further changes. Retain the ten-user staging start and the two-second alert threshold.
 
 ## Issue register and release gates
 

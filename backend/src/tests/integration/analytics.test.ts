@@ -72,6 +72,18 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
+it("derives workload recency only from visible performed dates through today", async () => {
+    await workout("2025-12-31");
+    await workout("2026-01-06", { status: "Skipped", skipAction: "skip" });
+    expect((await report("workload")).daysSinceTraining).toBeNull();
+    await workout("2026-01-05", { status: "Partially Completed" });
+    await workout("2026-01-09");
+    const range = { ...window, to: "2026-01-10" };
+    const full = await trainingReport(await context(String(userId), range));
+    expect(await report("workload", range)).toEqual({ ...full.workouts, daysSinceTraining: 3 });
+    expect(full.consistency.daysSinceTraining).toBe(3);
+});
+
 it("separates attendance, session totals, valid work, workload, observations and period comparisons", async () => {
     await workout("2025-12-28");
     await workout("2026-01-01", { feedback: { energy: 3, fatigue: 4, difficulty: 5 }, cardio: [cardio] });
