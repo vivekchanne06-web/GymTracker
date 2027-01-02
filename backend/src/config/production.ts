@@ -35,13 +35,18 @@ export function configureProductionTransport(app: Express) {
     });
 }
 
+export function canInitializeDatabase(name: string) {
+    return name === "Gym_Tracker" || name === "gymtracker_v2_prod";
+}
+
 export function isReleaseDatabase(name: string) {
-    return name === "gymtracker_v2_prod" || name === "gymtracker_v2_dev";
+    return canInitializeDatabase(name) || name === "gymtracker_v2_dev";
 }
 
 export function productionDatabase(uri: URL) {
     const name = uri.pathname.slice(1);
     if (uri.protocol !== "mongodb+srv:" || !uri.username || !uri.password ||
+        (name === "Gym_Tracker" && uri.host !== "gymtracker-v2.zj5bocy.mongodb.net") ||
         !uri.pathname.startsWith("/") || !isReleaseDatabase(name) || uri.hash ||
         [...uri.searchParams.keys()].some(k => !["retryWrites", "w", "appName", "authSource"].includes(k)))
         throw Error("Expected approved V2 production SRV database with authenticated TLS");

@@ -13,10 +13,10 @@ import { workoutSessionIndexesReady } from "../../migrations/workoutSessions.ts"
 import { ownershipReady } from "../../migrations/ownership.ts";
 import Exercise from "../../models/exercise.model.ts";
 
-it("only bootstraps an explicitly enabled empty release database and preserves the catalog on restart", async () => {
+it.each(["Gym_Tracker", "gymtracker_v2_prod"])("only initializes empty %s with explicit opt-in and preserves IDs", async (name) => {
     const local = await MongoMemoryServer.create();
     try {
-        await mongoose.connect(local.getUri("gymtracker_v2_prod"), { autoIndex: false, autoCreate: false });
+        await mongoose.connect(local.getUri(name), { autoIndex: false, autoCreate: false });
         vi.stubEnv("NODE_ENV", "production");
         vi.stubEnv("INITIALIZE_EMPTY_DB", "no");
         await expect(prepareReleaseDatabase()).rejects.toThrow("Incomplete catalog");
@@ -41,6 +41,10 @@ it("only bootstraps an explicitly enabled empty release database and preserves t
 
 it("limits production to authenticated V2 SRV targets", () => {
     const base = "mongodb+srv://a:b@example.org/";
+    const atlas = "mongodb+srv://a:b@gymtracker-v2.zj5bocy.mongodb.net/";
+    expect(productionDatabase(new URL(atlas + "Gym_Tracker"))).toBe("Gym_Tracker");
+    expect(() => productionDatabase(new URL(atlas + "gym_tracker"))).toThrow();
+    expect(() => productionDatabase(new URL(base + "Gym_Tracker"))).toThrow();
     for (const name of ["gymtracker_v2_dev", "gymtracker_v2_prod"])
         expect(productionDatabase(new URL(base + name + "?retryWrites=true&w=majority"))).toBe(name);
     for (const path of ["", "gymtracker", "gymtracker_v2_dev_copy", "gymtracker_v2_dev?tls=false"])
