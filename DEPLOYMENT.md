@@ -18,7 +18,7 @@ The Blueprint declares 15 variables. Six have preset values and nine require a v
 | VITE_API_BASE_URL | /api |
 | VITE_TESTER_BUILD | true |
 | APPROVED_NOTICE | closed until notice approval |
-| MONGO_URI | Authenticated TLS MongoDB SRV URI with path /gymtracker_v2_dev (existing) or /gymtracker_v2_prod |
+| MONGO_URI | Authenticated TLS MongoDB SRV URI with path /Gym_Tracker on the approved V2 cluster. Legacy paths /gymtracker_v2_dev and /gymtracker_v2_prod remain supported |
 | INITIALIZE_EMPTY_DB | no for an existing database. See first startup below |
 | GOOGLE_CLIENT_ID | Dedicated Google web client |
 | GOOGLE_CLIENT_SECRET | Private Google client secret |
@@ -30,7 +30,7 @@ The Blueprint declares 15 variables. Six have preset values and nine require a v
 
 ### First startup
 
-Restrict database access to the intended V2 service. Verify the database host, name, permissions and backups. Keep `INITIALIZE_EMPTY_DB=no` for `gymtracker_v2_dev`. Startup requires the existing catalog and never seeds that database. Reserve it for production once deployed and point local development at a separate instance. Use `INITIALIZE_EMPTY_DB=yes` only for a confirmed new `gymtracker_v2_prod` database with no collections. Return it to `no` after initialization. A partial catalog blocks startup. Investigate before writing anything. Never run development migrations against production.
+Restrict database access to the intended V2 service. Verify the database host, name, permissions and backups. Keep `INITIALIZE_EMPTY_DB=no` for `gymtracker_v2_dev`. Startup requires the existing catalog and never seeds that database. Keep development separate from the new production database. Use `INITIALIZE_EMPTY_DB=yes` only for a confirmed new `Gym_Tracker` or `gymtracker_v2_prod` database with no collections. Return it to `no` after initialization. A partial catalog blocks startup. Investigate before writing anything. Never run development migrations against production.
 
 Register the exact origin and redirect URI with [Google](https://developers.google.com/identity/protocols/oauth2/web-server) and add approved test accounts. On the free Render web service, omit `TRUSTED_PROXY_IP`. The backend trusts one hop only when Render identifies a web service and its assigned onrender.com URL matches the configured HTTPS origin. Before changing plan or network topology, review direct access and set a verified ingress IP if there are other paths. Other hosts require a verified `TRUSTED_PROXY_IP`.
 

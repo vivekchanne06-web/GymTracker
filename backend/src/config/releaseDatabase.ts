@@ -1,4 +1,4 @@
-import { isReleaseDatabase } from "./production.ts";
+import { canInitializeDatabase, isReleaseDatabase } from "./production.ts";
 import mongoose from "mongoose";
 import Profile from "../models/profile.model.ts";
 import BodyMeasurement from "../models/bodyMeasurement.model.ts";
@@ -14,7 +14,7 @@ export async function prepareReleaseDatabase() {
         throw Error("Unexpected release database");
     }
     // The existing V2 database must already contain the full catalog.
-    if (db.databaseName === "gymtracker_v2_prod" && process.env.INITIALIZE_EMPTY_DB === "yes" &&
+    if (canInitializeDatabase(db.databaseName) && process.env.INITIALIZE_EMPTY_DB === "yes" &&
         !(await db.listCollections({}, { nameOnly: true }).hasNext())) {
         await Exercise.createIndexes();
         await Exercise.insertMany(exerciseSeed);
