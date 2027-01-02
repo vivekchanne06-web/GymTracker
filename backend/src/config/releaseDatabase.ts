@@ -1,3 +1,4 @@
+import { isReleaseDatabase } from "./production.ts";
 import mongoose from "mongoose";
 import Profile from "../models/profile.model.ts";
 import BodyMeasurement from "../models/bodyMeasurement.model.ts";
@@ -9,10 +10,12 @@ import { exerciseSeed } from "../seeds/exercise.seed.ts";
 // Never run development migrations, replace existing records or drop indexes at startup.
 export async function prepareReleaseDatabase() {
     const db = mongoose.connection.db;
-    if (!db || db.databaseName !== "gymtracker_v2_prod" || process.env.NODE_ENV !== "production") {
+    if (!db || !isReleaseDatabase(db.databaseName) || process.env.NODE_ENV !== "production") {
         throw Error("Unexpected release database");
     }
-    if (process.env.INITIALIZE_EMPTY_DB === "yes" && !(await db.listCollections({}, { nameOnly: true }).hasNext())) {
+    // The existing V2 database must already contain the full catalog.
+    if (db.databaseName === "gymtracker_v2_prod" && process.env.INITIALIZE_EMPTY_DB === "yes" &&
+        !(await db.listCollections({}, { nameOnly: true }).hasNext())) {
         await Exercise.createIndexes();
         await Exercise.insertMany(exerciseSeed);
     }

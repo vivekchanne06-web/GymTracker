@@ -31,19 +31,13 @@ import dashboardRoutes from "./routes/dashboard.routes.ts";
 import workoutProgramRoutes from "./routes/workoutProgram.routes.ts";
 
 import { observe, validateKeys, coordinateWrites, ownerLimit } from "./middleware/security.ts";
-import { productionProxy } from "./config/production.ts";
+import { configureProductionTransport } from "./config/production.ts";
 import mongoose from "mongoose";
 
 const app = express();
 app.use(observe);
 if (process.env.NODE_ENV === "production") {
-    app.set("trust proxy", productionProxy());
-    app.use((req, res, next) => {
-        // The platform probes readiness directly, without an end-user TLS session.
-        if (req.method === "GET" && ["/ready", "/health"].includes(req.path)) return next();
-        if (!req.secure) return res.sendStatus(403);
-        next();
-    });
+    configureProductionTransport(app);
 }
 
 const serveFrontend = process.env.SERVE_FRONTEND === "true";

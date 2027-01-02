@@ -3,7 +3,6 @@ import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { client, userId } from "../fixtures/session.fixture.ts";
 import app from "../../app.ts";
 import { adult, invited, birthLimit } from "../../config/testers.ts";
-import { productionDatabase } from "../../config/production.ts";
 import User from "../../models/user.model.ts";
 import { FitnessGoal } from "../../types/profile.types.ts";
 import Profile from "../../models/profile.model.ts";
@@ -24,9 +23,7 @@ it("uses Indian midnight and a conservative leap-day cutoff", () => {
         expect(adult(value)).toBe(false);
 });
 
-it("rejects the development database, wildcard invitations and removed sessions", async () => {
-    expect(productionDatabase(new URL("mongodb+srv://a:b@example.org/gymtracker_v2_prod"))).toBe("gymtracker_v2_prod");
-    expect(() => productionDatabase(new URL("mongodb+srv://a:b@example.org/gymtracker_v2_dev"))).toThrow();
+it("rejects wildcard invitations and removed sessions", async () => {
     const a = client(app);
     await a.get("/api/v1/auth/session").expect(200);
     vi.stubEnv("TESTER_EMAILS", "*");

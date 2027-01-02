@@ -19,7 +19,7 @@ export async function workoutSessionIndexesReady() {
 }
 
 export async function migrateWorkoutSessions(apply = false) {
-    if (mongoose.connection.db?.databaseName !== "gymtracker_v2_dev") {
+    if (process.env.NODE_ENV === "production" || mongoose.connection.db?.databaseName !== "gymtracker_v2_dev") {
         throw new Error("Unexpected database");
     }
     const collection = WorkoutSession.collection;
@@ -76,7 +76,7 @@ export async function migrateWorkoutSessions(apply = false) {
 
 // Optional performance index. It does not change documents or gate application readiness.
 export async function exerciseHistoryIndex(apply=false):Promise<{index:string;needsCreation:boolean}> {
-    if (mongoose.connection.db?.databaseName !== "gymtracker_v2_dev") throw new Error("Unexpected database");
+    if (process.env.NODE_ENV === "production" || mongoose.connection.db?.databaseName !== "gymtracker_v2_dev") throw new Error("Unexpected database");
     const collection=WorkoutSession.collection;
     const key={userId:1,"exercises.exerciseSlug":1,startedAt:-1,_id:-1} as const;
     const name="user_exercise_history";

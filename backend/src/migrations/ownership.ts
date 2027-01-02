@@ -17,7 +17,7 @@ const missingOwner = { userId: { $exists: false } };
 
 export async function migrateOwnership(apply: boolean, ownerId?: string, subject?: string) {
     const db = mongoose.connection.db;
-    if (!db || db.databaseName !== "gymtracker_v2_dev") throw new Error("Unexpected database");
+    if (process.env.NODE_ENV === "production" || !db || db.databaseName !== "gymtracker_v2_dev") throw new Error("Unexpected database");
     const counts = await Promise.all(privateModels.map(async model => ({
         collection: model.collection.name,
         total: await model.collection.countDocuments(),

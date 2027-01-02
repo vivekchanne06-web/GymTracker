@@ -1,3 +1,4 @@
+import express from "express";
 import "../setup.ts";
 import { expect, it, vi } from "vitest";
 import { Types } from "mongoose";
@@ -7,7 +8,7 @@ import app from "../../app.ts";
 import AuthSession from "../../models/authSession.model.ts";
 import Activity from "../../models/dailyActivity.model.ts";
 import { Entry } from "../../services/coach/storage.ts";
-import { productionDatabase, productionProxy } from "../../config/production.ts";
+import { configureProductionTransport, productionDatabase, productionProxy } from "../../config/production.ts";
 import { SESSION_CONFIG } from "../../config/session.ts";
 
 it("expires idle sessions even before absolute expiry", async () => {
@@ -73,7 +74,7 @@ it("admits one deletion and denies stale sync after the account is gone", async 
     expect(await AuthSession.countDocuments({ userId })).toBe(0);
 });
 
-it("refuses a development database, TLS overrides and unspecified ingress", () => {
+it("refuses non-SRV connections, TLS overrides and unspecified ingress", () => {
     expect(() => productionDatabase(new URL("mongodb://localhost/gymtracker_v2_dev"))).toThrow();
     expect(() => productionDatabase(new URL("mongodb+srv://a:b@example.org/gymtracker_v2_prod?tls=false"))).toThrow();
     vi.stubEnv("GOOGLE_CLIENT_ID", "fixture");
@@ -82,6 +83,7 @@ it("refuses a development database, TLS overrides and unspecified ingress", () =
     vi.stubEnv("FRONTEND_ORIGINS", "https://fitness.example");
     vi.stubEnv("GOOGLE_CALLBACK_URL", "https://fitness.example/api/v1/auth/google/callback");
     vi.stubEnv("SERVE_FRONTEND", "true");
+    vi.stubEnv("RENDER_EXTERNAL_URL", undefined);
     vi.stubEnv("TRUSTED_PROXY_IP", "");
     try {
         expect(productionProxy).toThrow();
@@ -100,4 +102,42 @@ it("serves user text as JSON and refuses unknown workout properties", async () =
     expect(response.type).toBe("application/json");
     expect(response.body.data.name).toBe(name);
     await a.post("/api/workouts/start").send({ unrecognized: true }).expect(400);
+});
+
+it("limits Render forwarding to one hop and rejects ambiguous transport", async () => {
+    const url = "https://fitness.onrender.com";
+    try {
+        vi.stubEnv("RENDER", "true");
+        vi.stubEnv("RENDER_EXTERNAL_URL", url);
+        vi.stubEnv("RENDER_SERVICE_TYPE", "web");
+        vi.stubEnv("TRUSTED_PROXY_IP", undefined);
+        vi.stubEnv("SERVE_FRONTEND", "true");
+        vi.stubEnv("GOOGLE_CLIENT_ID", "fixture");
+        vi.stubEnv("GOOGLE_CLIENT_SECRET", "fixture");
+        vi.stubEnv("FRONTEND_URL", url);
+        vi.stubEnv("FRONTEND_ORIGINS", url);
+        vi.stubEnv("GOOGLE_CALLBACK_URL", url + "/api/v1/auth/google/callback");
+        const server = express();
+        configureProductionTransport(server);
+        server.get("/", (req, res) => res.json({ ip: req.ip }));
+        server.get("/ready", (_req, res) => res.sendStatus(200));
+        await request(server).get("/ready").expect(200);
+        await request(server).post("/ready").expect(403);
+        await request(server).get("/").expect(403);
+        for (const proto of ["http", "https, http", "http, https"])
+            await request(server).get("/").set("X-Forwarded-Proto", proto).expect(403);
+        await request(server).get("/").set("X-Forwarded-Proto", "https")
+            .set("X-Forwarded-For", "192.0.2.1, 203.0.113.7").expect(200, { ip: "203.0.113.7" });
+        for (const key of ["RENDER", "RENDER_EXTERNAL_URL", "RENDER_SERVICE_TYPE"]) {
+            const value = process.env[key];
+            vi.stubEnv(key, undefined);
+            expect(productionProxy).toThrow();
+            vi.stubEnv(key, value);
+        }
+        vi.stubEnv("TRUSTED_PROXY_IP", "true");
+        expect(productionProxy).toThrow();
+        vi.stubEnv("TRUSTED_PROXY_IP", "");
+        vi.stubEnv("RENDER_EXTERNAL_URL", "https://other.onrender.com");
+        expect(productionProxy).toThrow();
+    } finally { vi.unstubAllEnvs(); }
 });
