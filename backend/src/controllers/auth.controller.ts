@@ -1,4 +1,4 @@
-import { invited, restricted, notice } from "../config/testers.ts";
+import { emailAllowed, registrationOpen, restricted, notice } from "../config/testers.ts";
 import type { Request, Response } from "express";
 
 import { getGoogleOAuthConfig } from "../config/googleOAuth.ts";
@@ -44,16 +44,17 @@ export const googleLogin = async (
     try {
 
         if (restricted()) {
-            if (!invited((process.env.TESTER_EMAILS ?? "").split(",")[0])) {
-                res.status(403).send("Tester sign-in is closed.");
+            if (!registrationOpen()) {
+                res.status(403).send("Sign-in is currently closed.");
                 return;
             }
             if (req.method !== "POST") {
-                res.redirect("/tester.html");
+                res.redirect("/registration.html");
                 return;
             }
-            if (req.body?.eligible !== "yes" || req.body?.accept !== notice) {
-                res.status(403).send("Confirm eligibility and review the tester terms.");
+            if (req.body?.age !== "adult" || req.body?.resident !== "yes" ||
+                req.body?.terms !== notice || req.body?.privacy !== notice) {
+                res.status(403).send("Confirm eligibility, accept the terms and review the privacy notice.");
                 return;
             }
         }
@@ -134,7 +135,7 @@ export const googleCallback = async (
             transaction.nonce
         );
 
-        if (!invited(identity.email)) {
+        if (!emailAllowed(identity.email)) {
             res.redirect(failureUrl.toString());
             return;
         }

@@ -5,7 +5,7 @@ import { Gender, FitnessGoal } from "../../types/profile.types";
 
 import type { IProfile, ProfileInput } from "../../types/profile.types";
 
-import { getIndiaDate, testerBirthLimit } from "../../utils/date";
+import { getIndiaDate, adultBirthLimit } from "../../utils/date";
 
 interface ProfileFormProps {
     profile: IProfile | null;
@@ -20,7 +20,7 @@ export default function ProfileForm({ profile, disabled, onSave }: ProfileFormPr
 
     const [formError, setFormError] = useState<string | null>(null);
 
-    const [maxBirthDate] = useState(() => testerBirthLimit() ?? getIndiaDate(new Date(Date.now() - 86_400_000)));
+    const [maxBirthDate] = useState(() => adultBirthLimit() ?? getIndiaDate(new Date(Date.now() - 86_400_000)));
 
     // ==================== TOGGLE GOAL ====================
 
@@ -49,18 +49,12 @@ export default function ProfileForm({ profile, disabled, onSave }: ProfileFormPr
             return;
         }
 
-        if (goals.length === 0) {
-            setFormError("Select at least one fitness goal.");
-
-            return;
-        }
-
         const data: ProfileInput = {
             name,
 
             dateOfBirth: String(formData.get("dateOfBirth")),
 
-            height: Number(formData.get("height")),
+            height: formData.get("height") ? Number(formData.get("height")) : null,
 
             fitnessGoals: goals,
 
@@ -145,14 +139,14 @@ export default function ProfileForm({ profile, disabled, onSave }: ProfileFormPr
                 {/* Height */}
 
                 <label className="block space-y-1">
-                    <span>Height (cm)</span>
+                    <span>Height (cm, optional)</span>
 
                     <input
                         name="height"
                         type="number"
                         min={1}
                         step="any"
-                        required
+                        max={300}
                         defaultValue={profile?.height ?? ""}
                         className="block w-full rounded-input border border-border bg-background p-3"
                     />
@@ -161,7 +155,7 @@ export default function ProfileForm({ profile, disabled, onSave }: ProfileFormPr
                 {/* Fitness goals */}
 
                 <section className="space-y-3">
-                    <h3 className="font-semibold">Fitness Goals</h3>
+                    <h3 className="font-semibold">Fitness goals (optional)</h3>
 
                     {Object.values(FitnessGoal).map((goal) => (
                         <label key={goal} className="flex items-center gap-3 rounded-input bg-fill p-3">

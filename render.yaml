@@ -25,8 +25,8 @@ services:
 
       - key: VITE_API_BASE_URL
         value: /api
-      - key: VITE_TESTER_BUILD
-        value: "true"
+      - key: REGISTRATION_MODE
+        value: closed
       - key: TESTER_EMAILS
         sync: false
       - key: APPROVED_NOTICE

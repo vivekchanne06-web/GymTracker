@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import Consent, { type ConsentData } from "./Consent";
 import { request, useAction, useRead } from "../api/client";
 import { State, Facts } from "../components/ui/Kit";
 type Field = { label: string; options: string[] };
@@ -38,8 +38,10 @@ export default function Recommendations() {
     const online=useOnline();
     const [open, toggle] = useState(false),
         [note, say] = useState("");
-    const check = useRead<Check>(open ? "/ai/check-in" : null),
-        q = useRead<{ history: Saved | null }>(open ? base + "/current" : null),
+    const consent = useRead<ConsentData>(open ? "/ai/consent" : null);
+    const enabled = consent.data?.state.enabled;
+    const check = useRead<Check>(enabled ? "/ai/check-in" : null),
+        q = useRead<{ history: Saved | null }>(enabled ? base + "/current" : null),
         a = useAction();
     const f = check.data?.form,
         h = q.data?.history,
@@ -64,9 +66,10 @@ export default function Recommendations() {
             </button>
             {open && (
                 <>
-                    <Link className="tap" to="/profile">
-                        Review consent in Profile
-                    </Link>
+                    <State query={consent} />
+                    {enabled === false && (
+                        <Consent data={consent.data} onChange={consent.reload} onDecline={() => toggle(false)} />
+                    )}
                     <State query={check} />
                     <State query={q} />
                     {f && (

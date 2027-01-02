@@ -106,7 +106,7 @@ export default function ProfilePage() {
 
                         <p>Gender: {profile.gender ?? "Not specified"}</p>
 
-                        <p>Height: {profile.height} cm</p>
+                        {profile.height != null && <p>Height: {profile.height} cm</p>}
 
                         <p>Training frequency: {profile.trainingDaysPerWeek} days/week</p>
 

@@ -113,13 +113,14 @@ test("production shell, private API and training journal in Chromium", { timeout
         next();
     });
     // Exercise the real browser's Origin behavior without sending credentials to Google.
-    host.get("/tester.html", (_req, res, next) => {
+    host.get("/registration.html", (_req, res, next) => {
         res.set("Referrer-Policy", "no-referrer");
         next();
     });
     host.post("/api/v1/auth/google", express.urlencoded({ extended: false }), (req, res) => {
-        const accepted = req.get("origin") === url && req.body.eligible === "yes" && req.body.accept === "india-test-v1";
-        res.status(accepted ? 200 : 403).send(accepted ? "Tester declaration received" : "Invalid tester request");
+        const accepted = req.get("origin") === url && req.body.age === "adult" && req.body.resident === "yes" &&
+            req.body.terms === "india-public-v1" && req.body.privacy === "india-public-v1";
+        res.status(accepted ? 200 : 403).send(accepted ? "Registration declaration received" : "Invalid registration request");
     });
     // Pace this combined multi-session test within the real API request window.
     let windowEnds = 0;
@@ -339,13 +340,20 @@ test("production shell, private API and training journal in Chromium", { timeout
     assert.equal(providerCalls, 0);
     assert.equal(await evaluate(q("a.cta") + ".getAttribute('href')"), "/api/v1/auth/google");
     assert.equal(await evaluate("fetch('/api/v1/auth/session').then(r=>r.status)"), 401);
-    await send("Page.navigate", { url: url + "/tester.html" });
-    await wait(q("input[name=eligible]"));
+    await send("Page.navigate", { url: url + "/registration.html" });
+    await wait(q("#adult"));
+    await click("#teen");
+    await has("Access for ages 16–17 is pending");
+    assert.equal(await evaluate("document.querySelector('button[type=submit]').getClientRects().length"), 0);
+    await click("#young");
+    await has("unavailable to people under 16");
+    await click("#adult");
+    await click("input[name=resident]");
+    await click("input[name=terms]");
     assert.equal(await evaluate("document.forms[0].checkValidity()"), false);
-    await click("input[name=eligible]");
-    await click("input[name=accept]");
+    await click("input[name=privacy]");
     await button("Continue with Google");
-    await has("Tester declaration received");
+    await has("Registration declaration received");
     await visit("/");
     await has("Continue with Google");
     await unlock();
@@ -355,8 +363,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     await verifyWidth("Onboarding");
     await fill("[name=name]", "Test athlete");
     await fill("[name=dateOfBirth]", "2000-02-15");
-    await fill("[name=height]", "173");
-    await click("[name=fitnessGoals]");
+    // Exercise the minimal journal without height or goals.
     await evaluate("window.setupDocument = true");
     scenario = "loading";
     await button("Get started");
@@ -498,6 +505,7 @@ test("production shell, private API and training journal in Chromium", { timeout
     await fill("[name=name]", "Test athlete");
     await fill("[name=dateOfBirth]", "2000-02-15");
     await fill("[name=height]", "173");
+    await click(".profile-edit input[type=checkbox]");
     await click(".profile-edit form [type=submit]");
     await has("Profile saved successfully.");
     await evaluate("document.querySelector('.profile-edit').open=false");
@@ -854,6 +862,10 @@ test("production shell, private API and training journal in Chromium", { timeout
     await button("Muscle analysis");
     await has("Blue marks");
     await verifyWidth("Muscle analysis");
+    await visit("/workout");
+    await button("Optional AI targets");
+    await button("Continue without AI");
+    assert.equal(providerCalls, 0);
     await visit("/coach");
     await has("I agree to share this data and enable AI");
     assert.equal(await evaluate("document.querySelector('.quota')"), null);

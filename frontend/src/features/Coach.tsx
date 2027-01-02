@@ -1,10 +1,10 @@
 import { useOnline } from "../hooks/useOnline";
 import { useState } from "react";
 import { History } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { request, useAction, useRead, type Envelope } from "../api/client";
 import { State, Facts, Choice } from "../components/ui/Kit";
-import Consent from "./Consent";
+import Consent, { type ConsentData } from "./Consent";
 import { Days } from "../pages/WorkoutPlansPage";
 import type { ComponentProps } from "react";
 import type { Athlete } from "./Setup";
@@ -30,7 +30,8 @@ type Answer = {
 const base = "/ai/coach/";
 export default function Coach() {
     const online = useOnline();
-    const consent = useRead<{ state: { enabled: boolean } }>("/ai/consent"),
+    const navigate = useNavigate();
+    const consent = useRead<ConsentData>("/ai/consent"),
         enabled = consent.data?.state.enabled;
     const questions = useRead<Question[]>(base + "questions"),
         quota = useRead<{ limit: number; remaining: number; windowHours: number }>(
@@ -103,7 +104,7 @@ export default function Coach() {
             {quota.data?.remaining === 0 && (
                 <p role="status">Daily limit reached. You can still review saved answers in history.</p>
             )}
-            {enabled === false && <Consent onChange={consent.reload} />}
+            {enabled === false && <Consent data={consent.data} onChange={consent.reload} onDecline={() => navigate("/workout")} />}
             <State query={a} />
             <p role="status">{message}</p>
             {result ? (
@@ -232,8 +233,8 @@ export default function Coach() {
                 >
                     <h2>Propose a program</h2>
                     <p>
-                        {profile.data?.fitnessGoals?.join(", ")} · {profile.data?.trainingExperience} ·{" "}
-                        {profile.data?.availableEquipment?.join(", ")}
+                        {[profile.data?.fitnessGoals?.join(", "), profile.data?.trainingExperience,
+                            profile.data?.availableEquipment?.join(", ")].filter(Boolean).join(" · ")}
                     </p>
                     <Link className="tap" to="/profile">
                         Edit training profile

@@ -1,4 +1,7 @@
 import express from "express";
+import { resumePendingDeletions } from "../../services/authUser.service.ts";
+import User from "../../models/user.model.ts";
+import { UserStatus } from "../../types/user.types.ts";
 import "../setup.ts";
 import { expect, it, vi } from "vitest";
 import { Types } from "mongoose";
@@ -140,4 +143,14 @@ it("limits Render forwarding to one hop and rejects ambiguous transport", async 
         vi.stubEnv("RENDER_EXTERNAL_URL", "https://other.onrender.com");
         expect(productionProxy).toThrow();
     } finally { vi.unstubAllEnvs(); }
+});
+
+it("finishes an interrupted deletion without a further login and preserves active accounts", async () => {
+    const other = await signIn();
+    await User.updateOne({_id:userId}, {status:UserStatus.PENDING_DELETION});
+    await resumePendingDeletions();
+    await resumePendingDeletions();
+    expect(await User.exists({_id:userId})).toBeNull();
+    expect(await AuthSession.countDocuments({userId})).toBe(0);
+    await client(app,other).get("/api/v1/auth/session").expect(200);
 });

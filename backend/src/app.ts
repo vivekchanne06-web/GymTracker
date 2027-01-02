@@ -196,7 +196,7 @@ if (serveFrontend) {
                 "img-src 'self' data:",
                 "frame-ancestors 'none'",
                 "base-uri 'none'",
-                _req.path === "/tester.html" ? "form-action 'self' https://accounts.google.com" : "form-action 'self'"
+                _req.path === "/registration.html" ? "form-action 'self' https://accounts.google.com" : "form-action 'self'"
             ].join("; ")
         );
 
@@ -215,6 +215,8 @@ if (serveFrontend) {
 
             if ([
                 "index.html",
+                "privacy.html",
+                "registration.html",
                 "sw.js",
                 "manifest.webmanifest"
             ].includes(filename)) {
