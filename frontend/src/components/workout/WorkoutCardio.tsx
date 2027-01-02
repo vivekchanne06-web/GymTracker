@@ -230,12 +230,14 @@ function CardioForm({
 // ==================== WORKOUT CARDIO ====================
 
 interface WorkoutCardioProps {
+    clear: (key: string) => void;
     session: IWorkoutSession;
     workout: ReturnType<typeof useWorkoutSession>;
 }
 
 
 export default function WorkoutCardio({
+    clear,
     session,
     workout
 }: WorkoutCardioProps) {
@@ -293,6 +295,7 @@ export default function WorkoutCardio({
                                 index,
                                 data
                             );
+                            if (result) clear("cardio-" + index);
 
                             return result !== null;
 
@@ -305,7 +308,9 @@ export default function WorkoutCardio({
 
                             if (await confirmAction("Remove this cardio session?")) {
 
-                                void workout.removeCardio(index);
+                                void workout.removeCardio(index).then(result => {
+                                    if (result) clear("remove-" + index);
+                                });
 
                             }
 
@@ -331,6 +336,7 @@ export default function WorkoutCardio({
                 onSave={async data => {
 
                     const result = await workout.addCardio(data);
+                    if (result) clear("new-cardio");
                     if (result) notify("Cardio saved");
 
                     return result !== null;

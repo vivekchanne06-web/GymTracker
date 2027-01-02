@@ -1,206 +1,106 @@
-import {
-    useEffect,
-    useState,
-    type ReactNode,
-    type FormEvent
-} from "react";
-
-import api from "../../api/axios";
+import { SetupProgress } from "../../features/setupProgress";
+import { lockJournal, storageError, expired, owner } from "../../offline/store";
+import { setUnits } from "../../utils/format";
+import { setTimezone } from "../../utils/date";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTheme } from "../../hooks/useTheme";
-import {
-    getErrorMessage,
-    getErrorStatus
-} from "../../utils/apiError";
-
-import Input from "../ui/Input";
-import Button from "../ui/Button";
-import Card from "../ui/Card";
-
-
-export default function AccessGate({
-    children
-}: {
-    children: ReactNode
-}) {
+import { useRead, clearPrivate, signOut, request } from "../../api/client";
+import Welcome from "./Welcome";
+import { State } from "../ui/Kit";
+import Setup, { type SetupData, type Athlete } from "../../features/Setup";
+export default function AccessGate({ children }: { children: ReactNode }) {
     useTheme();
-
-    const [locked, setLocked] = useState(true);
-    const [checking, setChecking] = useState(true);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
-
-
-    // ==================== CHECK EXISTING SESSION ====================
-
+    const [completed, finish] = useState<Athlete>();
+    const [steps, update] = useState<string[]>();
+    const [locked, lock] = useState(false);
+    const session = useRead<{ userId: string; sessionId: string }>(locked ? null : "/auth/session");
+    const setup = useRead<SetupData>(session.data && !locked ? "/onboarding" : null);
     useEffect(() => {
-
-        let active = true;
-
-        api.get("/auth/session")
-            .then(() => {
-                if (active) setLocked(false);
-            })
-            .catch(err => {
-
-                if (!active) return;
-
-                setLocked(true);
-
-                if (getErrorStatus(err) !== 401) {
-                    setError(getErrorMessage(err));
-                }
-
-            })
-            .finally(() => {
-                if (active) setChecking(false);
-            });
-
-
-        const lock = () => setLocked(true);
-
-        window.addEventListener(
-            "gymtracker:locked",
-            lock
-        );
-
+        if (session.data) {
+            try {
+                const owner = sessionStorage.getItem("gymtracker-owner");
+                if (owner !== session.data.userId) clearPrivate();
+                sessionStorage.setItem("gymtracker-owner", session.data.userId);
+            } catch {
+                /* unavailable */
+            }
+        }
+        function reset() {
+            void lockJournal().catch(storageError);
+            clearPrivate();
+            lock(true);
+        }
+        function check() {
+            if (document.hidden || !session.data || !owner) return;
+            if (expired()) return reset();
+            request<{ sessionId: string; userId: string }>("/auth/session")
+                .then((r) => {
+                    if (
+                        r.data.userId !== session.data?.userId ||
+                        (session.data.sessionId !== "offline" && r.data.sessionId !== session.data.sessionId)
+                    )
+                        signOut();
+                })
+                .catch(() => {});
+        }
+        const interval = setInterval(() => {
+            if (expired()) reset();
+        }, 30000);
+        window.addEventListener("gymtracker:locked", reset);
+        window.addEventListener("online", check);
+        window.addEventListener("pageshow", check);
+        document.addEventListener("visibilitychange", check);
         return () => {
-
-            active = false;
-
-            window.removeEventListener(
-                "gymtracker:locked",
-                lock
-            );
-
+            clearInterval(interval);
+            window.removeEventListener("online", check);
+            window.removeEventListener("pageshow", check);
+            window.removeEventListener("gymtracker:locked", reset);
+            document.removeEventListener("visibilitychange", check);
         };
-
-    }, []);
-
-
-    // ==================== LOGIN ====================
-
-    async function unlock(
-        event: FormEvent<HTMLFormElement>
-    ) {
-
-        event.preventDefault();
-
-        if (busy) return;
-
-        setError("");
-
-        const pin = String(
-            new FormData(event.currentTarget).get("pin") ?? ""
-        );
-
-        if (!/^\d{4}$/.test(pin)) {
-
-            setError("Enter a valid 4-digit PIN.");
-
-            return;
-
-        }
-
-        setBusy(true);
-
-        try {
-
-            await api.post("/auth/login", { pin });
-
-            // Confirm that the session cookie works
-            await api.get("/auth/session");
-
-            setLocked(false);
-
-        } catch (err) {
-
-            setError(getErrorMessage(err));
-
-        } finally {
-
-            setBusy(false);
-
-        }
-
-    }
-
-
-    // ==================== LOADING ====================
-
-    if (checking) {
-
+    }, [session.data]);
+    if (locked || session.error)
         return (
-
-            <main className="ambient-background grid min-h-dvh place-items-center p-4">
-
-                <p className="text-text-secondary">
-                    Opening GymTracker...
+            <main className="welcome13 stack">
+                <Welcome />
+                <a href="/privacy.html" target="_blank" rel="noreferrer">
+                    Privacy and terms (draft)
+                </a>
+                {location.search.includes("error=") && <p role="alert">Sign-in failed. Please try again.</p>}
+                <State query={session} />
+                <p className="muted">
+                    Your journal is private to your account. Sign in again to sync device workouts. AI sharing
+                    is optional.
                 </p>
-
+                <button className="session-check" onClick={() => location.reload()}>
+                    Check session again
+                </button>
             </main>
-
         );
-
+    if (!setup.data)
+        return (
+            <main className="welcome13 stack">
+                <img src="/favicon.svg" width="64" alt="Opening GymTracker" />
+                <State query={setup} />
+            </main>
+        );
+    if (!setup.data.onboardingCompleted && !completed)
+        return (
+            <Setup
+                data={setup.data}
+                onComplete={(profile) => {
+                    window.history.replaceState(null, "", "/");
+                    finish(profile);
+                }}
+            />
+        );
+    const profile = completed ?? setup.data.profile;
+    if (profile?.preferences) {
+        setTimezone(profile.preferences.timezone);
+        setUnits(profile.preferences.units);
     }
-
-
-    // ==================== AUTHENTICATED ====================
-
-    if (!locked) return children;
-
-
-    // ==================== PIN SCREEN ====================
-
     return (
-
-        <main className="ambient-background grid min-h-dvh place-items-center p-4">
-
-            <Card className="w-full max-w-sm space-y-4">
-
-                <h1 className="text-2xl font-bold">
-                    Unlock GymTracker
-                </h1>
-
-                <p className="text-text-secondary">
-                    Enter your 4-digit PIN to continue.
-                </p>
-
-                <form
-                    className="space-y-4"
-                    onSubmit={unlock}
-                >
-
-                    <Input
-                        autoFocus
-                        required
-                        name="pin"
-                        type="password"
-                        inputMode="numeric"
-                        pattern="[0-9]{4}"
-                        minLength={4}
-                        maxLength={4}
-                        autoComplete="current-password"
-                        label="Enter PIN"
-                        placeholder="••••"
-                        className="text-center text-2xl tracking-[0.5em]"
-                        error={error}
-                        disabled={busy}
-                    />
-
-                    <Button
-                        type="submit"
-                        loading={busy}
-                        className="w-full"
-                    >
-                        Unlock
-                    </Button>
-
-                </form>
-
-            </Card>
-
-        </main>
-
+        <SetupProgress.Provider value={{ steps: steps ?? profile?.setupSections, update, onProfile: finish }}>
+            {children}
+        </SetupProgress.Provider>
     );
-
 }

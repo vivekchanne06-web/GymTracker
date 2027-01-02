@@ -1,0 +1,489 @@
+.frame13:has(.aw-live) {
+    padding: 0;
+    overflow: hidden;
+}
+.frame13:has(.aw-live) :is(.nav13, main > header, main > .install-app, .sync-status[data-ready="true"]) {
+    display: none;
+}
+.shell13:has(.aw-live) {
+    padding: 0;
+    max-width: none;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: light-dark(#f5f7fa, #111827);
+}
+.shell13:has(.aw-live) .sync-status {
+    margin: 0 auto;
+    width: min(100%, 620px);
+    font-size: 14px;
+    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+    flex-shrink: 0;
+    & summary {
+        min-height: 44px;
+        padding-block: 12px;
+        line-height: 20px;
+    }
+    &[open] {
+        padding-bottom: 8px;
+    }
+    max-height: 35dvh;
+    overflow: auto;
+}
+.shell13:has(.aw-live) .sync-status[data-ready="false"] ~ .aw-live .aw-head {
+    padding-top: 4px;
+}
+.aw {
+    --base: light-dark(#f5f7fa, #111827);
+    --card: light-dark(white, #182233);
+    --fill: light-dark(#edf2f7, #223047);
+    --ink: light-dark(#152238, #f1f5f9);
+    --dim: light-dark(#475569, #b8c5d6);
+    --edge: light-dark(#cbd5e1, #354459);
+    --stroke: light-dark(#748398, #8496ad);
+    --blue: light-dark(#1d4ed8, #93c5fd);
+    --on: light-dark(white, #111827);
+    --green: light-dark(#166344, #86e5b7);
+    --red: light-dark(#b42332, #fda4af);
+    font:
+        15px/1.45 Inter,
+        system-ui,
+        sans-serif;
+    color: var(--ink);
+    background: var(--base);
+    font-variant-numeric: tabular-nums;
+    width: min(100%, 620px);
+    margin: 0 auto;
+    &.aw-live {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        height: var(--view, 100dvh);
+        position: relative;
+        top: var(--offset, 0px);
+    }
+    & :is(button, a, input, select, textarea) {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        min-height: 44px;
+        min-width: 0;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        box-shadow: none;
+        padding: 8px;
+    }
+    & :is(button, a) {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        line-height: 1.3;
+        font-weight: 700;
+        touch-action: manipulation;
+        min-width: 44px;
+        cursor: pointer;
+    }
+    & button:disabled {
+        opacity: 0.65;
+    }
+    & :is(button, a):hover {
+        background: var(--fill);
+    }
+    & :is(input, select, textarea) {
+        width: 100%;
+        font-size: 16px;
+        background: var(--fill);
+        border-color: var(--stroke);
+        color: var(--ink);
+    }
+    & input[type="checkbox"] {
+        min-height: 22px;
+        width: 22px;
+        vertical-align: middle;
+        accent-color: var(--blue);
+    }
+    & input::-webkit-inner-spin-button {
+        appearance: none;
+    }
+    & label {
+        display: block;
+        font-weight: 600;
+        color: var(--dim);
+        font-size: 14px;
+    }
+    & svg {
+        width: 18px;
+        height: 18px;
+        flex: none;
+    }
+    & h1,
+    & h2,
+    & strong {
+        color: var(--ink);
+        font-weight: 700;
+    }
+    & h1 {
+        font-size: 16px;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        white-space: nowrap;
+        letter-spacing: -0.04em;
+        flex: 1;
+    }
+    & :focus-visible,
+    & input:focus {
+        outline: 3px solid var(--blue);
+        outline-offset: 1px;
+    }
+    & .aw-primary,
+    & .aw-primary:hover {
+        background: var(--blue);
+        color: var(--on);
+    }
+    & .aw-outline {
+        color: var(--blue);
+        border-color: var(--stroke);
+    }
+    & .aw-danger,
+    & [role="alert"] {
+        color: var(--red);
+    }
+    & [role="alert"],
+    & [role="status"] {
+        padding: 6px 12px;
+        font-size: 14px;
+    }
+    & .aw-line {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+    & .aw-end {
+        margin-left: auto;
+    }
+    & .aw-head {
+        background: var(--card);
+        padding: max(5px, env(safe-area-inset-top)) 12px 10px;
+        border-bottom: 1px solid var(--edge);
+    }
+    & .aw-head .aw-outline {
+        border-color: var(--blue);
+    }
+    & .aw-head a {
+        margin-left: -10px;
+    }
+    & .aw-head .aw-line:nth-child(2) {
+        gap: 8px;
+        font-size: 16px;
+    }
+    & .aw-head button {
+        padding: 6px;
+    }
+    & progress {
+        display: block;
+        appearance: none;
+        height: 4px;
+        background: var(--edge);
+        width: 100%;
+        border: 0;
+        border-radius: 5px;
+        overflow: hidden;
+    }
+    & progress::-webkit-progress-bar {
+        background: var(--edge);
+    }
+    & progress::-webkit-progress-value {
+        background: var(--blue);
+    }
+    & progress::-moz-progress-bar {
+        background: var(--blue);
+    }
+    & .aw-scroll {
+        margin: 0;
+        padding: 10px 7px max(14px, env(safe-area-inset-bottom));
+        min-height: 0;
+        min-width: 0;
+        flex: 1;
+        overflow: auto;
+        overscroll-behavior: contain;
+        scroll-padding: 8px;
+    }
+    & .aw-list:not(:empty) {
+        border: 1px solid var(--edge);
+        border-radius: 13px;
+        background: var(--card);
+    }
+    & article {
+        padding: 0 6px;
+    }
+    & article + article {
+        border-top: 1px solid var(--edge);
+    }
+    & .aw-name {
+        width: 100%;
+        justify-content: flex-start;
+        text-align: left;
+        gap: 12px;
+        min-height: 60px;
+        letter-spacing: -0.03em;
+        font-size: 15px;
+    }
+    & .aw-name[aria-expanded="true"] {
+        font-size: 18px;
+    }
+    & .aw-name span {
+        color: var(--dim);
+        font-size: 13px;
+        white-space: nowrap;
+    }
+    & .aw-name span svg,
+    & .aw-check {
+        color: var(--green);
+    }
+    & .aw-sub {
+        font-size: 14px;
+        color: var(--dim);
+        padding-left: 7px;
+        margin: -8px 0 6px;
+    }
+    & .aw-grid {
+        margin: 0 -6px;
+    }
+    & .aw-target {
+        color: light-dark(#6441a5, #cebaff);
+        font-size: 14px;
+        padding: 4px 12px;
+    }
+    & .aw-row {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1.1fr) repeat(2, minmax(0, 1fr)) 52px;
+        gap: 5px;
+        align-items: center;
+        text-align: center;
+        padding: 6px;
+        border-top: 1px solid var(--edge);
+        font-size: 13px;
+    }
+    & .aw-cols-1 .aw-row {
+        grid-template-columns: 44px 1fr 1.4fr 52px;
+    }
+    & .aw-label {
+        font-size: 12px;
+        color: var(--dim);
+        font-weight: 700;
+        background: var(--base);
+        padding-block: 8px;
+    }
+    & .aw-row button {
+        padding: 0;
+        font-size: 14px;
+        gap: 0;
+    }
+    & .aw-row button:first-child svg {
+        width: 12px;
+        color: var(--dim);
+    }
+    & .aw-row input {
+        font-weight: 700;
+        text-align: center;
+        font-size: 18px;
+        padding: 4px;
+        appearance: textfield;
+    }
+    & .aw-row[data-complete="true"] input:not(:focus) {
+        background: transparent;
+        border-color: transparent;
+    }
+    & .aw-prev {
+        border-color: var(--edge);
+        color: var(--blue);
+        font-size: 13px !important;
+        font-weight: 500;
+        overflow-wrap: anywhere;
+    }
+    & .aw-row[data-complete="true"] .aw-prev,
+    & .aw-prev:disabled {
+        color: var(--dim);
+        border-color: transparent;
+        opacity: 1;
+    }
+    & .aw-check svg {
+        width: 22px;
+        height: 22px;
+    }
+    & .aw-sides label {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+    }
+    & .aw-sides label + label {
+        margin-top: 4px;
+    }
+    & .aw-actions {
+        margin: 0 -6px;
+        border-top: 1px solid var(--edge);
+        padding: 6px 10px;
+        color: var(--blue);
+    }
+    & .aw-wide {
+        border-color: var(--stroke);
+        width: 100%;
+        margin-top: 14px;
+    }
+    & .aw-rest {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 3px;
+        flex: none;
+        padding: 6px 12px max(6px, env(safe-area-inset-bottom));
+        background: var(--card);
+        border-top: 1px solid var(--edge);
+    }
+    & .aw-rest strong {
+        font-size: 20px;
+    }
+    & dialog.action-sheet {
+        color: var(--ink);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        box-shadow: none;
+        background: var(--card);
+        backdrop-filter: none;
+        border: 1px solid var(--edge);
+        padding: 16px 16px max(20px, env(safe-area-inset-bottom));
+        max-height: min(90dvh, calc(var(--view, 100dvh) - 12px));
+        overscroll-behavior: contain;
+        inset: auto 0 0;
+        transform: none;
+        margin: 0 auto;
+    }
+    & dialog:not([open]) {
+        display: none;
+    }
+    & dialog > * {
+        flex-shrink: 0;
+    }
+    & dialog h2 {
+        padding-right: 65px;
+        font-size: 19px;
+        line-height: 1.3;
+        min-height: 40px;
+    }
+    & dialog .sheet-close {
+        position: absolute;
+        right: 8px;
+        top: 8px;
+        color: var(--blue);
+    }
+    & dialog > button:not(.sheet-close, .aw-primary),
+    & dialog > a {
+        justify-content: flex-start;
+        border-bottom: 1px solid var(--edge);
+        border-radius: 0;
+    }
+    & .aw-fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+    &.aw-receipt {
+        background: var(--card);
+        text-align: center;
+        display: grid;
+        padding: 32px;
+        gap: 16px;
+        border-radius: 16px;
+    }
+    &.aw-receipt svg {
+        width: 42px;
+        height: 42px;
+        color: var(--green);
+        margin: auto;
+    }
+    &.aw-receipt h1 {
+        font-size: 22px;
+        white-space: normal;
+    }
+}
+@media (max-width: 365px) {
+    .aw .aw-row {
+        padding-inline: 3px;
+        gap: 3px;
+        grid-template-columns: 44px minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)) 46px;
+    }
+    .aw .aw-row input {
+        font-size: 16px;
+        padding: 0;
+    }
+    .aw .aw-head {
+        padding-inline: 7px;
+    }
+    .aw .aw-actions {
+        padding-inline: 2px;
+    }
+    .aw .aw-rest {
+        padding-inline: 4px;
+    }
+    .aw .aw-name {
+        gap: 6px;
+    }
+    .aw .aw-head .aw-line:nth-child(2) {
+        gap: 4px;
+    }
+}
+.aw:has(input:focus) .aw-rest {
+    padding-block: 0;
+}
+.aw:has(input:focus) .aw-rest > svg {
+    display: none;
+}
+@media (max-height: 490px) {
+    .aw .aw-head {
+        padding-block: 0;
+    }
+    .aw .aw-rest {
+        padding-block: 0;
+    }
+}
+.app-content .aw button:not([class]) {
+    background: transparent;
+    padding: 6px;
+    border-radius: 9px;
+}
+.app-content .aw .aw-row button:not([class]) {
+    padding: 0;
+}
+.shell13:has(.aw-live) .sync-status:not([open]) .offline-detail {
+    display: none;
+}
+.aw .aw-row:focus-within input {
+    border-color: var(--stroke);
+}
+.aw .aw-row input:focus {
+    background: var(--card);
+}
+.aw .aw-row .aw-sides input {
+    min-width: 0;
+}
+.aw .aw-row .aw-sides label {
+    font-size: 12px;
+}
+.aw-head .aw-line:first-child {
+    gap: 7px;
+}
+.aw .aw-name[aria-expanded="true"] {
+    min-height: 66px;
+}
+.aw .aw-row {
+    padding-block: 7px;
+}
+.aw .aw-sub {
+    margin-top: -5px;
+}
+.aw .aw-rest button {
+    white-space: nowrap;
+}

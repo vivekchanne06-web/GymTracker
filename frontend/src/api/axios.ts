@@ -1,15 +1,15 @@
+import { attachCache } from "../offline/cache";
 import axios from "axios";
-
 
 // ==================== ENVIRONMENT ====================
 
-const baseURL = import.meta.env.VITE_API_BASE_URL?.trim() || "/api";
-
+export const baseURL = (import.meta.env.VITE_API_BASE_URL?.trim() || "/api")
+    .replace(/\/$/, "")
+    .replace(/\/api$/, "/api/v1");
 
 // ==================== AXIOS INSTANCE ====================
 
 const api = axios.create({
-
     baseURL,
 
     timeout: 15000,
@@ -18,50 +18,19 @@ const api = axios.create({
 
     headers: {
         "Content-Type": "application/json",
-        Accept: "application/json"
-    }
-
+        Accept: "application/json",
+    },
 });
-
 
 // ==================== REQUEST INTERCEPTOR ====================
 
-api.interceptors.request.use(config => {
-
-    if (!navigator.onLine && config.method !== "get") {
+api.interceptors.request.use((config) => {
+    if (!navigator.onLine && config.method !== "get" && !config.data?.sync) {
         throw new Error("Reconnect before saving changes.");
     }
 
     return config;
-
 });
 
-
-// ==================== RESPONSE INTERCEPTOR ====================
-
-api.interceptors.response.use(
-
-    response => response,
-
-    error => {
-
-        if (
-            axios.isAxiosError(error) &&
-            error.response?.status === 401 &&
-            !error.config?.url?.startsWith("/auth/")
-        ) {
-
-            window.dispatchEvent(
-                new Event("gymtracker:locked")
-            );
-
-        }
-
-        return Promise.reject(error);
-
-    }
-
-);
-
-
+attachCache(api);
 export default api;

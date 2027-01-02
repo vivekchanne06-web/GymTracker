@@ -8,7 +8,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -25,7 +25,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -51,9 +50,9 @@ describe("Workout Exercise API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/start")
             .send({});
 
@@ -74,7 +73,7 @@ describe("Workout Exercise API", () => {
     // Helper to add an extra exercise
     const addExtraExercise = async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post(`${workoutPath}/exercises`)
             .send({
                 exerciseSlug: "barbell-squat",
@@ -95,7 +94,7 @@ describe("Workout Exercise API", () => {
 
     it("should replace an exercise with a valid alternative", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/0/replace`)
             .send({
                 newExerciseSlug: "dumbbell-bench-press"
@@ -117,7 +116,7 @@ describe("Workout Exercise API", () => {
 
     it("should reject an exercise outside the allowed alternatives", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/0/replace`)
             .send({
                 newExerciseSlug: "barbell-squat"
@@ -132,7 +131,7 @@ describe("Workout Exercise API", () => {
     it("should preserve completed sets when replacing an exercise", async () => {
 
         // Complete the first set
-        const updated = await request(app)
+        const updated = await client(app)
             .patch(`${workoutPath}/exercises/0/sets/1`)
             .send({
                 weight: 45,
@@ -144,7 +143,7 @@ describe("Workout Exercise API", () => {
 
 
         // Replace remaining sets
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/0/replace`)
             .send({
                 newExerciseSlug: "dumbbell-bench-press"
@@ -184,6 +183,26 @@ describe("Workout Exercise API", () => {
     });
 
 
+    it("retains skipped and incomplete sets when switching the remaining exercise", async () => {
+        const api = client(app);
+        const exercisePath = `${workoutPath}/exercises/0`;
+        const incomplete = (await api.patch(`${exercisePath}/sets/1`)
+            .send({ status: "incomplete", reps: 2, weight: 30, notes: "Stopped early" }).expect(200))
+            .body.data.exercises[0].sets[0];
+        const skipped = (await api.patch(`${exercisePath}/sets/2`)
+            .send({ status: "skipped" }).expect(200)).body.data.exercises[0].sets[1];
+        const response = await api.patch(`${exercisePath}/replace`)
+            .send({ newExerciseSlug: "dumbbell-bench-press" }).expect(200);
+        const [recorded, replacement] = response.body.data.exercises;
+        expect(recorded.sets).toMatchObject([
+            { setId: incomplete.setId, status: "incomplete", reps: 2, weight: 30, notes: "Stopped early" },
+            { setId: skipped.setId, status: "skipped" }
+        ]);
+        expect(replacement.sets).toHaveLength(1);
+        expect(replacement.sets[0]).toMatchObject({ status: "pending", plannedSetNumber: 3 });
+    });
+
+
     // ==========================================
     // ADD EXERCISE
     // ==========================================
@@ -205,7 +224,7 @@ describe("Workout Exercise API", () => {
 
     it("should reject adding an unknown exercise", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post(`${workoutPath}/exercises`)
             .send({
                 exerciseSlug: "unknown-exercise",
@@ -222,7 +241,7 @@ describe("Workout Exercise API", () => {
         "should reject adding an exercise with %s sets",
         async (sets) => {
 
-            const response = await request(app)
+            const response = await client(app)
                 .post(`${workoutPath}/exercises`)
                 .send({
                     exerciseSlug: "barbell-squat",
@@ -242,7 +261,7 @@ describe("Workout Exercise API", () => {
 
     it("should skip an exercise", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/0/skip`);
 
         expect(response.status).toBe(200);
@@ -259,12 +278,12 @@ describe("Workout Exercise API", () => {
 
     it("should unskip a skipped exercise", async () => {
 
-        const skipped = await request(app)
+        const skipped = await client(app)
             .patch(`${workoutPath}/exercises/0/skip`);
 
         expect(skipped.status).toBe(200);
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/0/unskip`);
 
         expect(response.status).toBe(200);
@@ -277,12 +296,12 @@ describe("Workout Exercise API", () => {
 
     it("should reject set updates on skipped exercises", async () => {
 
-        const skipped = await request(app)
+        const skipped = await client(app)
             .patch(`${workoutPath}/exercises/0/skip`);
 
         expect(skipped.status).toBe(200);
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/0/sets/1`)
             .send({
                 weight: 45,
@@ -303,7 +322,7 @@ describe("Workout Exercise API", () => {
 
         await addExtraExercise();
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${workoutPath}/exercises/1`);
 
         expect(response.status).toBe(200);
@@ -316,7 +335,7 @@ describe("Workout Exercise API", () => {
 
     it("should reject removing a preloaded exercise", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${workoutPath}/exercises/0`);
 
         expect([400, 409]).toContain(response.status);
@@ -329,7 +348,7 @@ describe("Workout Exercise API", () => {
 
         await addExtraExercise();
 
-        const updated = await request(app)
+        const updated = await client(app)
             .patch(`${workoutPath}/exercises/1/sets/1`)
             .send({
                 weight: 60,
@@ -339,7 +358,7 @@ describe("Workout Exercise API", () => {
 
         expect(updated.status).toBe(200);
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${workoutPath}/exercises/1`);
 
         expect([400, 409]).toContain(response.status);
@@ -365,7 +384,7 @@ describe("Workout Exercise API", () => {
 
         await addExtraExercise();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/reorder`)
             .send({
                 fromIndex: 1,
@@ -389,7 +408,7 @@ describe("Workout Exercise API", () => {
 
     it("should reject invalid reorder indexes", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/reorder`)
             .send({
                 fromIndex: 0,
@@ -408,7 +427,7 @@ describe("Workout Exercise API", () => {
 
     it("should reject an invalid exercise index", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${workoutPath}/exercises/100/skip`);
 
         expect([400, 404]).toContain(response.status);

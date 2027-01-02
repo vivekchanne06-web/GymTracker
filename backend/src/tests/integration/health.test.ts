@@ -3,7 +3,6 @@ import { describe, it, expect, vi } from "vitest";
 import request from "supertest";
 
 // Configure authentication for testing
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 // Import app after setting environment variables
 const { default: app } = await import("../../app.ts");

@@ -1,8 +1,14 @@
 import mongoose, { Schema } from "mongoose";
-import type { IBodyMeasurement } from "../types/bodyMeasurement.types.ts";
+import { measurementFields,type IBodyMeasurement } from "../types/bodyMeasurement.types.ts";
 
 const bodyMeasurementSchema = new Schema<IBodyMeasurement>(
     {
+        userId: {
+            type: Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+            immutable: true
+        },
         date: {
             type: Date,
             required: true,
@@ -10,7 +16,9 @@ const bodyMeasurementSchema = new Schema<IBodyMeasurement>(
         },
         weight: {
             type: Number,
-            required: true,
+            required: function(this: IBodyMeasurement) {
+                return !measurementFields.some(field => field !== "weight" && Number.isFinite(this[field]));
+            },
             min: 1
         },
         waist: {
@@ -57,6 +65,13 @@ const bodyMeasurementSchema = new Schema<IBodyMeasurement>(
     },
     {
         timestamps: true
+    }
+);
+
+bodyMeasurementSchema.index(
+    { userId: 1, date: -1 },
+    {
+        name: "user_body_measurement_history"
     }
 );
 

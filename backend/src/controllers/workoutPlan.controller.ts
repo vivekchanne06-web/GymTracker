@@ -1,46 +1,38 @@
 import type { RequestHandler } from "express";
 
 import {
-    getAllWorkoutPlans,
+    getVisibleWorkoutPlans,
     getNextWorkoutPlan
 } from "../services/workoutPlan.service.ts";
 
 
-// Get all predefined workout plans
+// Get authenticated user's workout plans
 export const getAllWorkoutPlansController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const plans = await getAllWorkoutPlans();
+    const plans = await getVisibleWorkoutPlans(
+        req.auth!.userId
+    );
 
-        res.status(200).json({
-            success: true,
-            data: plans
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: plans
+    });
 };
 
 
-// Get the next recommended workout plan
+// Get authenticated user's next workout plan
 export const getNextWorkoutPlanController: RequestHandler = async (
     req,
-    res,
-    next
+    res
 ) => {
-    try {
-        const plan = await getNextWorkoutPlan();
+    const plan = await getNextWorkoutPlan(
+        req.auth!.userId
+    );
 
-        res.status(200).json({
-            success: true,
-            data: plan
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({
+        success: true,
+        data: plan
+    });
 };

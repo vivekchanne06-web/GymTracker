@@ -1,7 +1,25 @@
 import WorkoutSession from "../models/workoutSession.model.ts";
-import { WorkoutStatus } from "../types/workoutSession.types.ts";
+import WorkoutPlan from "../models/workoutPlan.model.ts";
 
-const TIMEZONE = "Asia/Kolkata";
+import {
+    WorkoutStatus,
+    WorkoutSkipAction
+} from "../types/workoutSession.types.ts";
+
+import { WorkoutScheduleMode } from "../types/workoutPlan.types.ts";
+
+import {
+    getCurrentWorkoutSchedule,
+    ScheduleStatus
+} from "./workoutSchedule.service.ts";
+
+import {
+    getLocalDate,
+    getLocalWeekday,
+    addLocalDays,
+    isLocalDate
+} from "../utils/workoutDate.ts";
+
 
 export enum CalendarStatus {
     READY = "Ready",
@@ -13,65 +31,75 @@ export enum CalendarStatus {
     REST_DAY = "Rest Day"
 }
 
-// Get calendar date according to Indian time
-export const getIndiaDate = (
-    date: Date = new Date()
-): string => {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-        timeZone: TIMEZONE,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-    }).formatToParts(date);
 
-    const year = parts.find(p => p.type === "year")?.value;
-    const month = parts.find(p => p.type === "month")?.value;
-    const day = parts.find(p => p.type === "day")?.value;
+type ScheduleState = Awaited<
+    ReturnType<typeof getCurrentWorkoutSchedule>
+>;
 
-    return `${year}-${month}-${day}`;
-};
 
-// Check whether the calendar date is Sunday
-export const isRestDay = (
-    date: string = getIndiaDate()
-): boolean => {
-    return new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
-};
+// Preserve original workout dates when available.
+function sessionDate(
+    session: {
+        startedAt: Date;
+        localDate?: string;
+        timezone?: string;
+    },
+    timezone: string
+) {
+    if (isLocalDate(session.localDate)) {
+        return session.localDate;
+    }
 
-// Convert a calendar date to Indian midnight
-const startOfIndiaDay = (date: string): Date => {
-    return new Date(`${date}T00:00:00+05:30`);
-};
+    return getLocalDate(
+        session.timezone ?? timezone,
+        session.startedAt
+    );
+}
 
-// Move to the next calendar date
-const addDays = (date: string, days: number): string => {
-    const result = new Date(`${date}T00:00:00Z`);
 
-    result.setUTCDate(result.getUTCDate() + days);
+// Find sessions by stored local date or legacy timestamps.
+function dateRange(
+    userId: string,
+    start: string,
+    end: string
+) {
+    return {
+        userId,
+        $or: [
+            {
+                localDate: {
+                    $gte: start,
+                    $lte: end
+                }
+            },
+            {
+                startedAt: {
+                    $gte: new Date(addLocalDays(start, -2)),
+                    $lt: new Date(addLocalDays(end, 2))
+                }
+            }
+        ]
+    };
+}
 
-    return result.toISOString().slice(0, 10);
-};
 
-// Get today's workout status
-export const getTodayWorkoutStatus = async () => {
-    const today = getIndiaDate();
-
-    const sessions = await WorkoutSession.find({
-        startedAt: {
-            $gte: startOfIndiaDay(today),
-            $lt: startOfIndiaDay(addDays(today, 1))
-        }
-    })
-        .sort({ startedAt: -1 })
-        .lean();
-
+// Recorded workout statuses take precedence over schedules.
+function classifyRecorded<
+    T extends {
+        status: WorkoutStatus;
+        skipAction?: WorkoutSkipAction;
+    }
+>(
+    sessions: T[],
+    includeCancelled = false
+) {
     const completed = sessions.find(
-        session => session.status === WorkoutStatus.COMPLETED
+        session => session.status === WorkoutStatus.COMPLETED ||
+            session.status === WorkoutStatus.PARTIAL
     );
 
     if (completed) {
         return {
-            date: today,
             status: CalendarStatus.COMPLETED,
             session: completed
         };
@@ -83,17 +111,8 @@ export const getTodayWorkoutStatus = async () => {
 
     if (active) {
         return {
-            date: today,
             status: CalendarStatus.IN_PROGRESS,
             session: active
-        };
-    }
-
-    if (isRestDay(today)) {
-        return {
-            date: today,
-            status: CalendarStatus.REST_DAY,
-            session: null
         };
     }
 
@@ -103,103 +122,231 @@ export const getTodayWorkoutStatus = async () => {
 
     if (skipped) {
         return {
-            date: today,
-            status: CalendarStatus.SKIPPED,
+            status:
+                skipped.skipAction === WorkoutSkipAction.REST
+                    ? CalendarStatus.REST_DAY
+                    : CalendarStatus.SKIPPED,
+
             session: skipped
         };
     }
 
-    return {
-        date: today,
-        status: CalendarStatus.READY,
-        session: null
-    };
-};
+    if (includeCancelled) {
+        const cancelled = sessions.find(
+            session => session.status === WorkoutStatus.CANCELLED
+        );
 
-// Get workout attendance history
-export const getWorkoutCalendar = async () => {
-    const today = getIndiaDate();
-
-    const firstSession = await WorkoutSession.findOne()
-        .sort({ startedAt: 1 })
-        .lean();
-
-    // Do not count days before tracking began
-    if (!firstSession) {
-        return [{
-            date: today,
-            status: isRestDay(today)
-                ? CalendarStatus.REST_DAY
-                : CalendarStatus.READY
-        }];
+        if (cancelled) {
+            return {
+                status: CalendarStatus.CANCELLED,
+                session: cancelled
+            };
+        }
     }
 
-    const firstDate = getIndiaDate(firstSession.startedAt);
+    return null;
+}
 
-    // Display the most recent 30 calendar days
-    const recentDate = addDays(today, -29);
-    const startDate = firstDate > recentDate
-        ? firstDate
-        : recentDate;
 
-    const sessions = await WorkoutSession.find({
-        startedAt: {
-            $gte: startOfIndiaDay(startDate),
-            $lt: startOfIndiaDay(addDays(today, 1))
+function currentCalendarStatus(
+    current: ScheduleState
+) {
+    return (
+        current.status === ScheduleStatus.WORKOUT ||
+        current.status === ScheduleStatus.FREESTYLE
+    )
+        ? CalendarStatus.READY
+        : CalendarStatus.REST_DAY;
+}
+
+
+// Retrieve today's workout attendance.
+export async function getTodayWorkoutStatus(
+    userId: string,
+    now = new Date(),
+    scheduleState?: ScheduleState
+) {
+    const current = scheduleState ??
+        await getCurrentWorkoutSchedule(userId, now);
+
+    const sessions = await WorkoutSession.find(
+        dateRange(userId, current.date, current.date)
+    )
+        .sort({ startedAt: -1, _id: -1 })
+        .lean();
+
+    const daily = sessions.filter(
+        session =>
+            sessionDate(session, current.timezone) === current.date
+    );
+
+    const recorded = classifyRecorded(daily);
+    const scheduled = classifyRecorded(daily.filter(
+        session => session.scheduledDate !== undefined || session.startMode === undefined
+    ));
+
+    return {
+        date: current.date,
+        status: recorded?.status ?? currentCalendarStatus(current),
+        session: recorded?.session ?? null,
+        scheduledStatus: scheduled?.status ?? currentCalendarStatus(current),
+        scheduledSession: scheduled?.session ?? null
+    };
+}
+
+
+// Retrieve the recent attendance calendar.
+export async function getWorkoutCalendar(
+    userId: string, schedule?:ScheduleState
+) {
+    const current = schedule ?? await getCurrentWorkoutSchedule(userId);
+
+    const today = current.date;
+    const recent = addLocalDays(today, -29);
+
+    const [first, sessions, legacyPlan] = await Promise.all([
+
+        WorkoutSession.findOne({ userId })
+            .sort({ startedAt: 1 })
+            .select("startedAt localDate timezone")
+            .lean(),
+
+        WorkoutSession.find(
+            dateRange(userId, recent, today)
+        )
+            .select(
+                "startedAt localDate timezone status skipAction rescheduledTo workoutPlanId"
+            )
+            .lean(),
+
+        current.program
+            ? Promise.resolve(null)
+            : WorkoutPlan.exists({
+                userId,
+                schemaVersion: { $ne: 2 },
+                archived: { $ne: true }
+            })
+    ]);
+
+    let start = first
+        ? sessionDate(first, current.timezone)
+        : today;
+
+    const days = new Map<string, typeof sessions>();
+
+    for (const session of sessions) {
+
+        const date = sessionDate(
+            session,
+            current.timezone
+        );
+
+        if (date < recent || date > today) {
+            continue;
         }
-    }).lean();
+
+        if (date < start) {
+            start = date;
+        }
+
+        if (!days.has(date)) {
+            days.set(date, []);
+        }
+
+        days.get(date)!.push(session);
+    }
 
     const calendar: {
         date: string;
         status: CalendarStatus;
     }[] = [];
 
-    let currentDate = startDate;
+    for (
+        let date = start > recent ? start : recent;
+        date <= today;
+        date = addLocalDays(date, 1)
+    ) {
 
-    while (currentDate <= today) {
-        const dailySessions = sessions.filter(
-            session => getIndiaDate(session.startedAt) === currentDate
+        const recorded = classifyRecorded(
+            days.get(date) ?? [],
+            date !== today
         );
 
-        let status: CalendarStatus;
+        if (recorded) {
+            calendar.push({
+                date,
+                status: recorded.status
+            });
 
-        if (dailySessions.some(
-            s => s.status === WorkoutStatus.COMPLETED
-        )) {
-            status = CalendarStatus.COMPLETED;
-
-        } else if (dailySessions.some(
-            s => s.status === WorkoutStatus.IN_PROGRESS
-        )) {
-            status = CalendarStatus.IN_PROGRESS;
-
-        } else if (isRestDay(currentDate)) {
-            status = CalendarStatus.REST_DAY;
-
-        } else if (dailySessions.some(
-            s => s.status === WorkoutStatus.SKIPPED
-        )) {
-            status = CalendarStatus.SKIPPED;
-
-        } else if (currentDate === today) {
-            status = CalendarStatus.READY;
-
-        } else if (dailySessions.some(
-            s => s.status === WorkoutStatus.CANCELLED
-        )) {
-            status = CalendarStatus.CANCELLED;
-
-        } else {
-            status = CalendarStatus.AUTO_SKIPPED;
+            continue;
         }
 
-        calendar.push({
-            date: currentDate,
-            status
-        });
+        if (date === today) {
+            calendar.push({
+                date,
+                status: currentCalendarStatus(current)
+            });
 
-        currentDate = addDays(currentDate, 1);
+            continue;
+        }
+
+        const weekday = getLocalWeekday(date);
+
+        if (current.context.restDays.includes(weekday)) {
+            calendar.push({
+                date,
+                status: CalendarStatus.REST_DAY
+            });
+
+            continue;
+        }
+
+        const program = current.program;
+
+        // Do not infer missed workouts for paused schedules.
+        if (program?.schedule.paused) {
+            continue;
+        }
+
+        if (
+            program?.schedule.mode === WorkoutScheduleMode.FIXED_WEEKLY
+        ) {
+            const assigned = program.schedule.weekdays.some(
+                item => item.weekday === weekday
+            );
+
+            calendar.push({
+                date,
+                status: assigned
+                    ? CalendarStatus.AUTO_SKIPPED
+                    : CalendarStatus.REST_DAY
+            });
+
+            continue;
+        }
+
+        if (
+            legacyPlan ||
+            program?.schedule.mode === WorkoutScheduleMode.ROTATION
+        ) {
+            const deferred = sessions.some(session =>
+                session.skipAction === WorkoutSkipAction.RESCHEDULE &&
+                String(session.workoutPlanId) === String(program?._id) &&
+                isLocalDate(session.rescheduledTo) &&
+                sessionDate(session, current.timezone) < date &&
+                date < session.rescheduledTo
+            );
+
+            calendar.push({
+                date,
+                status: deferred
+                    ? CalendarStatus.REST_DAY
+                    : CalendarStatus.AUTO_SKIPPED
+            });
+        }
+
+        // Flexible weekly and freestyle gaps remain unrecorded.
     }
 
     return calendar;
-};
+}

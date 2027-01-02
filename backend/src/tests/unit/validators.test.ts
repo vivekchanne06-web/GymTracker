@@ -310,12 +310,10 @@ describe("Body Measurement Validation", () => {
     });
 
 
-    it("should require weight when creating measurements", () => {
-
-        expect(() => validateBodyMeasurement({
-            waist: 32
-        })).toThrow("Weight is required");
-
+    it("requires a numeric measurement and permits independent waist entries", () => {
+        expect(validateBodyMeasurement({waist:32})).toEqual({waist:32});
+        expect(()=>validateBodyMeasurement({notes:"only notes"})).toThrow("A measurement is required");
+        expect(()=>validateBodyMeasurement({})).toThrow("A measurement is required");
     });
 
 

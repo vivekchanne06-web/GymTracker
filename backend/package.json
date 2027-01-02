@@ -5,17 +5,24 @@
   "main": "dist/server.js",
   "type": "module",
   "scripts": {
+    "migrate:analytics": "tsx src/migrations/workoutSessions.ts --exercise-history",
+    "benchmark:analytics": "node --import tsx scripts/analytics-benchmark.mjs",
+    "eval:regression": "node --import tsx scripts/evaluate-retrieval.ts && vitest run ai coach knowledge recommendation groq progression evaluation recovery-probe analytics",
+    "eval:ai": "node --import tsx scripts/evaluate-ai.ts",
     "dev": "tsx watch server.ts",
     "build": "tsc --project tsconfig.build.json",
     "start": "node dist/server.js",
+    "migrate:ownership": "tsx src/migrations/ownership.ts",
     "seed": "tsx src/seeds/index.ts",
     "test": "vitest run",
     "test:e2e": "node --import tsx --test e2e/workout.test.mjs",
     "test:watch": "vitest",
     "test:unit": "vitest run src/tests/unit",
     "test:integration": "vitest run src/tests/integration",
-    "test:coverage": "vitest run --coverage"
-},
+    "test:coverage": "vitest run --coverage",
+    "migrate:workout-programs": "tsx src/migrations/workoutPrograms.ts",
+    "migrate:workout-sessions": "tsx src/migrations/workoutSessions.ts"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -23,7 +30,10 @@
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "mongoose": "^9.13.3"
+    "express-rate-limit": "^8.7.6",
+    "google-auth-library": "^11.4.1",
+    "groq-sdk": "1.6.0",
+    "mongoose": "^9.13.5"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

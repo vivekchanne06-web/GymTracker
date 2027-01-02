@@ -1,7 +1,4 @@
-import type {
-    IBodyMeasurement
-} from "./bodyMeasurement.types";
-
+import type { IBodyMeasurement } from "./bodyMeasurement.types";
 
 // ==================== BODY COMPOSITION TARGETS ====================
 
@@ -12,7 +9,6 @@ export interface IBodyCompositionTargets {
     weightDifference: number | null;
     waistDifference: number | null;
 }
-
 
 // ==================== BODY COMPOSITION ====================
 
@@ -34,7 +30,6 @@ export interface IBodyComposition {
     targets: IBodyCompositionTargets;
 }
 
-
 // ==================== WEIGHT PROGRESS ====================
 
 export interface IWeightProgress {
@@ -53,7 +48,6 @@ export interface IWeightProgress {
     remaining: number | null;
 }
 
-
 // ==================== WAIST PROGRESS ====================
 
 export interface IWaistProgress {
@@ -66,18 +60,14 @@ export interface IWaistProgress {
     remaining: number | null;
 }
 
-
 // ==================== MEASUREMENT HISTORY ====================
 
-export type IBodyMeasurementHistory = Omit<
-    IBodyMeasurement,
-    "_id" | "createdAt" | "updatedAt" | "notes"
->;
-
+export type IBodyMeasurementHistory = Omit<IBodyMeasurement, "_id" | "createdAt" | "updatedAt" | "notes">;
 
 // ==================== BODY MEASUREMENT PROGRESS ====================
 
 export interface IBodyMeasurementProgress {
+    metrics: Record<string, { displayValue: number | null; displayUnit: string }>;
     trackingStartedAt: string;
     latestMeasurementAt: string;
 

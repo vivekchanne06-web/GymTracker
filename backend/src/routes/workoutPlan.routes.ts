@@ -7,13 +7,23 @@ import {
 
 const router = Router();
 
-
-// Get all workout plans
 router.get("/", getAllWorkoutPlansController);
 
-
-// Get the next workout plan
 router.get("/next", getNextWorkoutPlanController);
 
+// Legacy write endpoints are retired after V2 migration.
+router.route("/:day")
+    .put((_req, res) => {
+        res.status(410).json({
+            success: false,
+            message: "Use the workout program API to update workout plans"
+        });
+    })
+    .delete((_req, res) => {
+        res.status(410).json({
+            success: false,
+            message: "Use the workout program API to archive workout plans"
+        });
+    });
 
 export default router;

@@ -8,7 +8,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId, restOnSunday } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -24,7 +24,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -40,6 +39,7 @@ afterAll(() => {
 describe("Workout Calendar API", () => {
 
     beforeEach(async () => {
+        await restOnSunday();
 
         vi.useFakeTimers({ toFake: ["Date"] });
 
@@ -50,7 +50,7 @@ describe("Workout Calendar API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
     });
 
@@ -66,7 +66,7 @@ describe("Workout Calendar API", () => {
 
     const startWorkout = async (): Promise<string> => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/start")
             .send({});
 
@@ -79,7 +79,7 @@ describe("Workout Calendar API", () => {
 
     const finishWorkout = async (sessionId: string) => {
 
-        const updated = await request(app)
+        const updated = await client(app)
             .patch(
                 `/api/workouts/${sessionId}/exercises/0/sets/1`
             )
@@ -91,7 +91,7 @@ describe("Workout Calendar API", () => {
 
         expect(updated.status).toBe(200);
 
-        const finished = await request(app)
+        const finished = await client(app)
             .patch(`/api/workouts/${sessionId}/finish`)
             .send({});
 
@@ -102,7 +102,7 @@ describe("Workout Calendar API", () => {
 
     const getTodayStatus = async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/calendar/today");
 
         expect(response.status).toBe(200);
@@ -166,7 +166,7 @@ describe("Workout Calendar API", () => {
 
     it("should mark a manually skipped workout as skipped", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/skip")
             .send({
                 reason: "Personal commitment"
@@ -189,7 +189,7 @@ describe("Workout Calendar API", () => {
 
         const sessionId = await startWorkout();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`/api/workouts/${sessionId}/cancel`)
             .send({});
 
@@ -292,7 +292,7 @@ describe("Workout Calendar API", () => {
             new Date("2026-12-10T06:00:00Z")
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/calendar");
 
         expect(response.status).toBe(200);

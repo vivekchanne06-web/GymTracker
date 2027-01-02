@@ -53,6 +53,26 @@ export interface IAttendance {
 // ==================== DASHBOARD ====================
 
 export interface IDashboard {
+    analytics: {
+        consistency: {
+            calendar: { date: string; completed: number; partial: number; occurrence: string }[];
+        };
+        exerciseTrends: {
+            slug: string;
+            latest: { date: string; kg: number | null; reps: number | null } | null;
+        }[];
+        workouts: {
+            daily: {
+                period: string;
+                completed: number;
+                trainingDays: number;
+                workingSets: number;
+                volumeKgReps: number | null;
+                missingVolumeSets: number;
+            }[];
+        };
+    };
+
     profile: IProfile | null;
 
     today: IDashboardToday;

@@ -11,12 +11,12 @@ export const MuscleGroup = {
     GLUTES: "Glutes",
     QUADS: "Quads",
     HAMSTRINGS: "Hamstrings",
-    CALVES: "Calves"
+    ADDUCTORS: "Adductors",
+    HIP: "Hip Flexors",
+    CALVES: "Calves",
 } as const;
 
-export type MuscleGroup =
-    typeof MuscleGroup[keyof typeof MuscleGroup];
-
+export type MuscleGroup = (typeof MuscleGroup)[keyof typeof MuscleGroup];
 
 // ==================== EQUIPMENT ====================
 
@@ -27,41 +27,64 @@ export const Equipment = {
     MACHINE: "Machine",
     CABLE: "Cable",
     BODYWEIGHT: "Bodyweight",
-    WEIGHT_PLATE: "Weight Plate"
+    KETTLEBELL: "Kettlebell",
+    BAND: "Resistance Band",
+    TREAD: "Treadmill",
+    BIKE: "Stationary Bike",
+    ROW: "Rowing Machine",
+    ELLIPTICAL: "Elliptical",
+    ROPE: "Jump Rope",
+    STAIR: "Stair Climber",
+    WEIGHT_PLATE: "Weight Plate",
+    SMITH: "Smith Machine",
+    PLATE_LOADED: "Plate-loaded Machine",
+    SELECTORIZED: "Selectorized Machine",
+    TRAP_BAR: "Trap Bar",
+    LANDMINE: "Landmine",
+    AIR_BIKE: "Air Bike",
+    SKI_ERG: "Ski Erg",
+    BICYCLE: "Bicycle",
+    RINGS: "Rings",
+    WHEEL: "Ab Wheel",
+    POOL: "Pool",
 } as const;
 
-export type Equipment =
-    typeof Equipment[keyof typeof Equipment];
-
+export type Equipment = (typeof Equipment)[keyof typeof Equipment];
 
 // ==================== EXERCISE TYPES ====================
 
 export const ExerciseType = {
+    CARDIO: "Cardio",
+    MOBILITY: "Mobility",
     COMPOUND: "Compound",
     ISOLATION: "Isolation",
-    CALISTHENICS: "Calisthenics"
+    CALISTHENICS: "Calisthenics",
 } as const;
 
-export type ExerciseType =
-    typeof ExerciseType[keyof typeof ExerciseType];
-
+export type ExerciseType = (typeof ExerciseType)[keyof typeof ExerciseType];
 
 // ==================== TRACKING TYPES ====================
 
 export const TrackingType = {
+    DISTANCE: "Duration and Distance",
+    RESISTANCE: "Duration and Resistance",
+    BAND: "Resistance and Reps",
     WEIGHT_REPS: "Weight and Reps",
     REPS: "Reps",
     DURATION: "Duration",
-    WEIGHT_DURATION: "Weight and Duration"
+    WEIGHT_DURATION: "Weight and Duration",
 } as const;
 
-export type TrackingType =
-    typeof TrackingType[keyof typeof TrackingType];
-
+export type TrackingType = (typeof TrackingType)[keyof typeof TrackingType];
 
 // ==================== EXERCISE ====================
 
 export interface IExercise {
+    aliases?: string[];
+    movementPattern?: string;
+    difficulty?: string;
+    instructions?: string[];
+    perSide?: boolean;
     _id: string;
 
     name: string;
@@ -79,7 +102,6 @@ export interface IExercise {
     createdAt: string;
     updatedAt: string;
 }
-
 
 // ==================== EXERCISE FILTERS ====================
 

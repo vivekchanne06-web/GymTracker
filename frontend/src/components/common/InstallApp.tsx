@@ -26,7 +26,7 @@ function subscribe(listener: () => void) {
 export default function InstallApp() {
     const event = useSyncExternalStore(subscribe, () => pending);
     if (!event) return null;
-    return <button className="sheet-close flex items-center gap-2" onClick={async () => {
+    return <button type="button" className="install-app flex items-center gap-2" onClick={async () => {
         update(null);
         try { await event.prompt(); }
         catch { notify("Open the browser menu to install GymTracker."); }

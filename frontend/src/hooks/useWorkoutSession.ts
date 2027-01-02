@@ -1,20 +1,14 @@
-import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState
-} from "react";
+import { request } from "../api/client";
+import { onlineOnly, journal, owner } from "../offline/store";
+import { edit, recover } from "../offline/workout";
+import { sync } from "../offline/sync";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as workoutService from "../services/workoutSession.service";
 
-import {
-    getErrorMessage,
-    getErrorStatus
-} from "../utils/apiError";
+import { getErrorMessage, getErrorStatus } from "../utils/apiError";
 
-import {
-    WorkoutStatus
-} from "../types/workoutSession.types";
+import { WorkoutStatus } from "../types/workoutSession.types";
 
 import type {
     IWorkoutSession,
@@ -25,31 +19,23 @@ import type {
     ReorderExercisesInput,
     UpdateWorkoutSetInput,
     AddCardioInput,
-    UpdateCardioInput
+    UpdateCardioInput,
 } from "../types/workoutSession.types";
 
-
 export const useWorkoutSession = () => {
-
     // ==========================================
     // STATE
     // ==========================================
 
-    const [session, setSession] =
-        useState<IWorkoutSession | null>(null);
+    const [session, setSession] = useState<IWorkoutSession | null>(null);
 
-    const [loading, setLoading] =
-        useState(true);
+    const [loading, setLoading] = useState(true);
 
-    const [mutating, setMutating] =
-        useState(false);
+    const [mutating, setMutating] = useState(false);
 
-    const [error, setError] =
-        useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
-    const [needsRefresh, setNeedsRefresh] =
-        useState(true);
-
+    const [needsRefresh, setNeedsRefresh] = useState(true);
 
     // ==========================================
     // REFERENCES
@@ -57,24 +43,16 @@ export const useWorkoutSession = () => {
 
     const requestLock = useRef(true);
 
-    const sessionRef =
-        useRef<IWorkoutSession | null>(null);
+    const sessionRef = useRef<IWorkoutSession | null>(null);
 
     const synchronizedRef = useRef(false);
-
 
     // ==========================================
     // SYNCHRONIZE ACTIVE SESSION
     // ==========================================
 
-    const applySession = useCallback((
-        updatedSession: IWorkoutSession | null
-    ) => {
-
-        const activeSession =
-            updatedSession?.status === WorkoutStatus.IN_PROGRESS
-                ? updatedSession
-                : null;
+    const applySession = useCallback((updatedSession: IWorkoutSession | null) => {
+        const activeSession = updatedSession?.status === WorkoutStatus.IN_PROGRESS ? updatedSession : null;
 
         sessionRef.current = activeSession;
 
@@ -83,53 +61,35 @@ export const useWorkoutSession = () => {
         synchronizedRef.current = true;
 
         setNeedsRefresh(false);
-
     }, []);
-
 
     // ==========================================
     // INITIAL FETCH
     // ==========================================
 
     useEffect(() => {
-
         let ignore = false;
 
         const fetchSession = async () => {
-
             try {
-
-                const data =
-                    await workoutService.getActiveWorkout();
+                const data = await recover(workoutService.getActiveWorkout);
 
                 if (!ignore) {
-
                     applySession(data);
                     setError(null);
-
                 }
-
             } catch (error) {
-
                 if (!ignore) {
-
                     setError(getErrorMessage(error));
                     setNeedsRefresh(true);
-
                 }
-
             } finally {
-
                 if (!ignore) {
-
                     requestLock.current = false;
 
                     setLoading(false);
-
                 }
-
             }
-
         };
 
         void fetchSession();
@@ -137,16 +97,42 @@ export const useWorkoutSession = () => {
         return () => {
             ignore = true;
         };
-
     }, [applySession]);
 
-
     // ==========================================
+    // Sync may attach a recommendation to a device-started session. Merge only
+    // this link so an acknowledgement never overwrites more recent local edits.
+    useEffect(() => {
+        if (onlineOnly || !session || session.aiRecommendationLink) return;
+        const id = session._id;
+        let live = true;
+        const linked = async () => {
+            const active = await journal(owner, (j) => j.active).catch(() => null);
+            const current = sessionRef.current;
+            if (
+                !live ||
+                !current ||
+                current._id !== id ||
+                active?._id !== id ||
+                !active.aiRecommendationLink ||
+                current.aiRecommendationLink
+            )
+                return;
+            const next = { ...current, aiRecommendationLink: active.aiRecommendationLink };
+            sessionRef.current = next;
+            setSession(next);
+        };
+        window.addEventListener("workout-targets-linked", linked);
+        return () => {
+            live = false;
+            window.removeEventListener("workout-targets-linked", linked);
+        };
+    }, [session]);
+
     // REFRESH SESSION
     // ==========================================
 
     const refresh = async (): Promise<boolean> => {
-
         if (requestLock.current) {
             return false;
         }
@@ -157,42 +143,32 @@ export const useWorkoutSession = () => {
         setError(null);
 
         try {
-
-            const data =
-                await workoutService.getActiveWorkout();
+            const data = await recover(workoutService.getActiveWorkout);
 
             applySession(data);
 
             return true;
-
         } catch (error) {
-
             synchronizedRef.current = false;
 
             setNeedsRefresh(true);
             setError(getErrorMessage(error));
 
             return false;
-
         } finally {
-
             requestLock.current = false;
 
             setLoading(false);
-
         }
-
     };
-
 
     // ==========================================
     // CENTRALIZED MUTATION HANDLER
     // ==========================================
 
     const runMutation = async (
-        operation: () => Promise<IWorkoutSession>
+        operation: () => Promise<IWorkoutSession>,
     ): Promise<IWorkoutSession | null> => {
-
         // Prevent overlapping requests
         if (requestLock.current) {
             return null;
@@ -200,10 +176,7 @@ export const useWorkoutSession = () => {
 
         // Prevent updates using unsynchronized data
         if (!synchronizedRef.current) {
-
-            setError(
-                "Refresh your workout before making changes."
-            );
+            setError("Refresh your workout before making changes.");
 
             return null;
         }
@@ -214,371 +187,90 @@ export const useWorkoutSession = () => {
         setError(null);
 
         try {
-
             const updatedSession = await operation();
 
             applySession(updatedSession);
+            sync();
 
             return updatedSession;
-
         } catch (error) {
-
             const message = getErrorMessage(error);
 
             const status = getErrorStatus(error);
 
             setError(message);
 
-
             // Recover from conflicts or uncertain server state
-            if (
-                status === 409 ||
-                status === undefined ||
-                status >= 500
-            ) {
-
+            if (status === 409 || (status === undefined && onlineOnly) || (status != null && status >= 500)) {
                 synchronizedRef.current = false;
 
                 setNeedsRefresh(true);
 
                 try {
-
-                    const latestSession =
-                        await workoutService.getActiveWorkout();
+                    const latestSession = await recover(workoutService.getActiveWorkout);
 
                     applySession(latestSession);
-
+                    // Uncontrolled inputs must never be silently rebound to a newer revision.
+                    synchronizedRef.current = false;
+                    setNeedsRefresh(true);
+                    setError(message + " Review the latest workout before editing again.");
                 } catch {
-
-                    setError(
-                        `${message} Unable to refresh workout. Please refresh manually.`
-                    );
-
+                    setError(`${message} Unable to refresh workout. Please refresh manually.`);
                 }
-
             }
 
             return null;
-
         } finally {
-
             requestLock.current = false;
 
             setMutating(false);
-
         }
-
     };
 
-
-    // ==========================================
-    // ACTIVE SESSION MUTATION HANDLER
     // ==========================================
 
-    const mutateActiveSession = (
-        operation: (
-            sessionId: string
-        ) => Promise<IWorkoutSession>
-    ): Promise<IWorkoutSession | null> => {
-
-        if (requestLock.current) {
+    const change = (suffix: string, data: object = {}, method = "PATCH") => {
+        const current = sessionRef.current;
+        if (!current || current.__v == null) {
+            setError("Refresh before editing.");
             return Promise.resolve(null);
         }
-
-        const activeSession = sessionRef.current;
-
-        if (!activeSession) {
-
-            setError("No active workout found.");
-
-            return Promise.resolve(null);
-
-        }
-
-        return runMutation(() =>
-            operation(activeSession._id)
+        return runMutation(async () =>
+            onlineOnly
+                ? (
+                      await request<IWorkoutSession>("/workouts/" + current._id + "/" + suffix, method, {
+                          ...data,
+                          version: current.__v,
+                      })
+                  ).data
+                : edit(current, suffix, data, method),
         );
-
     };
-
-
-    // ==========================================
-    // WORKOUT LIFECYCLE
-    // ==========================================
-
-    const startWorkout = () => {
-
-        return runMutation(
-            workoutService.startWorkout
-        );
-
-    };
-
-
-    const skipTodayWorkout = (
-        data: SkipWorkoutInput = {}
-    ) => {
-
-        return runMutation(() =>
-            workoutService.skipTodayWorkout(data)
-        );
-
-    };
-
-
-    const cancelWorkout = () => {
-
-        return mutateActiveSession(
-            workoutService.cancelWorkout
-        );
-
-    };
-
-
-    const finishWorkout = (
-        data: FinishWorkoutInput = {}
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.finishWorkout(
-                sessionId,
-                data
-            )
-        );
-
-    };
-
-
-    // ==========================================
-    // EXERCISE MANAGEMENT
-    // ==========================================
-
-    const addExercise = (
-        data: AddExerciseInput
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.addExercise(
-                sessionId,
-                data
-            )
-        );
-
-    };
-
-
-    const reorderExercises = (
-        data: ReorderExercisesInput
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.reorderExercises(
-                sessionId,
-                data
-            )
-        );
-
-    };
-
-
-    const replaceExercise = (
-        exerciseIndex: number,
-        data: ReplaceExerciseInput
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.replaceExercise(
-                sessionId,
-                exerciseIndex,
-                data
-            )
-        );
-
-    };
-
-
-    const skipExercise = (
-        exerciseIndex: number
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.skipExercise(
-                sessionId,
-                exerciseIndex
-            )
-        );
-
-    };
-
-
-    const unskipExercise = (
-        exerciseIndex: number
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.unskipExercise(
-                sessionId,
-                exerciseIndex
-            )
-        );
-
-    };
-
-
-    const removeExercise = (
-        exerciseIndex: number
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.removeExercise(
-                sessionId,
-                exerciseIndex
-            )
-        );
-
-    };
-
-
-    // ==========================================
-    // WORKOUT SET MANAGEMENT
-    // ==========================================
-
-    const addWorkoutSet = (
-        exerciseIndex: number
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.addWorkoutSet(
-                sessionId,
-                exerciseIndex
-            )
-        );
-
-    };
-
-
-    const updateWorkoutSet = (
-        exerciseIndex: number,
-        setNumber: number,
-        data: UpdateWorkoutSetInput
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.updateWorkoutSet(
-                sessionId,
-                exerciseIndex,
-                setNumber,
-                data
-            )
-        );
-
-    };
-
-
-    const removeWorkoutSet = (
-        exerciseIndex: number,
-        setNumber: number
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.removeWorkoutSet(
-                sessionId,
-                exerciseIndex,
-                setNumber
-            )
-        );
-
-    };
-
-
-    // ==========================================
-    // CARDIO MANAGEMENT
-    // ==========================================
-
-    const addCardio = (
-        data: AddCardioInput
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.addCardio(
-                sessionId,
-                data
-            )
-        );
-
-    };
-
-
-    const updateCardio = (
-        cardioIndex: number,
-        data: UpdateCardioInput
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.updateCardio(
-                sessionId,
-                cardioIndex,
-                data
-            )
-        );
-
-    };
-
-
-    const removeCardio = (
-        cardioIndex: number
-    ) => {
-
-        return mutateActiveSession(sessionId =>
-            workoutService.removeCardio(
-                sessionId,
-                cardioIndex
-            )
-        );
-
-    };
-
-
-    // ==========================================
-    // RETURN
-    // ==========================================
-
     return {
-
         session,
         loading,
         mutating,
         error,
         needsRefresh,
-
         busy: loading || mutating,
-
         refresh,
-
-        // Workout lifecycle
-        startWorkout,
-        skipTodayWorkout,
-        cancelWorkout,
-        finishWorkout,
-
-        // Exercise management
-        addExercise,
-        reorderExercises,
-        replaceExercise,
-        skipExercise,
-        unskipExercise,
-        removeExercise,
-
-        // Set management
-        addWorkoutSet,
-        updateWorkoutSet,
-        removeWorkoutSet,
-
-        // Cardio management
-        addCardio,
-        updateCardio,
-        removeCardio
-
+        change,
+        startWorkout: () => runMutation(workoutService.startWorkout),
+        skipTodayWorkout: (d: SkipWorkoutInput = {}) => runMutation(() => workoutService.skipTodayWorkout(d)),
+        cancelWorkout: () => change("cancel"),
+        finishWorkout: (d: FinishWorkoutInput = {}) => change("finish", d),
+        addExercise: (d: AddExerciseInput) => change("exercises", d, "POST"),
+        reorderExercises: (d: ReorderExercisesInput) => change("exercises/reorder", d),
+        replaceExercise: (i: number, d: ReplaceExerciseInput) => change("exercises/" + i + "/replace", d),
+        skipExercise: (i: number) => change("exercises/" + i + "/skip"),
+        unskipExercise: (i: number) => change("exercises/" + i + "/unskip"),
+        removeExercise: (i: number) => change("exercises/" + i, {}, "DELETE"),
+        addWorkoutSet: (i: number) => change("exercises/" + i + "/sets", {}, "POST"),
+        updateWorkoutSet: (i: number, n: number, d: UpdateWorkoutSetInput) =>
+            change("exercises/" + i + "/sets/" + n, d),
+        removeWorkoutSet: (i: number, n: number) => change("exercises/" + i + "/sets/" + n, {}, "DELETE"),
+        addCardio: (d: AddCardioInput) => change("cardio", d, "POST"),
+        updateCardio: (i: number, d: UpdateCardioInput) => change("cardio/" + i, d),
+        removeCardio: (i: number) => change("cardio/" + i, {}, "DELETE"),
     };
-
 };

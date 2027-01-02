@@ -5,6 +5,7 @@ export default defineConfig({
 
         // Execute tests in Node.js
         environment: "node",
+        env: { FRONTEND_ORIGINS: "http://localhost:5173" },
 
         // Locate all test files
         include: ["src/tests/**/*.test.ts"],

@@ -1,5 +1,12 @@
+import { requireEligible } from "./config/testers.ts";
+import activityRoutes from "./routes/activity.routes.ts";
 import express from "express";
-import cors from "cors";
+import { getTrustedOrigins } from "./config/origins.ts";
+import { createCorsMiddleware } from "./middleware/cors.middleware.ts";
+import { createCsrfMiddleware } from "./middleware/csrf.middleware.ts";
+import { apiLimiter } from "./middleware/rateLimit.middleware.ts";
+import { requireAuth } from "./middleware/requireAuth.middleware.ts";
+import authRoutes from "./routes/auth.routes.ts";
 
 import path from "node:path";
 import { existsSync } from "node:fs";
@@ -10,23 +17,28 @@ import {
 } from "./middleware/error.middleware.ts";
 
 import exerciseRoutes from "./routes/exercise.routes.ts";
+import customExerciseRoutes from "./routes/customExercise.routes.ts";
 import workoutPlanRoutes from "./routes/workoutPlan.routes.ts";
 import workoutSessionRoutes from "./routes/workoutSession.routes.ts";
 import workoutCalendarRoutes from "./routes/workoutCalendar.routes.ts";
 import workoutHistoryRoutes from "./routes/workoutHistory.routes.ts";
 import profileRoutes from "./routes/profile.routes.ts";
+import aiRoutes from "./routes/ai.routes.ts";
 import bodyMeasurementRoutes from "./routes/bodyMeasurement.routes.ts";
 import bodyAnalyticsRoutes from "./routes/bodyAnalytics.routes.ts";
+import analyticsRoutes from "./routes/analytics.routes.ts";
 import dashboardRoutes from "./routes/dashboard.routes.ts";
+import workoutProgramRoutes from "./routes/workoutProgram.routes.ts";
 
-import {
-    createAuthMiddleware
-} from "./middleware/auth.middleware.ts";
-
+import { observe, validateKeys, coordinateWrites, ownerLimit } from "./middleware/security.ts";
+import { configureProductionTransport } from "./config/production.ts";
+import mongoose from "mongoose";
 
 const app = express();
-
-const isProduction = process.env.NODE_ENV === "production";
+app.use(observe);
+if (process.env.NODE_ENV === "production") {
+    configureProductionTransport(app);
+}
 
 const serveFrontend = process.env.SERVE_FRONTEND === "true";
 
@@ -48,15 +60,8 @@ app.use((_req, res, next) => {
 
 // ==================== CORS ====================
 
-const allowedOrigins = process.env.FRONTEND_ORIGINS
-    ?.split(",")
-    .map(origin => origin.trim())
-    .filter(Boolean);
-
-app.use(cors({
-    origin: allowedOrigins ?? !isProduction
-}));
-
+const origins = getTrustedOrigins();
+app.use(createCorsMiddleware(origins));
 
 // ==================== API CACHE CONTROL ====================
 
@@ -71,9 +76,7 @@ app.use("/api", (_req, res, next) => {
 
 // ==================== REQUEST PARSING ====================
 
-app.use(express.json());
-
-app.use(express.urlencoded({ extended: true }));
+app.use("/api", apiLimiter, createCsrfMiddleware(origins), express.json({ limit: "100kb", inflate: false }));
 
 
 // ==================== HEALTH CHECK ====================
@@ -90,6 +93,10 @@ const healthHandler: express.RequestHandler = (_req, res) => {
 };
 
 app.get("/health", healthHandler);
+app.get("/ready", (_req, res) => {
+    const ready = mongoose.connection.readyState === 1 && app.locals.ownershipPending === false;
+    res.set("Cache-Control", "no-store").status(ready ? 200 : 503).json({ ready });
+});
 
 
 // Preserve existing backend-only behavior and tests
@@ -103,32 +110,51 @@ if (!serveFrontend) {
 
 // ==================== AUTHENTICATION ====================
 
-app.use("/api", createAuthMiddleware());
+app.use("/api/v1/auth", authRoutes);
 
+const api = express.Router();
+api.use(requireAuth, validateKeys, coordinateWrites);
+api.use((_req, res, next) => {
+    if (app.locals.ownershipPending) {
+        res.status(503).json({ success: false, message: "Personal data temporarily unavailable" });
+        return;
+    }
+    next();
+});
+api.use(requireEligible);
+api.use("/account/export", ownerLimit(60));
+api.use("/ai/coach", ownerLimit(60));
+const workoutLimit = ownerLimit(180);
+api.use("/workouts", (req, res, next) =>
+    ["GET", "HEAD"].includes(req.method) ? next() : workoutLimit(req, res, next));
+api.use("/", profileRoutes);
+api.use("/ai", aiRoutes);
+api.use("/exercises", exerciseRoutes);
+api.use("/custom-exercises", customExerciseRoutes);
 
-// ==================== API ROUTES ====================
+api.use("/", workoutProgramRoutes);
 
-app.use("/api/exercises", exerciseRoutes);
+api.use("/workout-plans", workoutPlanRoutes)
 
-app.use("/api/workout-plans", workoutPlanRoutes);
+api.use("/workouts", workoutSessionRoutes);
 
-app.use("/api/workouts", workoutSessionRoutes);
+api.use("/calendar", workoutCalendarRoutes);
 
-app.use("/api/calendar", workoutCalendarRoutes);
+api.use("/workout-history", workoutHistoryRoutes);
 
-app.use("/api/workout-history", workoutHistoryRoutes);
+api.use("/body-measurements", bodyMeasurementRoutes);
 
-app.use("/api/profile", profileRoutes);
+api.use("/body-analytics", bodyAnalyticsRoutes);
 
-app.use("/api/body-measurements", bodyMeasurementRoutes);
+api.use("/dashboard", dashboardRoutes);
+api.use("/activity", activityRoutes);
+api.use("/analytics", analyticsRoutes);
 
-app.use("/api/body-analytics", bodyAnalyticsRoutes);
-
-app.use("/api/dashboard", dashboardRoutes);
 
 
 // Unknown API routes must never return React HTML
 
+app.use(["/api/v1", "/api"], api);
 app.use("/api", notFound);
 
 
@@ -170,7 +196,7 @@ if (serveFrontend) {
                 "img-src 'self' data:",
                 "frame-ancestors 'none'",
                 "base-uri 'none'",
-                "form-action 'self'"
+                _req.path === "/tester.html" ? "form-action 'self' https://accounts.google.com" : "form-action 'self'"
             ].join("; ")
         );
 

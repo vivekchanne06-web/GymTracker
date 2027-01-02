@@ -3,9 +3,23 @@ import {
     CardioIntensity
 } from "../types/workoutPlan.types.ts";
 
-import type {
-    ICardioSession
+import {
+    CalorieSource,
+    type ICardioSession
 } from "../types/workoutSession.types.ts";
+
+export const cardioNumericMetrics = ["speed", "incline", "resistance", "distance", "calories"] as const;
+
+export function validateCalorieReport(
+    calories: number | undefined, source: unknown
+): asserts source is CalorieSource | undefined {
+    if (source !== undefined && source !== CalorieSource.USER && source !== CalorieSource.EQUIPMENT) {
+        throw new Error("Invalid calorie source");
+    }
+    if (source !== undefined && calories === undefined) {
+        throw new Error("Reported calories are required");
+    }
+}
 
 export const validateCardio = (cardio: ICardioSession): void => {
 
@@ -24,14 +38,8 @@ export const validateCardio = (cardio: ICardioSession): void => {
         throw new Error("Invalid cardio duration");
     }
 
-    const parameters = {
-        speed: cardio.speed,
-        incline: cardio.incline,
-        resistance: cardio.resistance,
-        distance: cardio.distance
-    };
-
-    for (const [name, value] of Object.entries(parameters)) {
+    for (const name of cardioNumericMetrics) {
+        const value = cardio[name];
         if (
             value !== undefined &&
             (!Number.isFinite(value) || value < 0)
@@ -39,4 +47,5 @@ export const validateCardio = (cardio: ICardioSession): void => {
             throw new Error(`Invalid cardio ${name}`);
         }
     }
+    validateCalorieReport(cardio.calories, cardio.calorieSource);
 };

@@ -5,7 +5,7 @@ import type {
 } from "../../types/workoutPlan.types.ts";
 
 
-export const testWorkoutPlans: IWorkoutPlan[] = [
+export const testWorkoutPlans: Omit<IWorkoutPlan, "userId">[] = [
     {
         name: "Chest and Shoulders",
         split: WorkoutSplit.CHEST_SHOULDERS,

@@ -7,7 +7,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -41,7 +41,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -101,6 +100,7 @@ const createPerformanceSession = async (
         status === WorkoutStatus.COMPLETED;
 
     return WorkoutSession.create({
+        userId,
         workoutPlanId: plan._id,
         split: plan.split,
         day: plan.day,
@@ -152,7 +152,7 @@ describe("Workout Performance API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
     });
 
@@ -167,7 +167,7 @@ describe("Workout Performance API", () => {
             "2026-12-01T06:00:00Z"
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get(
                 `/api/workout-history/${session._id}/summary`
             );
@@ -214,7 +214,7 @@ describe("Workout Performance API", () => {
             true
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get(
                 `/api/workout-history/${session._id}/summary`
             );
@@ -242,7 +242,7 @@ describe("Workout Performance API", () => {
             WorkoutStatus.IN_PROGRESS
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get(
                 `/api/workout-history/${session._id}/summary`
             );
@@ -259,7 +259,7 @@ describe("Workout Performance API", () => {
 
     it("should return null when no previous performance exists", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`/api/exercises/${exerciseSlug}/previous`);
 
         expect(response.status).toBe(200);
@@ -290,7 +290,7 @@ describe("Workout Performance API", () => {
             WorkoutStatus.IN_PROGRESS
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`/api/exercises/${exerciseSlug}/previous`);
 
         expect(response.status).toBe(200);
@@ -317,7 +317,7 @@ describe("Workout Performance API", () => {
 
     it("should return empty exercise progress", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`/api/exercises/${exerciseSlug}/progress`);
 
         expect(response.status).toBe(200);
@@ -353,7 +353,7 @@ describe("Workout Performance API", () => {
             "2026-12-05T06:00:00Z"
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`/api/exercises/${exerciseSlug}/progress`);
 
         expect(response.status).toBe(200);
@@ -412,7 +412,7 @@ describe("Workout Performance API", () => {
             WorkoutStatus.CANCELLED
         );
 
-        const response = await request(app)
+        const response = await client(app)
             .get(`/api/exercises/${exerciseSlug}/progress`);
 
         expect(response.status).toBe(200);

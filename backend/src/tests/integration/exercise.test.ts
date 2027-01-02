@@ -1,3 +1,4 @@
+import { exerciseSeed } from "../../seeds/exercise.seed.ts";
 import {
     describe,
     it,
@@ -7,7 +8,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 
@@ -17,7 +18,6 @@ import { testExercises } from "../fixtures/exercise.fixture.ts";
 import "../setup.ts";
 
 // Disable authentication for these tests
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -36,10 +36,23 @@ describe("Exercise API", () => {
     });
 
 
+    it("paginates the complete catalog and combines aliases with equipment", async () => {
+        await Exercise.deleteMany({});
+        await Exercise.insertMany(exerciseSeed);
+        const agent = client(app);
+        const first = (await agent.get("/api/exercises").expect(200)).body;
+        const second = (await agent.get("/api/exercises?page=2").expect(200)).body;
+        expect(first.pagination.total).toBe(288);
+        expect(first.data.length).toBe(200);
+        expect(new Set([...first.data, ...second.data].map(x => x.slug)).size).toBe(288);
+        const found = (await agent.get("/api/exercises").query({ search: "rdl smith", equipment: "Smith Machine" }).expect(200)).body;
+        expect(found.data.map((x: { slug: string }) => x.slug)).toEqual(["smith-machine-romanian-deadlift"]);
+    });
+
     // Get all exercises
     it("should return all exercises", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises");
 
         expect(response.status).toBe(200);
@@ -52,7 +65,7 @@ describe("Exercise API", () => {
     // Search exercises
     it("should search exercises by name", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises")
             .query({ search: "BENCH" });
 
@@ -65,7 +78,7 @@ describe("Exercise API", () => {
     // Filter primary muscles
     it("should filter exercises by primary muscle", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises")
             .query({ muscleGroup: "Chest" });
 
@@ -78,7 +91,7 @@ describe("Exercise API", () => {
     // Filter secondary muscles
     it("should filter exercises by secondary muscle", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises")
             .query({ muscleGroup: "Triceps" });
 
@@ -91,7 +104,7 @@ describe("Exercise API", () => {
     // Filter equipment
     it("should filter exercises by equipment", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises")
             .query({ equipment: "Dumbbell" });
 
@@ -107,7 +120,7 @@ describe("Exercise API", () => {
     // Multiple filters
     it("should support multiple filters", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises")
             .query({
                 muscleGroup: "Chest",
@@ -126,7 +139,7 @@ describe("Exercise API", () => {
     // Get individual exercise
     it("should return an exercise by slug", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises/barbell-bench-press");
 
         expect(response.status).toBe(200);
@@ -143,7 +156,7 @@ describe("Exercise API", () => {
     // Exercise not found
     it("should return 404 for an unknown exercise", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises/unknown-exercise");
 
         expect(response.status).toBe(404);
@@ -155,7 +168,7 @@ describe("Exercise API", () => {
     // Invalid filters
     it("should reject invalid exercise filters", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises")
             .query({ muscleGroup: "Invalid" });
 
@@ -168,7 +181,7 @@ describe("Exercise API", () => {
     // Search with special characters
     it("should safely handle regex special characters", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/exercises")
             .query({ search: "[" });
 

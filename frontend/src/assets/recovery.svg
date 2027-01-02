@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220">
+<defs><linearGradient id="moon" x2="1" y2="1"><stop stop-color="#dcf6ff"/><stop offset="1" stop-color="#5ca1d3"/></linearGradient></defs>
+<circle cx="110" cy="110" r="90" fill="none" stroke="#7eb4ea" stroke-opacity=".15"/>
+<path fill="url(#moon)" d="M124 41a69 69 0 1 0 52 107 65 65 0 0 1-52-107"/>
+<path fill="#d9effe" d="m155 61 5 16 16 5-16 5-5 16-5-16-16-5 16-5zm-34 39 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+</svg>

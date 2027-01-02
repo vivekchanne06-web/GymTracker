@@ -8,7 +8,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -30,7 +30,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -71,9 +70,9 @@ describe("Cardio API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/start")
             .send({});
 
@@ -94,7 +93,7 @@ describe("Cardio API", () => {
     // Helper to add valid cardio
     const addTestCardio = async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post(cardioPath)
             .send(validCardio);
 
@@ -103,6 +102,24 @@ describe("Cardio API", () => {
         return response.body.data;
 
     };
+
+    it("records optional reported calories and retains existing cardio metrics on edits", async () => {
+        const api = client(app);
+        await api.post(cardioPath).send({ ...validCardio, calorieSource: "equipment" }).expect(400);
+        await api.post(cardioPath).send({ ...validCardio, calories: -1 }).expect(400);
+        await api.post(cardioPath).send({ ...validCardio, calories: 20, calorieSource: "derived" }).expect(400);
+
+        const added = await api.post(cardioPath).send({
+            ...validCardio, calories: 0, calorieSource: "equipment"
+        }).expect(200);
+        expect(added.body.data.cardio[0]).toMatchObject({ ...validCardio, calories: 0, calorieSource: "equipment" });
+        const updated = await api.patch(`${cardioPath}/0`)
+            .send({ calories: 28, calorieSource: "user" }).expect(200);
+        expect(updated.body.data.cardio[0]).toMatchObject({ ...validCardio, calories: 28, calorieSource: "user" });
+        const cleared = await api.patch(`${cardioPath}/0`)
+            .send({ calories: null, calorieSource: null }).expect(200);
+        expect(cleared.body.data.cardio[0]).toEqual(validCardio);
+    });
 
 
     // ==========================================
@@ -133,7 +150,7 @@ describe("Cardio API", () => {
 
         await addTestCardio();
 
-        const response = await request(app)
+        const response = await client(app)
             .post(cardioPath)
             .send({
                 type: CardioType.CYCLING,
@@ -164,7 +181,7 @@ describe("Cardio API", () => {
 
         await addTestCardio();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${cardioPath}/0`)
             .send({
                 durationMinutes: 20
@@ -182,7 +199,7 @@ describe("Cardio API", () => {
 
         await addTestCardio();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${cardioPath}/0`)
             .send({
                 speed: 8
@@ -207,7 +224,7 @@ describe("Cardio API", () => {
 
         await addTestCardio();
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${cardioPath}/0`);
 
         expect(response.status).toBe(200);
@@ -228,7 +245,7 @@ describe("Cardio API", () => {
 
         await addTestCardio();
 
-        const second = await request(app)
+        const second = await client(app)
             .post(cardioPath)
             .send({
                 type: CardioType.CYCLING,
@@ -238,7 +255,7 @@ describe("Cardio API", () => {
 
         expect(second.status).toBe(200);
 
-        const third = await request(app)
+        const third = await client(app)
             .post(cardioPath)
             .send({
                 type: CardioType.WALKING,
@@ -249,7 +266,7 @@ describe("Cardio API", () => {
         expect(third.status).toBe(200);
 
         // Remove the middle cardio session
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${cardioPath}/1`);
 
         expect(response.status).toBe(200);
@@ -298,7 +315,7 @@ describe("Cardio API", () => {
         }
     ])("should reject $name", async ({ body }) => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post(cardioPath)
             .send({
                 ...validCardio,
@@ -326,7 +343,7 @@ describe("Cardio API", () => {
 
         await addTestCardio();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${cardioPath}/0`)
             .send({
                 durationMinutes: -10
@@ -352,7 +369,7 @@ describe("Cardio API", () => {
 
         await addTestCardio();
 
-        const response = await request(app)
+        const response = await client(app)
             .patch(`${cardioPath}/100`)
             .send({
                 durationMinutes: 20
@@ -368,7 +385,7 @@ describe("Cardio API", () => {
 
         await addTestCardio();
 
-        const response = await request(app)
+        const response = await client(app)
             .delete(`${cardioPath}/100`);
 
         expect([400, 404]).toContain(response.status);
@@ -383,13 +400,13 @@ describe("Cardio API", () => {
 
     it("should reject adding cardio to a cancelled workout", async () => {
 
-        const cancelled = await request(app)
+        const cancelled = await client(app)
             .patch(`/api/workouts/${sessionId}/cancel`)
             .send({});
 
         expect(cancelled.status).toBe(200);
 
-        const response = await request(app)
+        const response = await client(app)
             .post(cardioPath)
             .send(validCardio);
 

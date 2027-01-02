@@ -4,6 +4,13 @@ import type {
 } from "express";
 
 import mongoose from "mongoose";
+import { AIConsentError } from "../services/ai/consent.policy.ts";
+import { AIProviderError } from "../services/ai/provider.ts";
+import { RecommendationValidationError } from "../services/ai/recommendation.schema.ts";
+import { RecommendationHistoryError } from "../services/ai/recommendationHistory.policy.ts";
+import { RecommendationDecisionError } from "../services/ai/recommendationDecision.policy.ts";
+import { AIContextError } from "../services/ai/workoutTarget.ts";
+import { AISafetyError } from "../services/ai/safety.policy.ts";
 
 
 // Handle routes that do not exist
@@ -32,14 +39,35 @@ export const errorHandler: ErrorRequestHandler = (
     let statusCode = 500;
     let message = "Internal server error";
 
+    if (error instanceof AIConsentError || error instanceof AISafetyError) {
+        res.status(error.status).json({ success: false, message: error.message, code: error.code });
+        return;
+    }
+
+    if (error instanceof RecommendationHistoryError || error instanceof RecommendationDecisionError ||
+        error instanceof AIContextError || error instanceof AIProviderError || error instanceof RecommendationValidationError) {
+        const statuses: Record<string, number> = {
+            INVALID_GENERATION_REQUEST: 400, INVALID_DECISION: 400, INVALID_OWNER: 400,
+            DECISION_NOT_FOUND: 404, NO_UPCOMING_WORKOUT: 409, EXERCISE_UNAVAILABLE: 409,
+            GENERATION_IN_PROGRESS: 409, REGENERATION_REQUIRED: 409, STALE_GENERATION: 409,
+            HISTORY_LIMIT: 409, CONTEXT_CHANGED: 409, DECISION_CONFLICT: 409, DECISION_CONTEXT_CHANGED: 409,
+            DECISION_LIMIT: 409, EQUIPMENT_CONFIRMATION_REQUIRED: 422, CONTEXT_TOO_LARGE: 422,
+            REQUEST_BUDGET_EXCEEDED: 422, COMPLETION_LIMIT_REACHED: 422, USAGE_BUDGET_EXCEEDED: 422,
+            RATE_LIMITED: 429, TIMEOUT: 504, INVALID_RESPONSE: 502, INVALID_REQUEST: 502,
+        };
+        res.status(statuses[error.code] ?? (error instanceof RecommendationValidationError ? 502 : 503)).json({
+            success: false, code: error.code, message: error.message,
+            ...(error instanceof RecommendationHistoryError && error.progress ? { progress: error.progress } : {}),
+        });
+        return;
+    }
+
     // Mongoose schema validation error
     if (error instanceof mongoose.Error.ValidationError) {
 
         statusCode = 400;
 
-        message = Object.values(error.errors)
-            .map(item => item.message)
-            .join(", ");
+        message = "Invalid request data";
 
     }
 
@@ -79,15 +107,28 @@ export const errorHandler: ErrorRequestHandler = (
 
     }
 
+    else if (error?.type === "entity.too.large") {
+        statusCode = 413;
+        message = "Request body too large";
+    }
+
+    else if (error?.type === "encoding.unsupported" || error?.type === "charset.unsupported") {
+        statusCode = 415;
+        message = "Unsupported request encoding";
+    }
+
     // Handle existing service errors
     else if (error instanceof Error) {
 
         const notFoundErrors = [
+            "Session not found",
             "Workout session not found",
+            "Workout plan not found",
             "Exercise not found",
             "Set not found",
             "Cardio session not found",
-            "Body measurement not found"
+            "Body measurement not found",
+            "Workout template not found",
         ];
 
         const conflictErrors = [
@@ -96,13 +137,29 @@ export const errorHandler: ErrorRequestHandler = (
             "Today's workout is already completed",
             "Today's workout is already skipped",
             "Only active workouts can be modified",
+            "Resume the workout before modifying it",
+            "Workout is already paused",
+            "Workout is not paused",
+            "Workout version conflict",
+            "Workout start request key was reused with different options",
+            "Workout set request key was reused with different options",
+            "Workout set request limit reached",
+            "Workout storage limit reached",
             "Complete or cancel your active workout first",
             "Exercise is skipped",
             "Cannot remove an exercise with completed sets",
-            "Workout is not completed"
+            "Workout is not completed",
+            "Workout feedback is unavailable for this status",
+            "Workout plan version conflict",
+            "No scheduled workout today",
+            "Workout already rescheduled",
         ];
 
-        if (notFoundErrors.includes(error.message)) {
+        if (error.message === "Sign in again before deleting your account" ||
+            error.message === "Account is not active") {
+            statusCode = 403;
+            message = error.message;
+        } else if (notFoundErrors.includes(error.message)) {
 
             statusCode = 404;
             message = error.message;
@@ -130,7 +187,7 @@ export const errorHandler: ErrorRequestHandler = (
 
     // Log unexpected server errors
     if (statusCode === 500) {
-        console.error(error);
+        console.error("Unexpected API error", req.method);
     }
 
     // Send consistent error response

@@ -1,30 +1,44 @@
-import type {
-    TrackingType
-} from "./exercise.types";
+import type { TrackingType } from "./exercise.types";
 
-import type {
-    WorkoutSplit,
-    CardioType,
-    CardioIntensity
-} from "./workoutPlan.types";
-
+import type { WorkoutSplit, CardioType, CardioIntensity } from "./workoutPlan.types";
 
 // ==================== WORKOUT STATUS ====================
 
 export const WorkoutStatus = {
+    PARTIAL: "Partially Completed",
     IN_PROGRESS: "In Progress",
     COMPLETED: "Completed",
     CANCELLED: "Cancelled",
-    SKIPPED: "Skipped"
+    SKIPPED: "Skipped",
 } as const;
 
-export type WorkoutStatus =
-    typeof WorkoutStatus[keyof typeof WorkoutStatus];
-
+export type WorkoutStatus = (typeof WorkoutStatus)[keyof typeof WorkoutStatus];
 
 // ==================== WORKOUT SET ====================
 
 export interface IWorkoutSet {
+    status?: string;
+    setId?: string;
+    setType?: string;
+    loadUnit?: string;
+    loadBasis?: string;
+    implementCount?: number;
+    equipmentWeight?: number;
+    band?: string;
+    isWarmup?: boolean;
+    rpe?: number;
+    rir?: number;
+    actualRestSeconds?: number;
+    notes?: string;
+    distance?: number;
+    resistance?: number;
+    speed?: number;
+    incline?: number;
+    additionalWeight?: number;
+    assistanceWeight?: number;
+    assistanceLevel?: number;
+    left?: { reps?: number; durationSeconds?: number };
+    right?: { reps?: number; durationSeconds?: number };
     setNumber: number;
 
     weight?: number;
@@ -34,10 +48,17 @@ export interface IWorkoutSet {
     completed: boolean;
 }
 
-
 // ==================== SESSION EXERCISE ====================
 
 export interface IWorkoutSessionExercise {
+    exerciseName?: string;
+    equipment?: string;
+    equipmentContextId?: string;
+    exerciseType?: string;
+    primaryMuscles?: string[];
+    plannedRestSeconds?: number;
+    exerciseId?: string;
+    plannedSlotIndex?: number;
     exerciseSlug: string;
     slotName?: string;
 
@@ -49,7 +70,6 @@ export interface IWorkoutSessionExercise {
     skipped: boolean;
     notes?: string;
 }
-
 
 // ==================== CARDIO SESSION ====================
 
@@ -67,10 +87,16 @@ export interface ICardioSession {
     notes?: string;
 }
 
-
 // ==================== WORKOUT SESSION ====================
 
 export interface IWorkoutSession {
+    scheduledDate?:string;
+    restTimer?: { endsAt: string; plannedRestSeconds: number };
+    pausedAt?: string;
+    pausedDurationMs?: number;
+    planName?: string;
+    aiRecommendationLink?: { historyId: string };
+    planSnapshot?: { day: import("./workoutPlan.types").IWorkoutPlan };
     _id: string;
 
     workoutPlanId: string;
@@ -95,30 +121,27 @@ export interface IWorkoutSession {
     __v: number;
 }
 
-
 // ==================== SKIP WORKOUT REQUEST ====================
 
 export interface SkipWorkoutInput {
     reason?: string;
 }
 
-
 // ==================== FINISH WORKOUT REQUEST ====================
 
 export interface FinishWorkoutInput {
+    outcome?: "completed" | "partial";
     notes?: string;
 }
 
-
 // ==================== UPDATE SET REQUEST ====================
 
-export interface UpdateWorkoutSetInput {
+export interface UpdateWorkoutSetInput extends Partial<IWorkoutSet> {
     weight?: number;
     reps?: number;
     durationSeconds?: number;
     completed?: boolean;
 }
-
 
 // ==================== ADD EXERCISE REQUEST ====================
 
@@ -129,13 +152,12 @@ export interface AddExerciseInput {
     perSide?: boolean;
 }
 
-
 // ==================== REPLACE EXERCISE REQUEST ====================
 
 export interface ReplaceExerciseInput {
+    substitution?: boolean;
     newExerciseSlug: string;
 }
-
 
 // ==================== REORDER EXERCISES REQUEST ====================
 
@@ -144,11 +166,9 @@ export interface ReorderExercisesInput {
     toIndex: number;
 }
 
-
 // ==================== ADD CARDIO REQUEST ====================
 
 export type AddCardioInput = ICardioSession;
-
 
 // ==================== UPDATE CARDIO REQUEST ====================
 

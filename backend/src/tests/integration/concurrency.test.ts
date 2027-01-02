@@ -9,7 +9,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId } from "../fixtures/session.fixture.ts";
 import mongoose from "mongoose";
 
 import Exercise from "../../models/exercise.model.ts";
@@ -31,7 +31,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -67,7 +66,7 @@ describe("Workout Concurrency", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
     });
 
@@ -80,7 +79,7 @@ describe("Workout Concurrency", () => {
     // Helper to start a workout
     const startWorkout = async (): Promise<string> => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/start")
             .send({});
 
@@ -103,7 +102,7 @@ describe("Workout Concurrency", () => {
 
             Array.from(
                 { length: 10 },
-                () => request(app)
+                () => client(app)
                     .post("/api/workouts/start")
                     .send({})
             )
@@ -167,6 +166,7 @@ describe("Workout Concurrency", () => {
         await expect(
 
             WorkoutSession.create({
+                userId,
                 workoutPlanId: existingSession.workoutPlanId,
                 split: existingSession.split,
                 day: existingSession.day,
@@ -219,7 +219,7 @@ describe("Workout Concurrency", () => {
 
             updateData.map(({ setNumber, weight }) =>
 
-                request(app)
+                client(app)
                     .patch(
                         `/api/workouts/${sessionId}/exercises/0/sets/${setNumber}`
                     )

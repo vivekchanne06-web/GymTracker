@@ -8,7 +8,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId, restOnSunday } from "../fixtures/session.fixture.ts";
 
 import Exercise from "../../models/exercise.model.ts";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
@@ -35,7 +35,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -60,7 +59,7 @@ describe("Dashboard API", () => {
 
         await Exercise.insertMany(testWorkoutExercises);
 
-        await WorkoutPlan.insertMany(testWorkoutPlans);
+        await WorkoutPlan.insertMany(testWorkoutPlans.map(plan => ({ ...plan, userId })));
 
     });
 
@@ -73,7 +72,7 @@ describe("Dashboard API", () => {
     // Helper to retrieve dashboard
     const getDashboard = async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get("/api/dashboard");
 
         expect(response.status).toBe(200);
@@ -87,7 +86,7 @@ describe("Dashboard API", () => {
     // Helper to start workout
     const startWorkout = async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/start")
             .send({});
 
@@ -176,7 +175,7 @@ describe("Dashboard API", () => {
 
         const session = await startWorkout();
 
-        const updated = await request(app)
+        const updated = await client(app)
             .patch(
                 `/api/workouts/${session._id}/exercises/0/sets/1`
             )
@@ -189,7 +188,7 @@ describe("Dashboard API", () => {
         expect(updated.status).toBe(200);
 
 
-        const finished = await request(app)
+        const finished = await client(app)
             .patch(`/api/workouts/${session._id}/finish`)
             .send({});
 
@@ -229,7 +228,7 @@ describe("Dashboard API", () => {
 
     it("should update dashboard after skipping a workout", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .post("/api/workouts/skip")
             .send({
                 reason: "Personal commitment"
@@ -261,6 +260,7 @@ describe("Dashboard API", () => {
     // ==========================================
 
     it("should disable workout actions on Sunday", async () => {
+        await restOnSunday();
 
         vi.setSystemTime(
             new Date("2026-12-13T06:00:00Z")
@@ -285,6 +285,7 @@ describe("Dashboard API", () => {
     it("should include profile and body analytics", async () => {
 
         await Profile.create({
+            userId,
             name: "Test User",
             dateOfBirth: new Date("2000-01-15"),
             gender: Gender.MALE,
@@ -298,12 +299,14 @@ describe("Dashboard API", () => {
 
         await BodyMeasurement.insertMany([
             {
+                userId,
                 date: new Date("2026-12-01"),
                 weight: 75,
                 waist: 32,
                 bodyFatPercentage: 21
             },
             {
+                userId,
                 date: new Date("2026-12-08"),
                 weight: 74,
                 waist: 31,

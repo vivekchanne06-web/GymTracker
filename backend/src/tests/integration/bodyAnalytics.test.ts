@@ -6,7 +6,7 @@ import {
     vi
 } from "vitest";
 
-import request from "supertest";
+import { client, userId } from "../fixtures/session.fixture.ts";
 
 import Profile from "../../models/profile.model.ts";
 import BodyMeasurement from "../../models/bodyMeasurement.model.ts";
@@ -19,7 +19,6 @@ import {
 import "../setup.ts";
 
 
-vi.stubEnv("GYM_AUTH_DISABLED", "true");
 
 const { default: app } = await import("../../app.ts");
 
@@ -35,6 +34,7 @@ afterAll(() => {
 const createTestProfile = async () => {
 
     return Profile.create({
+        userId,
         name: "Test User",
         dateOfBirth: new Date("2000-01-15"),
         gender: Gender.MALE,
@@ -49,6 +49,7 @@ const createTestProfile = async () => {
 
 
 const startingMeasurement = {
+    userId,
     date: new Date("2026-12-01"),
     weight: 75,
     waist: 32,
@@ -58,6 +59,7 @@ const startingMeasurement = {
 
 
 const latestMeasurement = {
+    userId,
     date: new Date("2026-12-08"),
     weight: 74,
     waist: 31,
@@ -85,7 +87,7 @@ describe("Body Analytics API", () => {
 
     it("should return null composition when no data exists", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(compositionPath);
 
         expect(response.status).toBe(200);
@@ -99,7 +101,7 @@ describe("Body Analytics API", () => {
 
         await createTestProfile();
 
-        const response = await request(app)
+        const response = await client(app)
             .get(compositionPath);
 
         expect(response.status).toBe(200);
@@ -112,7 +114,7 @@ describe("Body Analytics API", () => {
 
         await BodyMeasurement.create(latestMeasurement);
 
-        const response = await request(app)
+        const response = await client(app)
             .get(compositionPath);
 
         expect(response.status).toBe(200);
@@ -134,7 +136,7 @@ describe("Body Analytics API", () => {
         // Insert an older measurement afterwards
         await BodyMeasurement.create(startingMeasurement);
 
-        const response = await request(app)
+        const response = await client(app)
             .get(compositionPath);
 
         expect(response.status).toBe(200);
@@ -169,13 +171,14 @@ describe("Body Analytics API", () => {
         await createTestProfile();
 
         await BodyMeasurement.create({
+            userId,
             date: new Date("2026-12-01"),
             weight: 75,
             waist: 32,
             neck: 14
         });
 
-        const response = await request(app)
+        const response = await client(app)
             .get(compositionPath);
 
         expect(response.status).toBe(200);
@@ -201,11 +204,12 @@ describe("Body Analytics API", () => {
         await createTestProfile();
 
         await BodyMeasurement.create({
+            userId,
             date: new Date("2026-12-01"),
             weight: 75
         });
 
-        const response = await request(app)
+        const response = await client(app)
             .get(compositionPath);
 
         expect(response.status).toBe(200);
@@ -227,7 +231,7 @@ describe("Body Analytics API", () => {
 
     it("should return null when no measurement progress exists", async () => {
 
-        const response = await request(app)
+        const response = await client(app)
             .get(progressPath);
 
         expect(response.status).toBe(200);
@@ -249,7 +253,7 @@ describe("Body Analytics API", () => {
             latestMeasurement
         ]);
 
-        const response = await request(app)
+        const response = await client(app)
             .get(progressPath);
 
         expect(response.status).toBe(200);
@@ -299,7 +303,7 @@ describe("Body Analytics API", () => {
             }
         ]);
 
-        const response = await request(app)
+        const response = await client(app)
             .get(progressPath);
 
         expect(response.status).toBe(200);
@@ -312,4 +316,25 @@ describe("Body Analytics API", () => {
 
     });
 
+});
+it("preserves sparse observations, unit meaning and paged measurement history", async()=>{
+    const api=client(app);
+    await api.post("/api/body-measurements").send({date:"2026-01-01",weight:70}).expect(201);
+    await api.post("/api/body-measurements").send({date:"2026-01-03",waist:30}).expect(201);
+    await api.post("/api/body-measurements").send({date:"2026-01-04",arms:12,bodyFatPercentage:16}).expect(201);
+    await api.post("/api/body-measurements").send({date:"2026-01-05",waist:29}).expect(201);
+    const result=(await api.get("/api/body-analytics/progress").expect(200)).body.data;
+    expect(result.weight).toMatchObject({current:70,lost:null});
+    expect(result.waist).toMatchObject({previous:{value:30},current:29,displayValue:73.66,movingAverage:29.5});
+    expect(result.metrics.arms.current).toBe(12);
+    expect(result.metrics.hip.latest).toBeNull();
+    const first=(await api.get("/api/body-measurements?limit=1").expect(200)).body;
+    expect(first.data[0].waist).toBe(29);
+    const second=await api.get("/api/body-measurements").query({limit:"1",cursor:first.nextCursor}).expect(200);
+    expect(second.body.data[0].arms).toBe(12);
+    await api.patch("/api/preferences").send({units:"imperial"}).expect(200);
+    const part=(await api.get("/api/body-analytics/progress?from=2026-01-01&to=2026-01-03").expect(200)).body.data;
+    expect(part.weight.displayUnit).toBe("lb");
+    expect(part.waist.current).toBe(30);
+    await api.post("/api/body-measurements").send({notes:"only"}).expect(400);
 });

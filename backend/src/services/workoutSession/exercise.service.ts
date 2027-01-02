@@ -1,305 +1,187 @@
-import Exercise from "../../models/exercise.model.ts";
+import { Types } from "mongoose";
 import WorkoutPlan from "../../models/workoutPlan.model.ts";
-
-import type {
-    IWorkoutSessionExercise
-} from "../../types/workoutSession.types.ts";
-
 import {
-    getEditableSession,
-    getSessionExercise,
-    MAX_SETS_PER_EXERCISE
+    WorkoutSetStatus, WorkoutSetType, type IWorkoutSessionExercise, type IWorkoutSet
+} from "../../types/workoutSession.types.ts";
+import { getExerciseBySlug } from "../exercise.service.ts";
+import { getPreferences } from "../profile.service.ts";
+import {
+    assertWorkoutVersion, createWorkoutSet, getEditableSession, getSessionExercise,
+    getSessionExerciseIndex, MAX_EXERCISES_PER_WORKOUT, MAX_SETS_PER_EXERCISE
 } from "./session.helpers.ts";
 
+async function editable(userId: string, sessionId: string, version?: number) {
+    const session = await getEditableSession(userId, sessionId);
+    assertWorkoutVersion(session, version);
+    return session;
+}
 
-// Replace exercise
-export const replaceExercise = async (
-    sessionId: string,
-    exerciseIndex: number,
-    newExerciseSlug: string
-) => {
-    const session = await getEditableSession(sessionId);
+async function saveExercises(session: Awaited<ReturnType<typeof editable>>) {
+    session.markModified("exercises");
+    await session.save();
+    return session.toObject();
+}
 
-    const currentExercise = getSessionExercise(
-        session.exercises,
-        exerciseIndex
-    );
+export async function setEquipmentContext(userId:string,id:string,ref:string,body:{version?:number;equipmentContextId?:string}) {
+    const context = body?.equipmentContextId;
+    if (!Number.isSafeInteger(body?.version) || typeof context !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(context))
+        throw new Error("Invalid equipment context");
+    const session = await editable(userId,id,body.version);
+    const exercise = getSessionExercise(session.exercises,ref);
+    if (exercise.sets.some(recorded)) throw new Error("Invalid equipment change after logging");
+    exercise.equipmentContextId=context;
+    return saveExercises(session);
+}
 
-    const slug = newExerciseSlug.trim().toLowerCase();
+function recorded(set: IWorkoutSet) {
+    return set.completed || set.status === WorkoutSetStatus.INCOMPLETE || set.status === WorkoutSetStatus.SKIPPED;
+}
 
-    if (currentExercise.exerciseSlug === slug) {
-        return session.toObject();
-    }
+export async function replaceExercise(
+    userId: string, sessionId: string, reference: string, newExerciseSlug: string,
+    options: { substitution?: boolean; reason?: string; version?: number } = {}
+) {
+    const session = await editable(userId, sessionId, options.version);
+    const index = getSessionExerciseIndex(session.exercises, reference);
+    const current = getSessionExercise(session.exercises, index);
+    const slug = newExerciseSlug.toLowerCase();
+    if (current.exerciseSlug === slug) return session.toObject();
 
-    const plan = await WorkoutPlan.findById(
-        session.workoutPlanId
-    ).lean();
-
-    if (!plan) {
-        throw new Error("Workout plan not found");
-    }
-
-    const slot = plan.exercises.find(
-        item => item.name === currentExercise.slotName
-    );
-
-    if (!slot) {
-        throw new Error("Exercise slot not found");
-    }
-
-    const selectedOption = slot.options.find(
-        option => option.exerciseSlug === slug
-    );
-
-    if (!selectedOption) {
+    const snapshot = session.planSnapshot;
+    const plan = snapshot?.day ?? (current.slotName && session.workoutPlanId
+        ? await WorkoutPlan.findOne({ _id: session.workoutPlanId, userId, schemaVersion: { $ne: 2 } }).lean()
+        : null);
+    const slot = current.plannedSlotIndex !== undefined
+        ? plan?.exercises[current.plannedSlotIndex]
+        : plan?.exercises.find(item => item.name === current.slotName);
+    const selected = slot?.options.find(option => option.exerciseSlug === slug);
+    if (!selected && !options.substitution) {
+        if (!plan) throw new Error("Workout plan not found");
+        if (!slot) throw new Error("Exercise slot not found");
         throw new Error("Invalid exercise alternative");
     }
 
-    const newExercise = await Exercise.findOne({
-        slug
-    }).lean();
+    const saved = selected && snapshot?.exerciseMetadata.find(exercise => exercise.exerciseSlug === slug);
+    const catalog = saved ? null : await getExerciseBySlug(userId, slug, Boolean(selected));
+    if (!saved && !catalog) throw new Error("Exercise not found");
 
-    if (!newExercise) {
-        throw new Error("Replacement exercise not found");
-    }
-
-    const completedSets = currentExercise.sets.filter(
-        set => set.completed
-    );
-
-    const remainingSets = currentExercise.sets.filter(
-        set => !set.completed
-    ).length;
-
-    if (remainingSets === 0) {
-        throw new Error("Add an unfinished set before replacing");
+    const retained = current.sets.filter(recorded);
+    const remaining = current.sets.filter(set => !recorded(set));
+    if (!remaining.length) throw new Error("Add an unfinished set before replacing");
+    if (retained.length && session.exercises.length >= MAX_EXERCISES_PER_WORKOUT) {
+        throw new Error("Invalid workout exercise count");
     }
 
     const replacement: IWorkoutSessionExercise = {
-        exerciseSlug: newExercise.slug,
-        slotName: slot.name,
-        trackingType: newExercise.trackingType,
-        perSide: selectedOption.perSide,
+        exerciseId: new Types.ObjectId(),
+        exerciseSlug: slug,
+        exerciseName: saved?.exerciseName ?? catalog?.name,
+        trackingType: saved?.trackingType ?? catalog!.trackingType,
+        exerciseType: saved?.exerciseType ?? catalog?.exerciseType,
+        equipment: saved?.equipment ?? catalog?.equipment,
+        primaryMuscles: saved?.primaryMuscles ?? catalog?.primaryMuscles,
+        secondaryMuscles: saved?.secondaryMuscles ?? catalog?.secondaryMuscles,
+        slotName: current.slotName,
+        plannedSlotIndex: current.plannedSlotIndex,
+        plannedExerciseSlug: current.plannedExerciseSlug ?? slot?.options[0]?.exerciseSlug,
+        replacedExerciseSlug: current.exerciseSlug,
+        replacedExerciseId: current.exerciseId,
+        replacementReason: options.reason,
+        plannedRestSeconds: selected?.restSeconds ?? current.plannedRestSeconds,
+        perSide: selected?.perSide ?? catalog?.perSide ?? false,
         skipped: false,
-
-        sets: Array.from(
-            { length: remainingSets },
-            (_, index) => ({
-                setNumber: index + 1,
-                completed: false
-            })
-        )
+        sets: remaining.map((set, position) => createWorkoutSet(
+            position + 1, set.setType ?? (set.isWarmup ? WorkoutSetType.WARM_UP : WorkoutSetType.WORKING),
+            set.plannedSetNumber
+        ))
     };
 
-    if (completedSets.length > 0) {
-
-        currentExercise.sets = completedSets;
-
-        currentExercise.sets.forEach((set, index) => {
-            set.setNumber = index + 1;
-        });
-
-        session.exercises.splice(
-            exerciseIndex + 1,
-            0,
-            replacement
-        );
-
+    if (retained.length) {
+        current.sets = retained;
+        current.sets.forEach((set, position) => { set.setNumber = position + 1; });
+        session.exercises.splice(index + 1, 0, replacement);
     } else {
-
-        session.exercises.splice(
-            exerciseIndex,
-            1,
-            replacement
-        );
+        session.exercises.splice(index, 1, replacement);
     }
+    return saveExercises(session);
+}
 
-    session.markModified("exercises");
-
-    await session.save();
-
-    return session.toObject();
-};
-
-
-// Add extra exercise
-export const addExercise = async (
-    sessionId: string,
-    exerciseSlug: string,
-    sets: number = 3,
-    perSide: boolean = false
-) => {
-    const session = await getEditableSession(sessionId);
-
-    if (!Number.isInteger(sets) || sets < 1) {
-        throw new Error("Invalid number of sets");
+export async function addExercise(
+    userId: string, sessionId: string, exerciseSlug: string, sets = 3, perSide?: boolean,
+    plannedRestSeconds?: number, version?: number
+) {
+    const session = await editable(userId, sessionId, version);
+    if (!Number.isInteger(sets) || sets < 1 || sets > MAX_SETS_PER_EXERCISE) {
+        throw new Error(`Invalid number of sets. Allowed range: 1-${MAX_SETS_PER_EXERCISE}`);
     }
+    if (session.exercises.length >= MAX_EXERCISES_PER_WORKOUT) throw new Error("Invalid workout exercise count");
+    const exercise = await getExerciseBySlug(userId, exerciseSlug);
+    if (!exercise) throw new Error("Exercise not found");
 
-    const exercise = await Exercise.findOne({
-        slug: exerciseSlug.trim().toLowerCase()
-    }).lean();
-
-    if (!exercise) {
-        throw new Error("Exercise not found");
-    }
-    if (!Number.isInteger(sets) ||
-        sets < 1 ||
-        sets > MAX_SETS_PER_EXERCISE
-    ) {
-        throw new Error(
-            `Invalid number of sets. Allowed range: 1-${MAX_SETS_PER_EXERCISE}`
-        );
-    }
-
-    const newExercise: IWorkoutSessionExercise = {
+    session.exercises.push({
+        exerciseId: new Types.ObjectId(),
         exerciseSlug: exercise.slug,
+        exerciseName: exercise.name,
         trackingType: exercise.trackingType,
-        perSide,
+        exerciseType: exercise.exerciseType,
+        equipment: exercise.equipment,
+        primaryMuscles: exercise.primaryMuscles,
+        secondaryMuscles: exercise.secondaryMuscles,
+        plannedRestSeconds: plannedRestSeconds ?? (await getPreferences(userId)).defaultRestSeconds,
+        perSide: perSide ?? exercise.perSide ?? false,
         skipped: false,
+        sets: Array.from({ length: sets }, (_, index) => createWorkoutSet(index + 1))
+    });
+    return saveExercises(session);
+}
 
-        sets: Array.from(
-            { length: sets },
-            (_, index) => ({
-                setNumber: index + 1,
-                completed: false
-            })
-        )
-    };
+export async function updateExerciseNotes(
+    userId: string, sessionId: string, reference: string, notes: string | null, version?: number
+) {
+    const session = await editable(userId, sessionId, version);
+    const exercise = getSessionExercise(session.exercises, reference);
+    exercise.notes = notes?.trim() || undefined;
+    return saveExercises(session);
+}
 
-    session.exercises.push(newExercise);
+export async function setExerciseSkipped(
+    userId: string, sessionId: string, reference: string, skipped: boolean, version?: number
+) {
+    const session = await editable(userId, sessionId, version);
+    const exercise = session.exercises[getSessionExerciseIndex(session.exercises, reference)]!;
+    if (exercise.skipped === skipped) return session.toObject();
+    exercise.skipped = skipped;
+    return saveExercises(session);
+}
 
-    session.markModified("exercises");
-
-    await session.save();
-
-    return session.toObject();
-};
-
-
-// Skip exercise
-export const skipExercise = async (
-    sessionId: string,
-    exerciseIndex: number
-) => {
-    const session = await getEditableSession(sessionId);
-
-    const exercise = getSessionExercise(
-        session.exercises,
-        exerciseIndex
-    );
-
-    exercise.skipped = true;
-
-    session.markModified("exercises");
-
-    await session.save();
-
-    return session.toObject();
-};
-
-
-// Restore skipped exercise
-export const unskipExercise = async (
-    sessionId: string,
-    exerciseIndex: number
-) => {
-    const session = await getEditableSession(sessionId);
-
-    if (!Number.isInteger(exerciseIndex) || exerciseIndex < 0) {
-        throw new Error("Invalid exercise index");
+export async function removeExercise(
+    userId: string, sessionId: string, reference: string, removePlanned = false, version?: number
+) {
+    const session = await editable(userId, sessionId, version);
+    const index = getSessionExerciseIndex(session.exercises, reference);
+    const exercise = session.exercises[index]!;
+    if (exercise.slotName && !removePlanned) {
+        throw new Error("Preloaded exercises cannot be removed. Skip them instead.");
     }
-
-    const exercise = session.exercises[exerciseIndex];
-
-    if (!exercise) {
-        throw new Error("Exercise not found");
+    if (exercise.sets.some(recorded)) {
+        throw new Error("Cannot remove an exercise with completed sets");
     }
+    session.exercises.splice(index, 1);
+    return saveExercises(session);
+}
 
-    exercise.skipped = false;
-
-    session.markModified("exercises");
-
-    await session.save();
-
-    return session.toObject();
-};
-
-
-// Remove extra exercise
-export const removeExercise = async (
-    sessionId: string,
-    exerciseIndex: number
-) => {
-    const session = await getEditableSession(sessionId);
-
-    if (!Number.isInteger(exerciseIndex) || exerciseIndex < 0) {
-        throw new Error("Invalid exercise index");
-    }
-
-    const exercise = session.exercises[exerciseIndex];
-
-    if (!exercise) {
-        throw new Error("Exercise not found");
-    }
-
-    if (exercise.slotName) {
-        throw new Error(
-            "Preloaded exercises cannot be removed. Skip them instead."
-        );
-    }
-
-    if (exercise.sets.some(set => set.completed)) {
-        throw new Error(
-            "Cannot remove an exercise with completed sets"
-        );
-    }
-
-    session.exercises.splice(exerciseIndex, 1);
-
-    session.markModified("exercises");
-
-    await session.save();
-
-    return session.toObject();
-};
-
-
-// Reorder exercises
-export const reorderExercises = async (
-    sessionId: string,
-    fromIndex: number,
-    toIndex: number
-) => {
-    const session = await getEditableSession(sessionId);
-
+export async function reorderExercises(
+    userId: string, sessionId: string, fromIndex: number, toIndex: number, version?: number
+) {
+    const session = await editable(userId, sessionId, version);
     const exercises = session.exercises;
-
-    if (
-        !Number.isInteger(fromIndex) ||
-        !Number.isInteger(toIndex) ||
-        fromIndex < 0 ||
-        toIndex < 0 ||
-        fromIndex >= exercises.length ||
-        toIndex >= exercises.length
-    ) {
+    if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) ||
+        fromIndex < 0 || toIndex < 0 || fromIndex >= exercises.length || toIndex >= exercises.length) {
         throw new Error("Invalid exercise index");
     }
-
-    if (fromIndex === toIndex) {
-        return session.toObject();
-    }
+    if (fromIndex === toIndex) return session.toObject();
 
     const [exercise] = exercises.splice(fromIndex, 1);
-
-    if (!exercise) {
-        throw new Error("Exercise not found");
-    }
-
-    exercises.splice(toIndex, 0, exercise);
-
-    session.markModified("exercises");
-
-    await session.save();
-
-    return session.toObject();
-};
+    exercises.splice(toIndex, 0, exercise!);
+    return saveExercises(session);
+}
