@@ -1,6 +1,6 @@
 import { useAction, useRead, request } from "../api/client";
 import { State } from "../components/ui/Kit";
-type ConsentData = {
+export type ConsentData = {
     state: { enabled: boolean; revision: number; status: string };
     disclosure: {
         version: string;
@@ -11,18 +11,25 @@ type ConsentData = {
         dataShared: string[];
         dataExcluded: string[];
         model: string;
+        providerDataPolicyUrl: string;
     };
 };
-export default function Consent({ onChange }: { onChange?: () => void }) {
-    const q = useRead<ConsentData>("/ai/consent"),
+export default function Consent({ data, onChange, onDecline }: {
+    data?: ConsentData;
+    onChange?: () => void;
+    onDecline?: () => void;
+}) {
+    const q = useRead<ConsentData>(data ? null : "/ai/consent"),
         a = useAction();
-    if (!q.data) return <State query={q} />;
-    const { state, disclosure: d } = q.data;
+    const details = data ?? q.data;
+    if (!details) return <State query={q} />;
+    const { state, disclosure: d } = details;
     return (
         <section className="panel">
             <h2>AI personalization · {state.enabled ? "On" : "Off"}</h2>
             <p>{d.purpose}</p>
             <p>{d.processing}</p>
+            <a href={d.providerDataPolicyUrl} target="_blank" rel="noreferrer">Groq data controls</a>
             <details>
                 <summary>Data shared and excluded · {d.model}</summary>
                 <h3>Shared</h3>
@@ -53,13 +60,16 @@ export default function Consent({ onChange }: { onChange?: () => void }) {
                                       disclosureVersion: d.version,
                                   },
                         );
-                        q.reload();
+                        if (!data) q.reload();
                         onChange?.();
                     })
                 }
             >
                 {state.enabled ? "Revoke consent" : "I agree to share this data and enable AI"}
             </button>
+            {!state.enabled && onDecline && (
+                <button type="button" disabled={a.busy} onClick={onDecline}>Continue without AI</button>
+            )}
         </section>
     );
 }

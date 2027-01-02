@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="same-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · GymTracker</title>
+<style>
+:root{color-scheme:light dark;--surface:#fff;--ink:#14231e;--accent:#046347}
+@media(prefers-color-scheme:dark){:root{--surface:#101716;--ink:#edf5ef;--accent:#acf786}}
+body{background:var(--surface);color:var(--ink);font:1rem/1.5 system-ui;margin:auto;max-width:32rem;padding:24px 16px}
+h1{font-size:1.5rem;margin:16px 0 8px}p{margin:8px 0 16px}a{color:var(--accent)}
+label{display:flex;gap:8px;padding:12px 0;cursor:pointer}input{width:20px;height:20px;flex:none;margin:2px 0;accent-color:var(--accent)}
+fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:700}
+button{font:inherit;font-weight:700;color:var(--surface);background:var(--accent);padding:12px;border:0;border-radius:8px;width:100%;margin:16px 0;cursor:pointer}
+.teen,.young,.adult{display:none}
+label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+form:has(#teen:checked) .teen,form:has(#young:checked) .young,form:has(#adult:checked) .adult{display:block}
+</style>
+</head>
+<body><main>
+<a href="/">GymTracker</a>
+<h1>Continue to your journal</h1>
+<p>For residents of India. AI sharing is optional and requires separate permission.</p>
+<form action="/api/v1/auth/google" method="post">
+<fieldset>
+<legend>Choose your age group</legend>
+<label><input type="radio" id="adult" name="age" value="adult" required>18 or older</label>
+<label><input type="radio" id="teen" name="age" value="teen">16–17</label>
+<label><input type="radio" id="young" name="age" value="under16">Under 16</label>
+</fieldset>
+<div aria-live="polite">
+<p class="teen">Access for ages 16–17 is pending parent verification and legal review. You cannot sign in yet. No details have been sent to Google.</p>
+<p class="young">GymTracker is unavailable to people under 16.</p>
+</div>
+<div class="adult">
+<label><input required type="checkbox" name="resident" value="yes">I live in India.</label>
+<label><input required type="checkbox" name="terms" value="india-public-v1"><span>I accept the <a href="/privacy.html#terms" target="_blank" rel="noreferrer">terms of use</a>.</span></label>
+<label><input required type="checkbox" name="privacy" value="india-public-v1"><span>I consent to the account, eligibility and training journal processing described in the <a href="/privacy.html#privacy" target="_blank" rel="noreferrer">privacy notice</a>.</span></label>
+<button type="submit">Continue with Google</button>
+</div>
+</form>
+<a href="/privacy.html">Privacy, fitness guidance and terms</a>
+</main></body></html>

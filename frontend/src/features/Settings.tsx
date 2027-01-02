@@ -152,7 +152,7 @@ export default function Settings() {
             </details>
             <h2>Account and data</h2>
             <a className="panel" href="/privacy.html" target="_blank" rel="noreferrer">
-                Privacy, storage and terms (draft)
+                Privacy, storage and terms
             </a>
             <details className="panel" onToggle={(e) => toggle(e.currentTarget.open)}>
                 <summary>Signed-in devices</summary>
@@ -217,6 +217,7 @@ export default function Settings() {
             </details>
             <details className="panel">
                 <summary>Delete account</summary>
+                <p>Sync and export first. Deletion is permanent. Clear local copies on other devices separately.</p>
                 <form
                     className="fields"
                     onSubmit={(e) => {

@@ -16,7 +16,7 @@ The Blueprint declares 15 variables. Six have preset values and nine require a v
 | NODE_ENV | production |
 | SERVE_FRONTEND | true |
 | VITE_API_BASE_URL | /api |
-| VITE_TESTER_BUILD | true |
+| REGISTRATION_MODE | closed by default |
 | APPROVED_NOTICE | closed until notice approval |
 | MONGO_URI | Authenticated TLS MongoDB SRV URI with path /Gym_Tracker on the approved V2 cluster. Legacy paths /gymtracker_v2_dev and /gymtracker_v2_prod remain supported |
 | INITIALIZE_EMPTY_DB | no for an existing database. See first startup below |
@@ -25,7 +25,7 @@ The Blueprint declares 15 variables. Six have preset values and nine require a v
 | GOOGLE_CALLBACK_URL | Exact HTTPS origin plus /api/v1/auth/google/callback |
 | FRONTEND_URL | Assigned HTTPS origin without a trailing slash |
 | FRONTEND_ORIGINS | Same single HTTPS origin |
-| TESTER_EMAILS | Private comma-separated list of exact verified emails |
+| TESTER_EMAILS | Only for invite mode. Private comma-separated list of verified emails |
 | GROQ_API_KEY | Private provider credential for optional AI |
 
 ### First startup
@@ -34,10 +34,28 @@ Restrict database access to the intended V2 service. Verify the database host, n
 
 Register the exact origin and redirect URI with [Google](https://developers.google.com/identity/protocols/oauth2/web-server) and add approved test accounts. On the free Render web service, omit `TRUSTED_PROXY_IP`. The backend trusts one hop only when Render identifies a web service and its assigned onrender.com URL matches the configured HTTPS origin. Before changing plan or network topology, review direct access and set a verified ingress IP if there are other paths. Other hosts require a verified `TRUSTED_PROXY_IP`.
 
-Before enabling testers, confirm HTTPS forwarding, CORS, cookie flags and cross-origin rejection. Check that the rightmost forwarded address distinguishes clients and that supplied forwarding headers cannot override it. Keep registration closed until operator and legal approval. Only then set `APPROVED_NOTICE=india-test-v1` for the private tester list. Update the server, consent form and approval setting together for future notice versions.
+Before enabling testers, confirm HTTPS forwarding, CORS, cookie flags and cross-origin rejection. Check that the rightmost forwarded address distinguishes clients and that supplied forwarding headers cannot override it.
+
+### Registration and rollback
+
+Keep `REGISTRATION_MODE=closed` and `APPROVED_NOTICE=closed` until the release owner authorizes a change. Missing or unknown settings block production sign-in, including existing sessions. Local development with no release settings keeps its local Google flow. The old frontend tester flag is unnecessary.
+
+| Mode | Required notice | Who can sign in |
+| --- | --- | --- |
+| closed | closed | Nobody |
+| invite | india-public-v1 | Verified addresses on TESTER_EMAILS only |
+| public | india-public-v1 | Eligible adult residents of India with verified Google accounts |
+
+Use invite mode for approved live smoke tests. Public mode ignores the invitation list. A public release needs a separate owner decision after these checks pass. To close sign-in, restore both closed values and apply the configuration. Previously verified offline access can remain for up to 24 hours. This does not revoke downloaded copies.
+
+The sign-in form checks adult eligibility, Indian residency, terms and account processing separately. The age group stays on the device for blocked users. Ages 16–17 are pending parent verification and legal review. No registration setting allows minors. Update the notice version in the server, registration form, privacy page and approval setting together. Older acceptances require fresh sign-in. Preserve the existing testerNotice and testerAcceptedAt database fields.
 
 ## Release checks
 
+- [ ] Confirm the public notice, effective date, grievance process, provider locations, retention obligations and consent wording with the owner and Indian counsel. Publish only after review.
+- [ ] Verify Groq data controls, Atlas access rules and database least privilege. Confirm any temporary broad access exceptions with the owner.
+- [ ] Verify the 30-day backup rotation target, encryption, restricted access and any legally required exceptions. Restore into an isolated instance, reconcile deletions before access and record actual expiry evidence.
+- [ ] Exercise sign-in with each declaration omitted, a verified adult, a 16–17-year-old fixture and an under-16 fixture. Confirm there is no OAuth request for either blocked age group. Verify minimal onboarding, continued manual logging after declining AI, revocation and offline deletion warnings.
 - [ ] Confirm the candidate SHA, both CI workflows, region, plan, secret configuration and backup restoration.
 - [ ] Verify live Google sign-in, rejected invitations, age restrictions, account isolation and session revocation with disposable users.
 - [ ] Check the 288 exercises, plans, workout completion, history, profile exports and deletion.

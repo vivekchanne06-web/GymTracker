@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { resumePendingDeletions } from "./src/services/authUser.service.ts";
 import { prepareReleaseDatabase } from "./src/config/releaseDatabase.ts";
 
 import { ownershipReady } from "./src/migrations/ownership.ts";
@@ -43,6 +44,10 @@ const startServer = async (): Promise<void> => {
       console.warn(
         "Personal APIs unavailable until required migrations are completed",
       );
+    }
+
+    if (process.env.NODE_ENV === "production" && !app.locals.ownershipPending) {
+      await resumePendingDeletions();
     }
 
     app.listen(PORT, () => {

@@ -37,8 +37,8 @@ const profileFields = {
     name: text, gender: text, lifestyle: text, activityLevel: text, trainingExperience: text,
     trainingPreferences: text, existingRoutine: text, previousStrength: text,
     dateOfBirth: (value: unknown) => restricted() ? adult(value) : pastDate(value), trainingStartedAt: pastDate,
-    fitnessGoals: (value: unknown) => textList(value) && Array.isArray(value) && value.length > 0,
-    height: Number.isFinite, targetWeight: Number.isFinite, targetWaist: Number.isFinite,
+    fitnessGoals: textList,
+    height: (value: unknown) => value === null || Number.isFinite(value), targetWeight: Number.isFinite, targetWaist: Number.isFinite,
     trainingDaysPerWeek: Number.isInteger, availableEquipment: textList
 };
 
@@ -104,14 +104,17 @@ export const saveProfile = async (
             userId, (input as Record<string, unknown>).previousStrengthEntries, getLocalDate(timezone)
         );
     }
-    const required = ["name", "height", "dateOfBirth", "fitnessGoals"];
+    const required = ["name", "dateOfBirth"];
     if ((!section && !Object.keys(changes).length) ||
         (mode === "put" && required.some(key => !(key in changes)))) {
         throw new Error("Invalid or incomplete profile");
     }
 
+    const removeHeight = changes.height === null;
+    if (removeHeight) delete changes.height;
     const profile = await Profile.findOneAndUpdate(
         { userId }, {
+            ...(removeHeight && { $unset: { height: 1 } }),
             ...(Object.keys(changes).length && { $set: changes }),
             ...(section && { $addToSet: { setupSections: section } })
         },
@@ -125,8 +128,8 @@ export const saveProfile = async (
 
 export const completeOnboarding = async (userId: string) => {
     const profile = await Profile.findOneAndUpdate({
-        userId, name: { $exists: true, $nin: [null, ""] }, height: { $gt: 0 },
-        dateOfBirth: restricted() ? { $gte: new Date("1900-01-01"), $lt: new Date(+new Date(birthLimit()) + 86400000) } : { $lt: new Date() }, "fitnessGoals.0": { $exists: true }
+        userId, name: { $exists: true, $nin: [null, ""] },
+        dateOfBirth: restricted() ? { $gte: new Date("1900-01-01"), $lt: new Date(+new Date(birthLimit()) + 86400000) } : { $lt: new Date() }
     }, { $set: { onboardingCompleted: true } }, { returnDocument: "after" });
     if (!profile) throw new Error("Invalid or incomplete profile");
     return profile;
