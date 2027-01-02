@@ -508,7 +508,8 @@ export async function migrateWorkoutPrograms(
 
 
 export async function workoutProgramsReady() {
-    verifyDatabase();
+    // Read-only startup check. All migration writes retain the development-only guard.
+    if (process.env.NODE_ENV !== "production" || mongoose.connection.name !== "gymtracker_v2_prod") verifyDatabase();
 
     const legacyPlan = await WorkoutPlan.exists(
         legacyFilter

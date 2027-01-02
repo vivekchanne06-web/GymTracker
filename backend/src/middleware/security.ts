@@ -5,6 +5,7 @@ import User from "../models/user.model.ts";
 import { UserStatus } from "../types/user.types.ts";
 
 export const observe: RequestHandler = (req, res, next) => {
+    const started = Date.now();
     const requestId = randomUUID();
     res.set("X-Request-ID", requestId);
     res.set("X-Frame-Options", "DENY");
@@ -22,7 +23,7 @@ export const observe: RequestHandler = (req, res, next) => {
             : status < 300 && req.method === "DELETE" && path.endsWith("/account") ? "account_deleted"
             : status < 300 && /\/auth\/(logout|sessions\/)/.test(path) && req.method !== "GET" ? "session_revoked"
             : undefined;
-        if (event) console.info(JSON.stringify({ event, status, requestId, at: new Date().toISOString() }));
+        if (event) console.info(JSON.stringify({ event, status, requestId, elapsedMs: Date.now() - started, at: new Date().toISOString() }));
     });
     next();
 };

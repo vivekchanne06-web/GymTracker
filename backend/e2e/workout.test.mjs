@@ -112,6 +112,15 @@ test("production shell, private API and training journal in Chromium", { timeout
         }
         next();
     });
+    // Exercise the real browser's Origin behavior without sending credentials to Google.
+    host.get("/tester.html", (_req, res, next) => {
+        res.set("Referrer-Policy", "no-referrer");
+        next();
+    });
+    host.post("/api/v1/auth/google", express.urlencoded({ extended: false }), (req, res) => {
+        const accepted = req.get("origin") === url && req.body.eligible === "yes" && req.body.accept === "india-test-v1";
+        res.status(accepted ? 200 : 403).send(accepted ? "Tester declaration received" : "Invalid tester request");
+    });
     // Pace this combined multi-session test within the real API request window.
     let windowEnds = 0;
     host.use("/api", (req, res, next) => {
@@ -330,6 +339,15 @@ test("production shell, private API and training journal in Chromium", { timeout
     assert.equal(providerCalls, 0);
     assert.equal(await evaluate(q("a.cta") + ".getAttribute('href')"), "/api/v1/auth/google");
     assert.equal(await evaluate("fetch('/api/v1/auth/session').then(r=>r.status)"), 401);
+    await send("Page.navigate", { url: url + "/tester.html" });
+    await wait(q("input[name=eligible]"));
+    assert.equal(await evaluate("document.forms[0].checkValidity()"), false);
+    await click("input[name=eligible]");
+    await click("input[name=accept]");
+    await button("Continue with Google");
+    await has("Tester declaration received");
+    await visit("/");
+    await has("Continue with Google");
     await unlock();
     await has("About you");
     await wait(q("[name=name]") + ".value.length>0");

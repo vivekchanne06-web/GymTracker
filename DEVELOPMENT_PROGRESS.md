@@ -1,5 +1,13 @@
 # GymTracker development progress
 
+## Phase 18 — Minimal release preparation
+
+[Tester release checklist](docs/v2/18-RELEASE.md) · One free V2 service, registration closed pending notice approval and verified tester access. The previous staged rollout is superseded. Live OAuth, hosted restoration and tester smoke checks remain open. Separate authorization is required to route production traffic or enable public registration.
+
+## Phase 17E — Approved local verification and cleanup
+
+Removed 11 unused frontend modules and three starter assets after reference checks. Preserved tests, history, backups, dependencies and lockfiles. Local verification on 3368809 passed 1,488 backend tests, 681 overlapping AI checks, 19 frontend tests and the Chromium journey. All 288 names were searchable with database and simulated offline fixtures. Local record digests matched across 13 collections. Included with Phase 18 in one review branch.
+
 ## Phase 17D — engineering approved, public release blocked
 
 [Audit, issue register and rollback plan](docs/v2/17D-RELEASE-AUDIT.md) · Baseline 283706f · 78.75/100 · **NO-GO for public beta**. Local conflict recovery and retry fixes verified. Eligibility, disclosures, live Google login, physical devices and hosted operations still need sign-off. [PR 25](https://github.com/vivekchanne06-web/GymTracker/pull/25) includes the workload optimization, [policy review](docs/v2/17D-POLICY-REVIEW.md), [staging runbook](docs/v2/17D-STAGING.md) and [phone checks](docs/v2/17D-PHONE-TESTS.md). No deployment.

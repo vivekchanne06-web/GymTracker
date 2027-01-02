@@ -68,6 +68,8 @@ const userSchema = new Schema<IUser>(
         aiRecommendationConsent: {
             type: aiConsentSchema, default: undefined, select: false, validate: isStoredAIConsent,
         },
+        testerNotice: String,
+        testerAcceptedAt: Date,
         emailVerifiedAt: {
             type: Date,
             required: true

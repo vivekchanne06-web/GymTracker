@@ -90,4 +90,6 @@ Original design-roadmap numbering above is preserved for reference; use executio
 - Phase 17A — V2 product audit completed. Provisional local baseline of 57.5/100.
 - Phase 17B — [Usability and performance](../../DEVELOPMENT_PROGRESS.md#phase-17b--usability-and-performance) approved at `33db22c`. Closed for development upon successful hosted CI and synchronization of the approved changes on `develop/v2`. Provisional local rating of 73.25/100.
 - Phase 17C — [Exercise library and tracking accuracy](17C-EXERCISE-LIBRARY.md). Approved at `f627596`. Closed for development upon verified integration into `develop/v2`. Development catalog verified at 288 entries. Provisional rating 77.75/100.
-- Phase 17D — [Release readiness](17D-RELEASE-AUDIT.md). Engineering approved, 78.75/100. Pending [owner decisions](17D-POLICY-REVIEW.md), [isolated staging](17D-STAGING.md) and [device tests](17D-PHONE-TESTS.md). Public beta blocked. Phase 18 awaits separate approval.
+- Phase 17D — [Release readiness](17D-RELEASE-AUDIT.md). Engineering approved, 78.75/100. Pending [owner decisions](17D-POLICY-REVIEW.md), [isolated staging](17D-STAGING.md) and [device tests](17D-PHONE-TESTS.md). Public beta blocked.
+- Phase 17E — Local verification and cleanup approved.
+- Phase 18 — [Minimal tester release](18-RELEASE.md). One deployment phase. No public launch approval.

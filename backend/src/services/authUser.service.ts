@@ -1,3 +1,4 @@
+import { restricted, adult, invited, notice } from "../config/testers.ts";
 import DailyActivity from "../models/dailyActivity.model.ts";
 import { Entry, Usage } from "./coach/storage.ts";
 import AIRecommendationHistory from "../models/aiRecommendation.model.ts";
@@ -22,12 +23,14 @@ import type {
 // ==================== FIND OR REGISTER USER ====================
 
 export const findOrCreateGoogleUser = async (identity: GoogleIdentity) => {
+    if (!invited(identity.email)) throw new Error("Account is not active");
     const now = new Date();
+    const acceptance = restricted() ? { testerNotice: notice, testerAcceptedAt: now } : {};
     const filter = { googleId: identity.googleId };
     let user = await User.findOne(filter);
     if (!user) {
         try {
-            user = await User.create({ ...identity, emailVerifiedAt: now, lastLoginAt: now });
+            user = await User.create({ ...identity, ...acceptance, emailVerifiedAt: now, lastLoginAt: now });
             return { user, isNewUser: true };
         } catch (error) {
             if (!(error instanceof Error && "code" in error && error.code === 11000)) throw error;
@@ -41,6 +44,8 @@ export const findOrCreateGoogleUser = async (identity: GoogleIdentity) => {
         throw new Error("Account deletion completed");
     }
     if (user.status !== UserStatus.ACTIVE) throw new Error("Account is not active");
+    if (!invited(user.email)) throw new Error("Account is not active");
+    Object.assign(user, acceptance);
     user.lastLoginAt = now;
     await user.save();
     return { user, isNewUser: false };
@@ -49,10 +54,10 @@ export const findOrCreateGoogleUser = async (identity: GoogleIdentity) => {
 export const getAccount = async (userId: string, includeAIConsent = false) => {
     const [user, profile] = await Promise.all([
         User.findOne({ _id: userId, status: UserStatus.ACTIVE })
-            .select("name email avatarUrl role createdAt lastLoginAt" + (includeAIConsent ? " +aiRecommendationConsent activityGoals" : "")).lean(),
-        Profile.findOne({ userId }).select("onboardingCompleted").lean()
+            .select("name email avatarUrl role createdAt lastLoginAt" + (includeAIConsent ? " +aiRecommendationConsent activityGoals testerNotice testerAcceptedAt" : "")).lean(),
+        Profile.findOne({ userId }).select("onboardingCompleted dateOfBirth").lean()
     ]);
-    return { ...user, onboardingCompleted: profile?.onboardingCompleted ?? false };
+    return { ...user, onboardingCompleted: !!profile?.onboardingCompleted && (!restricted() || adult(profile.dateOfBirth)) };
 };
 
 export const deleteAccount = async ({ userId, sessionId }: AuthContext) => {

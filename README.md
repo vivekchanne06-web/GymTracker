@@ -16,7 +16,11 @@ V2 development uses Google sign-in and private training journals. See the [Phase
 
 ## V2 development status
 
-GymTracker V2 has a verified development backend for Google sign-in, revocable MongoDB-backed device sessions, account-scoped fitness records, resumable onboarding, a 138-entry shared exercise library and private exercises.
+[Local setup](docs/v2/02-DEVELOPMENT-SETUP.md) · [Release audit](docs/v2/17D-RELEASE-AUDIT.md) · [Device checklist](docs/v2/17D-PHONE-TESTS.md)
+
+Phase 17D engineering work is integrated on develop/v2. Public release remains blocked. The phase notes below describe historical milestones.
+
+GymTracker V2 has a verified development backend for Google sign-in, revocable MongoDB-backed device sessions, account-scoped fitness records, resumable onboarding, a 288-entry shared exercise library and private exercises.
 
 **Execution Phase 07 — AI-powered workout recommendations (backend, closed).** Groq SDK with `openai/gpt-oss-120b` on the free tier; optional consent-gated, evidence-validated recommendations, versioned history, per-option decisions and linked actual outcomes. Manual tracking remains independent. No frontend implementation or paid infrastructure. PR #12 merged at `b435392`; hosted regression, both controlled live probes and owner-reported development startup/record preservation verified. See the [AI API contract](docs/v2/06-API-CONTRACTS.md#phase-07--recommendation-rest-api) and [development progress](DEVELOPMENT_PROGRESS.md#phase-07--ai-powered-workout-recommendations).
 
@@ -35,7 +39,7 @@ Phase 05 merged into `develop/v2` in [PR #9](https://github.com/vivekchanne06-we
 
 ## V1 application reference
 
-The rest of this README documents the historical single-athlete application and its PWA. Its four-day split, Sunday rest rule, PIN screen, stateless cookie, environment variables and deployment steps apply to V1 only. V2 frontend authentication and onboarding integration remain outstanding.
+The rest of this README documents the historical single-athlete application and its PWA. Its four-day split, Sunday rest rule, PIN screen, stateless cookie, environment variables and deployment steps apply to V1 only. V2 uses Google sign-in and resumable onboarding.
 
 ## Table of Contents
 

@@ -17,6 +17,7 @@ const oauthTransactionSchema = new Schema<IOAuthTransaction>(
             required: true,
             match: /^[a-f0-9]{64}$/
         },
+        testerNotice: String,
         nonce: {
             type: String,
             required: true

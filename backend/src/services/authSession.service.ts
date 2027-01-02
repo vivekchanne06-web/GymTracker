@@ -1,3 +1,4 @@
+import { invited, restricted, notice } from "../config/testers.ts";
 import { randomBytes } from "node:crypto";
 import { Types, isObjectIdOrHexString } from "mongoose";
 
@@ -77,7 +78,7 @@ export const validateAuthSession = async (
         status: UserStatus.ACTIVE
     });
 
-    if (!user) {
+    if (!user || !invited(user.email) || (restricted() && user.testerNotice !== notice)) {
         return null;
     }
 

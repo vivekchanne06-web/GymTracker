@@ -1,6 +1,8 @@
 services:
   - type: web
-    name: gymtracker-v2
+    name: gymtracker-v2-testers
+    branch: feature/v2-phase18-release
+    region: singapore
     runtime: node
     plan: free
 
@@ -9,7 +11,7 @@ services:
     startCommand: npm start --prefix backend
 
     healthCheckPath: /ready
-    autoDeployTrigger: off
+    autoDeployTrigger: "off"
 
     envVars:
       - key: NODE_VERSION
@@ -23,6 +25,17 @@ services:
 
       - key: VITE_API_BASE_URL
         value: /api
+      - key: VITE_TESTER_BUILD
+        value: "true"
+      - key: TESTER_EMAILS
+        sync: false
+      - key: APPROVED_NOTICE
+        value: "closed"
+      # Enter yes only for a verified, dedicated empty database. Otherwise no.
+      - key: INITIALIZE_EMPTY_DB
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
       - key: MONGO_URI
         sync: false
       - key: GOOGLE_CLIENT_ID
