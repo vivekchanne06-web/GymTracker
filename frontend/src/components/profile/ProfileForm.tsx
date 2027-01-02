@@ -5,7 +5,7 @@ import { Gender, FitnessGoal } from "../../types/profile.types";
 
 import type { IProfile, ProfileInput } from "../../types/profile.types";
 
-import { getIndiaDate } from "../../utils/date";
+import { getIndiaDate, testerBirthLimit } from "../../utils/date";
 
 interface ProfileFormProps {
     profile: IProfile | null;
@@ -20,7 +20,7 @@ export default function ProfileForm({ profile, disabled, onSave }: ProfileFormPr
 
     const [formError, setFormError] = useState<string | null>(null);
 
-    const [maxBirthDate] = useState(() => getIndiaDate(new Date(Date.now() - 86_400_000)));
+    const [maxBirthDate] = useState(() => testerBirthLimit() ?? getIndiaDate(new Date(Date.now() - 86_400_000)));
 
     // ==================== TOGGLE GOAL ====================
 

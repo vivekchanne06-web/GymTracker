@@ -15,7 +15,7 @@
 | V1 | GymTracker | main |
 | V2 | GymTracker-v2 | develop/v2 |
 
-Both workspaces belong to the same Git repository. Phase 04 implementation is on `feature/v2-workout-plans-splits`, based on `develop/v2`. Production V1 remains on `main`.
+Both workspaces belong to the same Git repository. Use a dedicated feature branch from `develop/v2` for V2 changes. Production V1 remains on `main`.
 
 ## 3. Install Dependencies
 
@@ -42,7 +42,7 @@ On startup, the server creates authentication and custom exercise indexes and ch
 
 ## 5. Frontend Environment
 
-The existing frontend uses this API base. V2 Google sign-in redirects and onboarding screens still require frontend integration.
+The frontend uses this API base for Google sign-in, onboarding and journal requests.
 
 ```env
 VITE_API_BASE_URL=/api
@@ -50,7 +50,7 @@ VITE_API_BASE_URL=/api
 
 ## 6. Database Seeding
 
-After verifying the development database connection:
+Skip seeding an existing verified catalog for routine startup. For a fresh development database, verify the target and follow the [catalog safeguards](17C-EXERCISE-LIBRARY.md) before running
 
 ```bash
 npm run seed --prefix backend
@@ -58,7 +58,7 @@ npm run seed --prefix backend
 
 Expected shared seed data:
 
-- 138 exercises; the additive seed preserves existing matching slugs and IDs.
+- 288 shared exercises. The additive seed preserves matching slugs and IDs.
 
 Create personal workout programs through the authenticated V2 program API, or copy a shared template. Seeding does not create personal workout programs. Legacy write endpoints return HTTP 410.
 
@@ -82,6 +82,13 @@ Default URLs:
 
 - Frontend: http://localhost:5173
 - Backend: http://localhost:3000
+
+For service-worker and offline checks, stop the frontend dev server, keep the local backend running and use the built app on the same origin.
+
+```bash
+npm run build --prefix frontend
+npm run preview --prefix frontend -- --host localhost --port 5173 --strictPort
+```
 
 ## 8. Quality Checks
 
@@ -111,4 +118,4 @@ Node.js may encounter MongoDB SRV DNS resolution errors. The existing backend da
 
 ## 11. Verification status
 
-Live Google registration and authentication passed on 17 December 2026. On 21 December, the workout-program development migration, repeat preview, backend startup, local 676-test backend suite and all coverage thresholds passed. Implementation commit `7bf3b50` passed both CI workflows. V2 frontend integration, an actual isolated restoration of the development backup and production OAuth/HTTPS verification remain release requirements. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits)
+Live Google registration and authentication passed on 17 December 2026. On 21 December, the workout-program development migration, repeat preview, backend startup, local 676-test backend suite and all coverage thresholds passed. Implementation commit `7bf3b50` passed both CI workflows. The [Phase 17D audit](17D-RELEASE-AUDIT.md) records frontend integration, an isolated development restore and remaining live verification requirements. [Phase 04 verification](../../DEVELOPMENT_PROGRESS.md#phase-04--workout-plans-and-flexible-splits)

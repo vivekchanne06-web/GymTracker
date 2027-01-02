@@ -31,6 +31,8 @@ export interface IUser {
     activityGoals?: { steps?: number; distanceMeters?: number; activeMinutes?: number };
     aiRecommendationConsent?: AIRecommendationConsent;
 
+    testerNotice?: string;
+    testerAcceptedAt?: Date;
     emailVerifiedAt: Date;
     lastLoginAt?: Date;
 

@@ -1,3 +1,4 @@
+import { restricted, adult, birthLimit } from "../config/testers.ts";
 import { captureSchedule } from "./analytics/schedule.ts";
 import Profile from "../models/profile.model.ts";
 import { getLocalDate } from "../utils/workoutDate.ts";
@@ -14,7 +15,7 @@ export const getOnboarding = async (userId: string) => {
     const [profile, measurement] = await Promise.all([
         getProfile(userId), getLatestBodyMeasurement(userId)
     ]);
-    return { profile, measurement, onboardingCompleted: profile?.onboardingCompleted ?? false };
+    return { profile, measurement, onboardingCompleted: !!profile?.onboardingCompleted && (!restricted() || adult(profile.dateOfBirth)) };
 };
 
 function text(value: unknown) {
@@ -35,7 +36,7 @@ function pastDate(value: unknown) {
 const profileFields = {
     name: text, gender: text, lifestyle: text, activityLevel: text, trainingExperience: text,
     trainingPreferences: text, existingRoutine: text, previousStrength: text,
-    dateOfBirth: pastDate, trainingStartedAt: pastDate,
+    dateOfBirth: (value: unknown) => restricted() ? adult(value) : pastDate(value), trainingStartedAt: pastDate,
     fitnessGoals: (value: unknown) => textList(value) && Array.isArray(value) && value.length > 0,
     height: Number.isFinite, targetWeight: Number.isFinite, targetWaist: Number.isFinite,
     trainingDaysPerWeek: Number.isInteger, availableEquipment: textList
@@ -125,7 +126,7 @@ export const saveProfile = async (
 export const completeOnboarding = async (userId: string) => {
     const profile = await Profile.findOneAndUpdate({
         userId, name: { $exists: true, $nin: [null, ""] }, height: { $gt: 0 },
-        dateOfBirth: { $lt: new Date() }, "fitnessGoals.0": { $exists: true }
+        dateOfBirth: restricted() ? { $gte: new Date("1900-01-01"), $lt: new Date(+new Date(birthLimit()) + 86400000) } : { $lt: new Date() }, "fitnessGoals.0": { $exists: true }
     }, { $set: { onboardingCompleted: true } }, { returnDocument: "after" });
     if (!profile) throw new Error("Invalid or incomplete profile");
     return profile;

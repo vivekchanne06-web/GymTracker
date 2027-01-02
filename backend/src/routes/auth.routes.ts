@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, urlencoded } from "express";
 import {
     googleLogin, googleCallback, getCurrentSession, listSessions,
     revokeSession, logout, logoutOthers, logoutAll
@@ -11,6 +11,7 @@ import {
 
 const router = Router();
 router.get("/google", googleLoginLimiter, googleLogin);
+router.post("/google", googleLoginLimiter, urlencoded({ extended: false, limit: "1kb" }), googleLogin);
 router.get("/google/callback", googleCallbackLimiter, googleCallback);
 
 router.use(sessionLimiter, requireAuth);

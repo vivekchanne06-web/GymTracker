@@ -1,3 +1,4 @@
+import { restricted, notice } from "../config/testers.ts";
 import OAuthTransaction from "../models/oauthTransaction.model.ts";
 
 import {
@@ -27,6 +28,7 @@ export const createOAuthTransaction = async () => {
     );
 
     await OAuthTransaction.create({
+        ...(restricted() && { testerNotice: notice }),
         stateHash: hashToken(state),
         browserBindingHash: hashToken(browserBinding),
         nonce,
@@ -68,7 +70,7 @@ export const consumeOAuthTransaction = async (
         }
     }).select("+codeVerifier");
 
-    if (!transaction) {
+    if (!transaction || (restricted() && transaction.testerNotice !== notice)) {
         return null;
     }
 

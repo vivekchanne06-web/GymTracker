@@ -1,3 +1,4 @@
+import { requireEligible } from "./config/testers.ts";
 import activityRoutes from "./routes/activity.routes.ts";
 import express from "express";
 import { getTrustedOrigins } from "./config/origins.ts";
@@ -38,6 +39,8 @@ app.use(observe);
 if (process.env.NODE_ENV === "production") {
     app.set("trust proxy", productionProxy());
     app.use((req, res, next) => {
+        // The platform probes readiness directly, without an end-user TLS session.
+        if (req.method === "GET" && ["/ready", "/health"].includes(req.path)) return next();
         if (!req.secure) return res.sendStatus(403);
         next();
     });
@@ -124,6 +127,7 @@ api.use((_req, res, next) => {
     }
     next();
 });
+api.use(requireEligible);
 api.use("/account/export", ownerLimit(60));
 api.use("/ai/coach", ownerLimit(60));
 const workoutLimit = ownerLimit(180);
@@ -198,7 +202,7 @@ if (serveFrontend) {
                 "img-src 'self' data:",
                 "frame-ancestors 'none'",
                 "base-uri 'none'",
-                "form-action 'self'"
+                _req.path === "/tester.html" ? "form-action 'self' https://accounts.google.com" : "form-action 'self'"
             ].join("; ")
         );
 

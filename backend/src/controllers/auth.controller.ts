@@ -1,3 +1,4 @@
+import { invited, restricted, notice } from "../config/testers.ts";
 import type { Request, Response } from "express";
 
 import { getGoogleOAuthConfig } from "../config/googleOAuth.ts";
@@ -36,12 +37,26 @@ import {
 // ==================== GOOGLE LOGIN ====================
 
 export const googleLogin = async (
-    _req: Request,
+    req: Request,
     res: Response
 ): Promise<void> => {
 
     try {
 
+        if (restricted()) {
+            if (!invited((process.env.TESTER_EMAILS ?? "").split(",")[0])) {
+                res.status(403).send("Tester sign-in is closed.");
+                return;
+            }
+            if (req.method !== "POST") {
+                res.redirect("/tester.html");
+                return;
+            }
+            if (req.body?.eligible !== "yes" || req.body?.accept !== notice) {
+                res.status(403).send("Confirm eligibility and review the tester terms.");
+                return;
+            }
+        }
         const transaction = await createOAuthTransaction();
 
         const authorizationUrl = generateGoogleAuthUrl(
@@ -55,7 +70,8 @@ export const googleLogin = async (
             transaction.browserBinding
         );
 
-        res.redirect(authorizationUrl);
+        if (req.method === "POST") res.redirect(303, authorizationUrl);
+        else res.redirect(authorizationUrl);
 
     } catch {
 
@@ -118,6 +134,10 @@ export const googleCallback = async (
             transaction.nonce
         );
 
+        if (!invited(identity.email)) {
+            res.redirect(failureUrl.toString());
+            return;
+        }
         const { user } = await findOrCreateGoogleUser(identity);
 
         const previousToken = getSessionCookie(req);

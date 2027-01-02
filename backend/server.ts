@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { prepareReleaseDatabase } from "./src/config/releaseDatabase.ts";
 
 import { ownershipReady } from "./src/migrations/ownership.ts";
 import { Entry, Usage } from "./src/services/coach/storage.ts";
@@ -20,6 +21,7 @@ const startServer = async (): Promise<void> => {
   try {
     console.log("Connecting to MongoDB...");
     await connectDB(true);
+    if (process.env.NODE_ENV === "production") await prepareReleaseDatabase();
 
     console.log("Creating authentication, custom exercise and AI history indexes...");
     await Promise.all([

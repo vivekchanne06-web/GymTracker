@@ -33,8 +33,11 @@ afterEach(() => {
 });
 
 // Only the two network calls are stubbed. Google's library verifies the test signature and claims.
-async function begin(claims = {}) {
-    const start = await request(app).get(login).expect(302);
+async function begin(claims = {}, tester = false) {
+    const start = tester
+        ? await request(app).post(login).set("Origin", "http://localhost:5173").type("form")
+            .send({ eligible: "yes", accept: "india-test-v1" }).expect(303)
+        : await request(app).get(login).expect(302);
     const params = new URL(start.headers.location).searchParams;
     const state = params.get("state")!;
     const binding = start.headers["set-cookie"][0].split(";")[0];
@@ -90,3 +93,20 @@ it.each([{ nonce: "wrong" }, { email_verified: false }, { aud: "another-client" 
         expect(await AuthSession.countDocuments()).toBe(0);
     }
 );
+
+it("requires an approved notice, adult declaration and verified invitation before account creation", async () => {
+    vi.stubEnv("TESTER_EMAILS", "Verified@example.org");
+    vi.stubEnv("APPROVED_NOTICE", "closed");
+    await request(app).get(login).expect(403);
+    vi.stubEnv("APPROVED_NOTICE", "india-test-v1");
+    await request(app).get(login).expect(302).expect("Location", "/tester.html");
+    await request(app).post(login).set("Origin", "http://localhost:5173").send({ eligible: "yes" }).expect(403);
+    expect(await OAuthTransaction.countDocuments()).toBe(0);
+    const other = await begin({ email: "other@example.org" }, true);
+    expect((await other.finish()).headers.location).toBe(failed);
+    expect(await User.countDocuments()).toBe(0);
+    expect(await AuthSession.countDocuments()).toBe(0);
+    const allowed = await begin({}, true);
+    expect((await allowed.finish()).headers.location).toContain("/auth/success");
+    expect((await User.findOne().orFail()).testerNotice).toBe("india-test-v1");
+});

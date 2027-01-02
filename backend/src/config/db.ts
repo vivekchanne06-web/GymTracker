@@ -35,7 +35,7 @@ const connectDB = async (server = false): Promise<void> => {
     const expected = production ? productionDatabase(parsedUri) : ALLOWED_DATABASE;
     if (databaseName !== expected) {
         throw new Error(
-            `Database connection blocked. Expected ${ALLOWED_DATABASE}`
+            `Database connection blocked. Expected ${expected}`
         );
     }
 

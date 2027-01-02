@@ -9,6 +9,12 @@ dist/
 .env.*
 !.env.example
 
+# Local backups and generated test output
+/.private-backups/
+**/playwright-report/
+**/test-results/
+*.tsbuildinfo
+
 # Testing reports
 coverage/
 

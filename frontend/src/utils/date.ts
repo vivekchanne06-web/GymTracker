@@ -64,3 +64,10 @@ export const getWeekday = (date: string): string => {
         timeZone: date.length === 10 ? "UTC" : TIMEZONE,
     }).format(new Date(date));
 };
+
+export function testerBirthLimit() {
+    if (import.meta.env.VITE_TESTER_BUILD !== "true") return undefined;
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
+    const date = String(Number(today.slice(0, 4)) - 18) + today.slice(4);
+    return new Date(date).toISOString().startsWith(date) ? date : date.slice(0, 8) + "28";
+}

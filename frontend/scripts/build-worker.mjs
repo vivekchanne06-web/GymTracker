@@ -6,6 +6,7 @@ const assets = (await readdir(dist + "/assets")).sort().map((name) => "/assets/"
 const files = [
     "/index.html",
     "/privacy.html",
+    "/tester.html",
     "/favicon.svg",
     "/manifest.webmanifest",
     "/icon-192.png",

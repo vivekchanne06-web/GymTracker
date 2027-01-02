@@ -27,7 +27,7 @@ Web App (PWA) for GymTracker.
 - Workout history and attendance calendar
 - Body measurements and progress charts
 - Light, dark and system themes
-- PIN authentication
+- Google sign-in and resumable onboarding
 - Persistent HttpOnly cookie sessions
 - Android PWA installation
 - Offline application shell
@@ -87,7 +87,7 @@ Create a `.env` file using `.env.example`.
 VITE_API_BASE_URL=/api
 ```
 
-Never store PINs, session secrets or MongoDB credentials
+Never store OAuth secrets, session tokens or MongoDB credentials
 in frontend environment variables.
 
 ## Development
@@ -118,8 +118,8 @@ backend running on port 3000.
 The AccessGate component verifies the current session
 before rendering protected application pages.
 
-Users authenticate using a four-digit PIN. The backend
-issues an HttpOnly session cookie with a 30-day expiry.
+Google sign-in creates a revocable server session with an HttpOnly cookie.
+Sessions expire after 30 days or seven days of inactivity.
 
 Authentication credentials are not stored in localStorage
 or sessionStorage.
@@ -136,8 +136,9 @@ Supported capabilities:
 - Offline application shell
 - Controlled service worker updates
 
-Authentication verification and workout data require
-an internet connection.
+Sign in online first. A verified device can keep logging offline for up to
+24 hours after verification. Reconnect to sync and resolve conflicts.
+Export pending changes before clearing browser storage.
 
 ## Production Deployment
 
@@ -151,5 +152,6 @@ A separate frontend hosting service is not required.
 ## Documentation
 
 - [Main project README](../README.md)
-- [Deployment guide](../DEPLOYMENT.md)
+- [V2 local setup](../docs/v2/02-DEVELOPMENT-SETUP.md)
+- [Release readiness](../docs/v2/17D-RELEASE-AUDIT.md)
 - [Development progress](../DEVELOPMENT_PROGRESS.md)

@@ -1,3 +1,4 @@
+import { testerBirthLimit } from "../utils/date";
 import { useState } from "react";
 import { request, useAction, useRead, signOut } from "../api/client";
 import { State } from "../components/ui/Kit";
@@ -108,6 +109,7 @@ export default function Setup({ data, onComplete }: { data: SetupData; onComplet
                         Date of birth
                         <input
                             name="dateOfBirth"
+                            max={testerBirthLimit()}
                             type="date"
                             required
                             defaultValue={p?.dateOfBirth?.slice(0, 10)}
