@@ -1,3 +1,4 @@
+import { isReleaseDatabase } from "../config/production.ts";
 import mongoose, {
     Types,
     type ClientSession
@@ -46,10 +47,13 @@ type LegacyPlan = IWorkoutPlan & {
 
 // ==================== DATABASE GUARD ====================
 
-function verifyDatabase() {
+function verifyDatabase(readOnly = false) {
+    const allowed = process.env.NODE_ENV === "production"
+        ? readOnly && isReleaseDatabase(mongoose.connection.name)
+        : mongoose.connection.name === ALLOWED_DATABASE;
     if (
         mongoose.connection.readyState !== 1 ||
-        mongoose.connection.name !== ALLOWED_DATABASE
+        !allowed
     ) {
         throw new Error("Workout migration blocked: unexpected database");
     }
@@ -509,7 +513,7 @@ export async function migrateWorkoutPrograms(
 
 export async function workoutProgramsReady() {
     // Read-only startup check. All migration writes retain the development-only guard.
-    if (process.env.NODE_ENV !== "production" || mongoose.connection.name !== "gymtracker_v2_prod") verifyDatabase();
+    verifyDatabase(true);
 
     const legacyPlan = await WorkoutPlan.exists(
         legacyFilter
