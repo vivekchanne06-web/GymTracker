@@ -41,7 +41,7 @@ async function body(userId: string, id: string, p: IProfile) {
         .limit(id === "fat" ? 1 : 10)
         .lean();
     const readings = rows.map((r) => {
-        const n = calculateBodyFat(p.gender, p.height!, r.waist!, r.neck!, r.hip);
+        const n = p.height && r.waist && r.neck ? calculateBodyFat(p.gender, p.height, r.waist, r.neck, r.hip) : undefined;
         return {
             date: r.date,
             reported: r.bodyFatPercentage,

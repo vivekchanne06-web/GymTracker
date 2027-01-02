@@ -1,4 +1,4 @@
-import { testerBirthLimit } from "../utils/date";
+import { adultBirthLimit } from "../utils/date";
 import { useState } from "react";
 import { request, useAction, useRead, signOut } from "../api/client";
 import { State } from "../components/ui/Kit";
@@ -79,10 +79,10 @@ export default function Setup({ data, onComplete }: { data: SetupData; onComplet
                     const f = new FormData(ev.currentTarget);
                     void a.run(async () => {
                         const fitnessGoals = f.getAll("fitnessGoals");
-                        if (!fitnessGoals.length) throw Error("Choose at least one fitness goal.");
+                        const height = f.get("height");
                         await request("/onboarding", "PATCH", {
                             name: String(f.get("name")).trim(),
-                            height: Number(f.get("height")),
+                            ...(height ? { height: Number(height) } : p?.height ? { height: null } : {}),
                             dateOfBirth: f.get("dateOfBirth"),
                             fitnessGoals,
                             preferences: { timezone: f.get("timezone") },
@@ -109,19 +109,18 @@ export default function Setup({ data, onComplete }: { data: SetupData; onComplet
                         Date of birth
                         <input
                             name="dateOfBirth"
-                            max={testerBirthLimit()}
+                            max={adultBirthLimit()}
                             type="date"
                             required
                             defaultValue={p?.dateOfBirth?.slice(0, 10)}
                         />
                     </label>
                     <label>
-                        Height (cm)
+                        Height (cm, optional)
                         <input
                             name="height"
                             type="number"
                             inputMode="decimal"
-                            required
                             min={1}
                             max={300}
                             step="any"
@@ -130,7 +129,7 @@ export default function Setup({ data, onComplete }: { data: SetupData; onComplet
                     </label>
                 </div>
                 <fieldset>
-                    <legend>Fitness goals</legend>
+                    <legend>Fitness goals (optional)</legend>
                     <div className="setup-goals">
                         {Object.values(FitnessGoal).map((g) => (
                             <label key={g}>

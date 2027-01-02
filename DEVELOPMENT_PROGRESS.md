@@ -11,6 +11,7 @@
 | Phase 17D | Safer offline conflict handling, retry and analytics improvements. Rating 78.75/100 |
 | Phase 17E | Removed unused frontend modules and starter assets. Verified local record integrity |
 | Phase 18 | Tester access, eligibility, production readiness checks and Render configuration merged into develop/v2 through [PR 26](https://github.com/vivekchanne06-web/GymTracker/pull/26) |
+| Public release preparation | Adult registration gate, versioned privacy notice, optional profile data, AI decline and interrupted deletion recovery. Registration defaults to closed. Ages 16–17 remain pending. |
 
 At [2fa374c](https://github.com/vivekchanne06-web/GymTracker/commit/2fa374c), CI passed 1,493 backend tests, 19 frontend tests and the Chromium journey. Local recovery used disposable data. These results do not verify hosted recovery, physical devices or live sign-in.
 

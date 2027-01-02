@@ -32,11 +32,13 @@ afterEach(() => {
     vi.unstubAllEnvs();
 });
 
+const declaration = { age: "adult", resident: "yes", terms: "india-public-v1", privacy: "india-public-v1" };
+
 // Only the two network calls are stubbed. Google's library verifies the test signature and claims.
 async function begin(claims = {}, tester = false) {
     const start = tester
         ? await request(app).post(login).set("Origin", "http://localhost:5173").type("form")
-            .send({ eligible: "yes", accept: "india-test-v1" }).expect(303)
+            .send(declaration).expect(303)
         : await request(app).get(login).expect(302);
     const params = new URL(start.headers.location).searchParams;
     const state = params.get("state")!;
@@ -95,11 +97,12 @@ it.each([{ nonce: "wrong" }, { email_verified: false }, { aud: "another-client" 
 );
 
 it("requires an approved notice, adult declaration and verified invitation before account creation", async () => {
+    vi.stubEnv("REGISTRATION_MODE", "invite");
     vi.stubEnv("TESTER_EMAILS", "Verified@example.org");
     vi.stubEnv("APPROVED_NOTICE", "closed");
     await request(app).get(login).expect(403);
-    vi.stubEnv("APPROVED_NOTICE", "india-test-v1");
-    await request(app).get(login).expect(302).expect("Location", "/tester.html");
+    vi.stubEnv("APPROVED_NOTICE", "india-public-v1");
+    await request(app).get(login).expect(302).expect("Location", "/registration.html");
     await request(app).post(login).set("Origin", "http://localhost:5173").send({ eligible: "yes" }).expect(403);
     expect(await OAuthTransaction.countDocuments()).toBe(0);
     const other = await begin({ email: "other@example.org" }, true);
@@ -108,5 +111,37 @@ it("requires an approved notice, adult declaration and verified invitation befor
     expect(await AuthSession.countDocuments()).toBe(0);
     const allowed = await begin({}, true);
     expect((await allowed.finish()).headers.location).toContain("/auth/success");
-    expect((await User.findOne().orFail()).testerNotice).toBe("india-test-v1");
+    expect((await User.findOne().orFail()).testerNotice).toBe("india-public-v1");
+});
+
+it("keeps public sign-in closed by default and rechecks access at callback", async () => {
+    vi.stubEnv("APPROVED_NOTICE", "india-public-v1");
+    vi.stubEnv("REGISTRATION_MODE", undefined);
+    await request(app).get(login).expect(403);
+    vi.stubEnv("REGISTRATION_MODE", "public");
+    vi.stubEnv("APPROVED_NOTICE", "india-test-v1");
+    await request(app).get(login).expect(403);
+    vi.stubEnv("APPROVED_NOTICE", "india-public-v1");
+    const pending = await begin({}, true);
+    vi.stubEnv("REGISTRATION_MODE", "closed");
+    expect((await pending.finish()).headers.location).toBe(failed);
+    expect(await User.countDocuments()).toBe(0);
+});
+
+it("requires independent declarations before Google and admits a verified adult without a list", async () => {
+    vi.stubEnv("REGISTRATION_MODE", "public");
+    vi.stubEnv("APPROVED_NOTICE", "india-public-v1");
+    vi.stubEnv("TESTER_EMAILS", undefined);
+    for (const invalid of [{age:"teen"}, {age:"under16"}, {resident:""}, {terms:""}, {privacy:"india-test-v1"}]) {
+        await request(app).post(login).set("Origin", "http://localhost:5173").type("form")
+            .send({ ...declaration, ...invalid }).expect(403);
+    }
+    expect(await OAuthTransaction.countDocuments()).toBe(0);
+    const allowed = await begin({ picture: "https://example.org/avatar.jpg" }, true);
+    expect((await allowed.finish()).headers.location).toContain("/auth/success");
+    const user = await User.findOne().select("+aiRecommendationConsent").orFail();
+    expect(user.testerNotice).toBe(declaration.terms);
+    expect(user.testerAcceptedAt).toBeInstanceOf(Date);
+    expect(user.aiRecommendationConsent).toBeUndefined();
+    expect(user.avatarUrl).toBeUndefined();
 });

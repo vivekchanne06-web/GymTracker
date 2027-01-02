@@ -33,7 +33,7 @@ export interface IProfile {
     dateOfBirth: string;
     gender?: Gender;
 
-    height: number;
+    height?: number;
 
     fitnessGoals: FitnessGoal[];
 
@@ -55,7 +55,7 @@ export interface ProfileInput {
     dateOfBirth: string;
     gender?: Gender;
 
-    height: number;
+    height?: number | null;
 
     fitnessGoals: FitnessGoal[];
 
